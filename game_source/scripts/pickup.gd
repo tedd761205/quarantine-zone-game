@@ -124,6 +124,13 @@ func _try_collect(body: Node) -> void:
 	if not body.is_in_group("player") or not body.has_method("apply_supply"):
 		return
 
+	# Leave supplies in the world while their resource is already full.
+	# The proximity check will automatically retry once health or reserve ammo drops.
+	if supply_type == "medkit" and int(body.get("health")) >= 100:
+		return
+	if supply_type == "ammo" and int(body.get("reserve_ammo")) >= 48:
+		return
+
 	var accepted: bool = bool(body.call("apply_supply", supply_type, amount))
 	if not accepted:
 		return
