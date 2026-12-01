@@ -41,6 +41,22 @@ jobs:
           test -s quarantine_zone/main.tscn
           test -s quarantine_zone/scripts/game.gd
 
+      - name: Download real 3D survivor character
+        run: |
+          mkdir -p quarantine_zone/assets
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://grab3d.com/dl/man-base-character-rigged/man-base-character-rigged.glb" \
+            -o quarantine_zone/assets/player_base.glb
+          test "$(stat -c%s quarantine_zone/assets/player_base.glb)" -gt 1000000
+          test "$(head -c 4 quarantine_zone/assets/player_base.glb)" = "glTF"
+          cat > quarantine_zone/assets/PLAYER_MODEL_LICENSE.txt <<'EOF'
+          Player base mesh: Grab3D, "Man Base Character" rigged GLB.
+          License: CC0 1.0 (public domain dedication); free for personal and commercial use.
+          Source: https://grab3d.com/models/characters/man-base-character/
+          Downloaded from the rigged GLB endpoint during CI:
+          https://grab3d.com/dl/man-base-character-rigged/man-base-character-rigged.glb
+          EOF
+
       - name: Enable Android texture compression and package Godot project
         run: |
           python3 - <<'PY'
@@ -166,6 +182,22 @@ jobs:
           test -s quarantine_zone/project.godot
           test -s quarantine_zone/main.tscn
           test -s quarantine_zone/scripts/game.gd
+
+      - name: Download real 3D survivor character
+        run: |
+          mkdir -p quarantine_zone/assets
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://grab3d.com/dl/man-base-character-rigged/man-base-character-rigged.glb" \
+            -o quarantine_zone/assets/player_base.glb
+          test "$(stat -c%s quarantine_zone/assets/player_base.glb)" -gt 1000000
+          test "$(head -c 4 quarantine_zone/assets/player_base.glb)" = "glTF"
+          cat > quarantine_zone/assets/PLAYER_MODEL_LICENSE.txt <<'EOF'
+          Player base mesh: Grab3D, "Man Base Character" rigged GLB.
+          License: CC0 1.0 (public domain dedication); free for personal and commercial use.
+          Source: https://grab3d.com/models/characters/man-base-character/
+          Downloaded from the rigged GLB endpoint during CI:
+          https://grab3d.com/dl/man-base-character-rigged/man-base-character-rigged.glb
+          EOF
 
       - name: Set up Godot and export templates
         uses: chickensoft-games/setup-godot@v2
