@@ -265,6 +265,7 @@ jobs:
           fi
 
       - name: Verify complete chapter progression
+        timeout-minutes: 2
         working-directory: quarantine_zone
         run: godot --headless --path . --script res://scripts/chapter_flow_test.gd
 
