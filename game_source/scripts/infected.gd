@@ -1,0 +1,262 @@
+extends CharacterBody3D
+
+@export var variant: String = "shambler"
+@export var health: int = 5
+@export var move_speed: float = 1.45
+
+var player: CharacterBody3D
+var game_manager: Node
+var gravity: float = 9.8
+var attack_timer: float = 0.0
+var attack_windup: float = 0.0
+var stagger_timer: float = 0.0
+var walk_phase: float = 0.0
+var is_dying: bool = false
+var body_material: StandardMaterial3D
+var visual_root: Node3D
+var head_pivot: Node3D
+var left_arm: Node3D
+var right_arm: Node3D
+var left_leg: Node3D
+var right_leg: Node3D
+var collision_shape: CollisionShape3D
+var base_body_color: Color = Color(0.31, 0.37, 0.30)
+var attack_damage: int = 10
+
+func _ready() -> void:
+	add_to_group("infected")
+	_apply_variant()
+	_build_infected_model()
+
+	collision_shape = CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.39 if variant != "brute" else 0.53
+	capsule.height = 1.82 if variant != "brute" else 2.05
+	collision_shape.shape = capsule
+	collision_shape.position.y = capsule.height * 0.5
+	add_child(collision_shape)
+	collision_layer = 1
+	collision_mask = 1
+
+func _apply_variant() -> void:
+	match variant:
+		"runner":
+			health = 4
+			move_speed = 2.55
+			attack_damage = 9
+			base_body_color = Color(0.40, 0.34, 0.25)
+		"brute":
+			health = 15
+			move_speed = 1.12
+			attack_damage = 22
+			base_body_color = Color(0.27, 0.31, 0.27)
+		_:
+			health = 6
+			move_speed = 1.48
+			attack_damage = 11
+
+func _build_infected_model() -> void:
+	visual_root = Node3D.new()
+	visual_root.name = "InfectedVisual"
+	add_child(visual_root)
+
+	var skin := _make_material(Color(0.38, 0.43, 0.34), 0.96)
+	var shirt := _make_material(base_body_color, 1.0)
+	var torn_cloth := _make_material(Color(0.12, 0.15, 0.13), 1.0)
+	var pants := _make_material(Color(0.16, 0.19, 0.17), 0.98)
+	var wound := _make_material(Color(0.22, 0.055, 0.045), 0.9, Color(0.12, 0.012, 0.008))
+	var bone := _make_material(Color(0.68, 0.64, 0.48), 0.9)
+	var eye := _make_material(Color(0.85, 0.08, 0.035), 0.3, Color(1.0, 0.025, 0.008))
+
+	# Uneven torso, torn clothing and exposed collar.
+	_add_capsule(visual_root, 0.34 if variant != "brute" else 0.44, 0.92, Vector3(0.0, 1.16, 0.0), shirt)
+	_add_box(visual_root, Vector3(0.57, 0.30, 0.31), Vector3(0.0, 1.18, -0.015), shirt)
+	_add_box(visual_root, Vector3(0.20, 0.44, 0.035), Vector3(-0.19, 1.05, -0.19), torn_cloth)
+	_add_box(visual_root, Vector3(0.13, 0.26, 0.045), Vector3(0.22, 0.91, -0.18), wound)
+	_add_box(visual_root, Vector3(0.24, 0.07, 0.25), Vector3(0.0, 0.70, 0.0), pants)
+
+	# Neck and oversized, sickly head.
+	_add_capsule(visual_root, 0.14, 0.30, Vector3(0.0, 1.72, 0.0), skin)
+	head_pivot = Node3D.new()
+	head_pivot.position = Vector3(0.0, 1.83, -0.015)
+	visual_root.add_child(head_pivot)
+	_add_sphere(head_pivot, Vector3(0.0, 0.05, 0.0), Vector3(0.27, 0.34, 0.25), skin)
+	_add_box(head_pivot, Vector3(0.32, 0.12, 0.25), Vector3(0.0, -0.18, -0.015), wound)
+	_add_box(head_pivot, Vector3(0.19, 0.045, 0.04), Vector3(0.0, -0.10, -0.235), bone)
+	_add_sphere(head_pivot, Vector3(-0.105, 0.08, -0.225), Vector3(0.055, 0.045, 0.035), eye)
+	_add_sphere(head_pivot, Vector3(0.105, 0.08, -0.225), Vector3(0.055, 0.045, 0.035), eye)
+
+	# Uneven shoulders, long forearms and hooked fingers.
+	left_arm = _make_limb_pivot(Vector3(-0.39, 1.42, 0.0))
+	right_arm = _make_limb_pivot(Vector3(0.39, 1.42, 0.0))
+	visual_root.add_child(left_arm)
+	visual_root.add_child(right_arm)
+	for arm in [left_arm, right_arm]:
+		_add_sphere(arm, Vector3(0.0, -0.015, 0.0), Vector3(0.19, 0.19, 0.19), shirt)
+		_add_capsule(arm, 0.135, 0.54, Vector3(0.0, -0.25, -0.015), skin)
+		_add_capsule(arm, 0.105, 0.42, Vector3(0.0, -0.64, -0.035), skin)
+		_add_sphere(arm, Vector3(0.0, -0.87, -0.08), Vector3(0.13, 0.12, 0.14), skin)
+		for finger_index in range(3):
+			_add_box(arm, Vector3(0.045, 0.16, 0.045), Vector3(-0.075 + finger_index * 0.075, -0.98, -0.15), bone)
+
+	# Tattered trouser legs and heavy shoes.
+	left_leg = _make_limb_pivot(Vector3(-0.17, 0.76, 0.0))
+	right_leg = _make_limb_pivot(Vector3(0.17, 0.76, 0.0))
+	visual_root.add_child(left_leg)
+	visual_root.add_child(right_leg)
+	for leg in [left_leg, right_leg]:
+		_add_capsule(leg, 0.15, 0.67, Vector3(0.0, -0.19, 0.0), pants)
+		_add_box(leg, Vector3(0.24, 0.18, 0.40), Vector3(0.0, -0.52, -0.09), torn_cloth)
+	_add_box(visual_root, Vector3(0.15, 0.29, 0.08), Vector3(-0.16, 0.55, -0.12), wound)
+
+	# Brutes carry a heavy shoulder mass; runners are lean and ragged.
+	if variant == "brute":
+		_add_box(visual_root, Vector3(0.78, 0.24, 0.48), Vector3(0.0, 1.48, 0.015), torn_cloth)
+		_add_sphere(visual_root, Vector3(0.0, 1.22, 0.23), Vector3(0.31, 0.35, 0.20), wound)
+		_add_box(visual_root, Vector3(0.17, 0.20, 0.10), Vector3(-0.44, 1.42, -0.06), bone)
+	elif variant == "runner":
+		_add_box(visual_root, Vector3(0.10, 0.58, 0.045), Vector3(0.18, 1.12, -0.20), wound)
+
+func _physics_process(delta: float) -> void:
+	if is_dying or not is_instance_valid(player) or int(player.get("health")) <= 0:
+		return
+
+	attack_timer = maxf(0.0, attack_timer - delta)
+	stagger_timer = maxf(0.0, stagger_timer - delta)
+	var to_player := player.global_position - global_position
+	to_player.y = 0.0
+	var distance := to_player.length()
+
+	if stagger_timer <= 0.0 and distance > 1.32:
+		var direction := to_player.normalized()
+		velocity.x = direction.x * move_speed
+		velocity.z = direction.z * move_speed
+		rotation.y = lerp_angle(rotation.y, atan2(direction.x, -direction.z), 7.0 * delta)
+	elif distance <= 1.32:
+		velocity.x = move_toward(velocity.x, 0.0, move_speed * 7.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, move_speed * 7.0 * delta)
+		if attack_timer <= 0.0 and attack_windup <= 0.0:
+			attack_timer = 1.35 if variant != "brute" else 1.65
+			attack_windup = 0.42 if variant != "brute" else 0.62
+			if is_instance_valid(right_arm):
+				var attack_tween := create_tween()
+				attack_tween.tween_property(right_arm, "rotation:x", -1.25, 0.18)
+				attack_tween.tween_property(right_arm, "rotation:x", 0.0, 0.34)
+	else:
+		velocity.x = move_toward(velocity.x, 0.0, move_speed * 4.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, move_speed * 4.0 * delta)
+
+	if attack_windup > 0.0:
+		attack_windup = maxf(0.0, attack_windup - delta)
+		if attack_windup <= 0.0 and distance <= 1.75 and is_instance_valid(player):
+			player.call("take_damage", attack_damage)
+
+	if not is_on_floor():
+		velocity.y -= gravity * delta
+	else:
+		velocity.y = 0.0
+	move_and_slide()
+	_animate_infected(delta)
+
+func _animate_infected(delta: float) -> void:
+	if not is_instance_valid(visual_root):
+		return
+	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
+	if horizontal_speed > 0.12:
+		walk_phase += delta * (10.0 if variant == "runner" else 6.0)
+	var stride := sin(walk_phase) * minf(0.58, horizontal_speed * 0.32)
+	if is_instance_valid(left_leg):
+		left_leg.rotation.x = stride
+	if is_instance_valid(right_leg):
+		right_leg.rotation.x = -stride
+	if is_instance_valid(left_arm) and stagger_timer <= 0.0:
+		left_arm.rotation.x = -stride * 0.7
+	if is_instance_valid(right_arm) and stagger_timer <= 0.0:
+		right_arm.rotation.x = stride * 0.7
+	if is_instance_valid(head_pivot):
+		head_pivot.rotation.z = sin(walk_phase * 0.5) * 0.045
+
+func take_hit(damage: int) -> void:
+	if is_dying:
+		return
+	health -= damage
+	stagger_timer = 0.24
+	var away := global_position - (player.global_position if is_instance_valid(player) else global_position + Vector3.BACK)
+	away.y = 0.0
+	if away.length_squared() > 0.01:
+		away = away.normalized()
+		velocity.x = away.x * (3.4 if variant != "brute" else 2.0)
+		velocity.z = away.z * (3.4 if variant != "brute" else 2.0)
+	if is_instance_valid(body_material):
+		body_material.albedo_color = Color(0.8, 0.18, 0.12)
+		var flash_tween := create_tween()
+		flash_tween.tween_property(body_material, "albedo_color", base_body_color, 0.22)
+	if health <= 0:
+		_die()
+
+func _die() -> void:
+	if is_dying:
+		return
+	is_dying = true
+	set_physics_process(false)
+	collision_layer = 0
+	collision_mask = 0
+	if is_instance_valid(collision_shape):
+		collision_shape.set_deferred("disabled", true)
+	if game_manager and game_manager.has_method("on_infected_killed"):
+		game_manager.call("on_infected_killed")
+	if is_instance_valid(visual_root):
+		var fall_tween := create_tween()
+		fall_tween.tween_property(visual_root, "rotation:z", -1.25, 0.52).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+		fall_tween.parallel().tween_property(visual_root, "position:y", -0.30, 0.52)
+		fall_tween.finished.connect(queue_free)
+	else:
+		queue_free()
+
+func _make_material(color: Color, roughness: float = 0.85, emission: Color = Color.BLACK) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = roughness
+	if emission != Color.BLACK:
+		material.emission_enabled = true
+		material.emission = emission
+		material.emission_energy_multiplier = 1.8
+	return material
+
+func _make_limb_pivot(position: Vector3) -> Node3D:
+	var pivot := Node3D.new()
+	pivot.position = position
+	return pivot
+
+func _add_box(parent: Node3D, size: Vector3, position: Vector3, material: Material) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	node.mesh = mesh
+	node.position = position
+	node.material_override = material
+	parent.add_child(node)
+	return node
+
+func _add_sphere(parent: Node3D, position: Vector3, scale_value: Vector3, material: Material) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.5
+	mesh.height = 1.0
+	node.mesh = mesh
+	node.position = position
+	node.scale = scale_value
+	node.material_override = material
+	parent.add_child(node)
+	return node
+
+func _add_capsule(parent: Node3D, radius: float, height: float, position: Vector3, material: Material) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	var mesh := CapsuleMesh.new()
+	mesh.radius = radius
+	mesh.height = height
+	node.mesh = mesh
+	node.position = position
+	node.material_override = material
+	parent.add_child(node)
+	return node
