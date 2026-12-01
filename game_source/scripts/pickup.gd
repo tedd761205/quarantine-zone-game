@@ -2,6 +2,7 @@ extends Area3D
 
 @export var supply_type: String = "ammo"
 @export var amount: int = 24
+@export var pickup_radius: float = 1.55
 
 var game_manager: Node
 var visual_root: Node3D
@@ -29,11 +30,25 @@ func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 
 func _process(delta: float) -> void:
-	if not is_instance_valid(visual_root) or collected:
+	if collected:
 		return
-	bob_time += delta
-	visual_root.rotation.y += delta * 0.75
-	visual_root.position.y = 0.58 + sin(bob_time * 2.4) * 0.10
+	if is_instance_valid(visual_root):
+		bob_time += delta
+		visual_root.rotation.y += delta * 0.75
+		visual_root.position.y = 0.58 + sin(bob_time * 2.4) * 0.10
+
+	# Reliable proximity fallback: Web exports can occasionally miss a brief
+	# Area3D body_entered edge while the player moves quickly across the trigger.
+	# Keep the same automatic pickup behavior, but verify distance every frame.
+	for player_node in get_tree().get_nodes_in_group("player"):
+		if not player_node is Node3D:
+			continue
+		var player_position: Vector3 = (player_node as Node3D).global_position
+		var horizontal_distance := Vector2(player_position.x - global_position.x, player_position.z - global_position.z).length()
+		var vertical_distance := absf(player_position.y - global_position.y)
+		if horizontal_distance <= pickup_radius and vertical_distance <= 1.35:
+			_try_collect(player_node)
+			break
 
 func _build_medkit() -> void:
 	var white := _material(Color(0.82, 0.84, 0.78), Color(0.10, 0.10, 0.08))
@@ -100,11 +115,20 @@ func _add_glow(color: Color) -> void:
 	visual_root.add_child(light)
 
 func _on_body_entered(body: Node3D) -> void:
-	if collected or not body.is_in_group("player") or not body.has_method("apply_supply"):
+	_try_collect(body)
+
+
+func _try_collect(body: Node) -> void:
+	if collected or not is_instance_valid(body):
 		return
-	var accepted: bool = body.call("apply_supply", supply_type, amount)
+	if not body.is_in_group("player") or not body.has_method("apply_supply"):
+		return
+
+	var accepted: bool = bool(body.call("apply_supply", supply_type, amount))
 	if not accepted:
 		return
+
 	collected = true
 	monitoring = false
+	set_deferred("monitoring", false)
 	queue_free()
