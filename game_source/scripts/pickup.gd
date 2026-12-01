@@ -2,20 +2,22 @@ extends Area3D
 
 @export var supply_type: String = "ammo"
 @export var amount: int = 24
-@export var pickup_radius: float = 1.55
+@export var pickup_radius: float = 2.25
 
 var game_manager: Node
 var visual_root: Node3D
 var bob_time: float = 0.0
 var collected: bool = false
+var full_notice_shown: bool = false
 
 func _ready() -> void:
+	add_to_group("pickups")
 	collision_layer = 0
 	collision_mask = 1
 	monitoring = true
 	var trigger := CollisionShape3D.new()
 	var trigger_shape := SphereShape3D.new()
-	trigger_shape.radius = 1.05
+	trigger_shape.radius = 1.9
 	trigger.shape = trigger_shape
 	trigger.position.y = 0.55
 	add_child(trigger)
@@ -46,8 +48,8 @@ func _process(delta: float) -> void:
 		var player_position: Vector3 = (player_node as Node3D).global_position
 		var horizontal_distance := Vector2(player_position.x - global_position.x, player_position.z - global_position.z).length()
 		var vertical_distance := absf(player_position.y - global_position.y)
-		if horizontal_distance <= pickup_radius and vertical_distance <= 1.35:
-			_try_collect(player_node)
+		if horizontal_distance <= pickup_radius and vertical_distance <= 1.8:
+			try_collect_from_player(player_node)
 			break
 
 func _build_medkit() -> void:
@@ -115,22 +117,34 @@ func _add_glow(color: Color) -> void:
 	visual_root.add_child(light)
 
 func _on_body_entered(body: Node3D) -> void:
-	_try_collect(body)
+	try_collect_from_player(body)
 
 
-func _try_collect(body: Node) -> void:
+func try_collect_from_player(body: Node) -> void:
 	if collected or not is_instance_valid(body):
 		return
 	if not body.is_in_group("player") or not body.has_method("apply_supply"):
 		return
 
-	# Leave supplies in the world while their resource is already full.
-	# The proximity check will automatically retry once health or reserve ammo drops.
+	# Do not waste a kit or shells. Give one clear notice while the player
+	# remains inside range, instead of repeatedly spamming the HUD each frame.
+	var resource_full := false
+	var notice := ""
 	if supply_type == "medkit" and int(body.get("health")) >= 100:
-		return
-	if supply_type == "ammo" and int(body.get("reserve_ammo")) >= 48:
+		resource_full = true
+		notice = "HEALTH FULL — SAVE FIRST AID"
+	elif supply_type == "ammo" and int(body.get("reserve_ammo")) >= 48:
+		resource_full = true
+		notice = "SHELL RESERVE FULL"
+
+	if resource_full:
+		if not full_notice_shown:
+			full_notice_shown = true
+			if is_instance_valid(game_manager) and game_manager.has_method("on_player_reload_feedback"):
+				game_manager.call("on_player_reload_feedback", notice)
 		return
 
+	full_notice_shown = false
 	var accepted: bool = bool(body.call("apply_supply", supply_type, amount))
 	if not accepted:
 		return
@@ -138,4 +152,5 @@ func _try_collect(body: Node) -> void:
 	collected = true
 	monitoring = false
 	set_deferred("monitoring", false)
+	remove_from_group("pickups")
 	queue_free()
