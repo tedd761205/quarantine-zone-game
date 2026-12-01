@@ -2,6 +2,7 @@ extends Control
 
 var status_label: Label
 var chapter_label: Label
+var control_hint_label: Label
 var objective_label: Label
 var interaction_label: Label
 var end_label: Label
@@ -21,6 +22,20 @@ func _ready() -> void:
 	chapter_label = _make_label(Vector2(24.0, 14.0), 15, Color(0.72, 0.77, 0.68))
 	chapter_label.text = "QUARANTINE ZONE  /  ZERO WARD"
 	add_child(chapter_label)
+
+	# Desktop gets concise keyboard/mouse guidance; touch devices keep the
+	# virtual joystick and action buttons instead.
+	if not DisplayServer.is_touchscreen_available():
+		control_hint_label = _make_label(Vector2.ZERO, 14, Color(0.78, 0.84, 0.80))
+		control_hint_label.text = "WASD 移動  ·  右鍵拖曳視角  ·  左鍵射擊  ·  R 換彈  ·  E 互動"
+		control_hint_label.anchor_left = 1.0
+		control_hint_label.anchor_right = 1.0
+		control_hint_label.offset_left = -650.0
+		control_hint_label.offset_right = -20.0
+		control_hint_label.offset_top = 15.0
+		control_hint_label.offset_bottom = 40.0
+		control_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		add_child(control_hint_label)
 
 	status_label = _make_label(Vector2(24.0, 37.0), 24, Color(0.94, 0.95, 0.88))
 	add_child(status_label)
@@ -173,6 +188,11 @@ func _draw() -> void:
 	draw_line(center + Vector2(7, 0), center + Vector2(17, 0), Color(0.9, 0.92, 0.86, 0.82), 1.5)
 	draw_line(center + Vector2(0, -17), center + Vector2(0, -7), Color(0.9, 0.92, 0.86, 0.82), 1.5)
 	draw_line(center + Vector2(0, 7), center + Vector2(0, 17), Color(0.9, 0.92, 0.86, 0.82), 1.5)
+
+	# Desktop players use keyboard and mouse; do not cover the scene with
+	# touch-only controls on a non-touch display.
+	if not DisplayServer.is_touchscreen_available():
+		return
 
 	# Virtual movement pad.
 	draw_circle(joystick_center, 78.0, Color(0.05, 0.07, 0.07, 0.32))
