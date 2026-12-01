@@ -190,6 +190,11 @@ func _run_chapter_flow_test() -> void:
 	# Test real enemy damage at close, medium and late-chapter distances.
 	var camera := game.get("camera") as Camera3D
 	var infected_list := get_nodes_in_group("infected")
+	# Rebuild the standard third-person camera pose after the movement test.
+	camera.global_position = player.global_position + Vector3(0.58, 2.35, 5.45)
+	camera.look_at(player.global_position + Vector3(0.16, 1.20, -20.0), Vector3.UP)
+	camera.current = true
+	await process_frame
 	var viewport_center := get_root().get_viewport().get_visible_rect().size * 0.5
 	var ray_origin := camera.project_ray_origin(viewport_center)
 	var ray_direction := camera.project_ray_normal(viewport_center)
