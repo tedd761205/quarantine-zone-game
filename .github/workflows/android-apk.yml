@@ -267,7 +267,15 @@ jobs:
       - name: Verify complete chapter progression
         timeout-minutes: 2
         working-directory: quarantine_zone
-        run: godot --headless --path . --script res://scripts/chapter_flow_test.gd
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout --signal=TERM --kill-after=10s 60s godot --headless --path . --script res://scripts/chapter_flow_test.gd 2>&1 | tee chapter-flow.log
+          if [ "${PIPESTATUS[0]}" -ne 0 ]; then
+            echo "Chapter progression test did not finish successfully."
+            tail -n 80 chapter-flow.log
+            exit 1
+          fi
 
       - name: Export Web build
         working-directory: quarantine_zone
