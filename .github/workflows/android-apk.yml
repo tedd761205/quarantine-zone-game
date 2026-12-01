@@ -249,6 +249,10 @@ jobs:
         working-directory: quarantine_zone
         run: godot --headless --path . --script res://scripts/character_model_inspect_test.gd
 
+      - name: Validate player script independently
+        working-directory: quarantine_zone
+        run: godot --headless --path . --script res://scripts/player_script_parse_test.gd
+
       - name: Run game startup smoke test
         working-directory: quarantine_zone
         shell: bash
