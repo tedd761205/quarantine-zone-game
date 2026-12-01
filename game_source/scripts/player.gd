@@ -9,6 +9,8 @@ var game_manager: Node
 var gravity: float = 9.8
 var fire_cooldown: float = 0.0
 var shots_fired: int = 0
+var shots_hit: int = 0
+var last_shot_hit_count: int = 0
 var is_reloading: bool = false
 var gun_visual: Node3D
 var pump_handle: MeshInstance3D
@@ -493,6 +495,16 @@ func _fire_weapon() -> void:
 		var enemy_impact_positions: Array[Vector3] = []
 		var world_impact_positions: Array[Vector3] = []
 		var visible_tracer_ends: Array[Vector3] = []
+		last_shot_hit_count = 0
+
+		# A small, line-of-sight aim assist prevents the shotgun from feeling
+		# broken when the reticle sits just beside a narrow enemy collision capsule.
+		var assisted_target := _find_aim_assist_target(ray_origin, aim_direction)
+		if is_instance_valid(assisted_target):
+			var assisted_id := assisted_target.get_instance_id()
+			damage_by_enemy[assisted_id] = 2
+			enemy_targets[assisted_id] = assisted_target
+			enemy_impact_positions.append(assisted_target.global_position + Vector3.UP * 0.95)
 
 		# Nine pellets spread in a cone. Each enemy receives one combined hit
 		# call per shot, avoiding multiple overlapping death callbacks.
@@ -529,6 +541,11 @@ func _fire_weapon() -> void:
 			var target := enemy_targets[target_id] as Node
 			if is_instance_valid(target):
 				target.call("take_hit", int(damage_by_enemy[target_id]))
+				last_shot_hit_count += 1
+
+		if last_shot_hit_count > 0:
+			shots_hit += 1
+			_report_reload_result("命中感染者！")
 
 		for impact_position in enemy_impact_positions:
 			_spawn_impact_flash(impact_position, true)
@@ -545,6 +562,41 @@ func _fire_weapon() -> void:
 
 	if game_manager and game_manager.has_method("on_player_status_changed"):
 		game_manager.call("on_player_status_changed")
+
+
+func _find_aim_assist_target(ray_origin: Vector3, aim_direction: Vector3) -> Node3D:
+	var nearest_target: Node3D = null
+	var nearest_distance := 15.0
+	var world_state := get_world_3d().direct_space_state
+
+	for candidate in get_tree().get_nodes_in_group("infected"):
+		var enemy := candidate as Node3D
+		if not is_instance_valid(enemy) or bool(enemy.get("is_dying")):
+			continue
+
+		var target_point := enemy.global_position + Vector3.UP * 0.95
+		var to_target := target_point - ray_origin
+		var along_ray := to_target.dot(aim_direction)
+		if along_ray < 0.5 or along_ray > nearest_distance:
+			continue
+
+		var closest_point := ray_origin + aim_direction * along_ray
+		var miss_distance := closest_point.distance_to(target_point)
+		if miss_distance > 0.72:
+			continue
+
+		# Do not let aim assist shoot through a wall, door, or another solid prop.
+		var sight_query := PhysicsRayQueryParameters3D.create(ray_origin, target_point)
+		sight_query.exclude = [get_rid()]
+		sight_query.collision_mask = 1
+		var sight_hit := world_state.intersect_ray(sight_query)
+		if not sight_hit.is_empty() and sight_hit.get("collider") != enemy:
+			continue
+
+		nearest_target = enemy
+		nearest_distance = along_ray
+
+	return nearest_target
 
 
 func _get_effect_parent() -> Node:
@@ -618,7 +670,7 @@ func _play_3d_sound(stream: AudioStream, source_position: Vector3, volume: float
 	audio.stream = stream
 	audio.volume_db = volume
 	audio.max_distance = distance
-	get_tree().current_scene.add_child(audio)
+	_get_effect_parent().add_child(audio)
 	audio.global_position = source_position
 	audio.finished.connect(audio.queue_free)
 	audio.play()
