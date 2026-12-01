@@ -38,7 +38,7 @@ func _run_chapter_flow_test() -> void:
 		push_error("SURVIVOR_TEST_FAILED: field-olive fabric shader was not applied")
 		quit(1)
 		return
-	if model_skeleton.get_bone_index("LeftArm") < 0 or model_skeleton.get_bone_index("RightForeArm") < 0:
+	if model_skeleton.find_bone("LeftArm") < 0 or model_skeleton.find_bone("RightForeArm") < 0:
 		push_error("SURVIVOR_TEST_FAILED: expected arm bones are missing")
 		quit(1)
 		return
