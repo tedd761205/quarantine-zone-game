@@ -98,8 +98,7 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 
-	# Put one infected capsule directly on the camera reticle ray. This is a real
-	# physics hit test, not a no-target ammo-counter test.
+	# Test real enemy damage at close, medium and late-chapter distances.
 	var camera := game.get("camera") as Camera3D
 	var infected := get_nodes_in_group("infected")[0] as CharacterBody3D
 	infected.set_physics_process(false)
@@ -107,19 +106,21 @@ func _run_chapter_flow_test() -> void:
 	var viewport_center := get_root().get_viewport().get_visible_rect().size * 0.5
 	var ray_origin := camera.project_ray_origin(viewport_center)
 	var ray_direction := camera.project_ray_normal(viewport_center)
-	infected.global_position = ray_origin + ray_direction * 6.0 - Vector3.UP * 0.91
-	await physics_frame
-	var health_before := int(infected.get("health"))
-	player.set("fire_cooldown", 0.0)
-	player.call("request_fire")
-	var health_after := int(infected.get("health"))
-	if health_after >= health_before or int(player.get("last_shot_hit_count")) < 1 or int(player.get("shots_hit")) < 1:
-		push_error("SHOOTING HIT TEST FAILED: reticle-aligned infected took no damage. before=%d after=%d origin=%s dir=%s enemy=%s" % [health_before, health_after, ray_origin, ray_direction, infected.global_position])
-		quit(1)
-		return
+	for test_distance in [6.0, 18.0, 32.0]:
+		infected.global_position = ray_origin + ray_direction * test_distance - Vector3.UP * 0.91
+		await physics_frame
+		var health_before := int(infected.get("health"))
+		player.set("fire_cooldown", 0.0)
+		player.call("request_fire")
+		var health_after := int(infected.get("health"))
+		if health_after >= health_before or int(player.get("last_shot_hit_count")) < 1:
+			push_error("SHOOTING RANGE TEST FAILED: infected took no damage at %.1fm. before=%d after=%d target=%s" % [test_distance, health_before, health_after, infected.global_position])
+			quit(1)
+			return
+		print("SHOOTING_RANGE_TEST_OK: %.1fm target health %d -> %d" % [test_distance, health_before, health_after])
 
-	print("SHOOTING_HIT_TEST_OK: reticle-aligned infected health %d -> %d; confirmed target count=%d" % [health_before, health_after, int(player.get("last_shot_hit_count"))])
-	print("SHOOTING_INPUT_TEST_OK: mouse click and Spacebar each trigger one shot; muzzle flash created; real enemy hit confirmed")
+	print("SHOOTING_INPUT_TEST_OK: mouse and Spacebar fire; confirmed enemy damage at 6m, 18m and 32m")
+
 	print("CHAPTER_TEST_STAGE: shooting test complete")
 
 	# Pick up the access card in Triage.
