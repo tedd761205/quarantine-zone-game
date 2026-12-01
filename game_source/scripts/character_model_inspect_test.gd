@@ -69,6 +69,10 @@ func _walk_model(node: Node, depth: int, _unused: Dictionary) -> void:
 		var animation_player := node as AnimationPlayer
 		for animation_name in animation_player.get_animation_list():
 			_scan_result["animations"].append(String(animation_name))
+			var clip := animation_player.get_animation(animation_name)
+			print("PLAYER_MODEL_ANIMATION_DETAIL: name=%s length=%.3f loop=%s tracks=%d" % [String(animation_name), clip.length, str(clip.loop_mode), clip.get_track_count()])
+			for track_index in range(clip.get_track_count()):
+				print("PLAYER_MODEL_ANIMATION_TRACK: name=%s path=%s type=%s" % [String(animation_name), str(clip.track_get_path(track_index)), str(clip.track_get_type(track_index))])
 	if node is MeshInstance3D:
 		_scan_result["meshes"] = int(_scan_result["meshes"]) + 1
 		var mesh_instance := node as MeshInstance3D
