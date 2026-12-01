@@ -240,6 +240,7 @@ func _build_chapter_layout() -> void:
 		_make_box("Partition middle %s" % side_x, Vector3(0.38, 3.8, 11.6), Vector3(side_x, 1.9, -0.2), wall_material)
 		_make_box("Partition south %s" % side_x, Vector3(0.38, 3.8, 10.8), Vector3(side_x, 1.9, -15.2), wall_material)
 		_make_box("Partition trim %s" % side_x, Vector3(0.46, 0.12, 32.0), Vector3(side_x, 3.76, -0.8), trim_material)
+	_make_box("Wing room divider %s" % side_x, Vector3(11.4, 3.5, 0.38), Vector3(side_x * 2.78, 1.75, 1.35), wall_material)
 
 	# Door frames at the room connections.
 	_create_arch(-3.4, 7.5, trim_material)
@@ -339,6 +340,7 @@ func _make_room_sign(text_value: String, position: Vector3, color: Color) -> voi
 func _add_point_light(position: Vector3, color: Color, energy: float, light_range: float) -> void:
 	var light := OmniLight3D.new()
 	light.position = position
+	light.add_to_group("emergency_lights")
 	light.light_color = color
 	light.light_energy = energy
 	light.omni_range = light_range
@@ -407,7 +409,7 @@ func _spawn_player() -> void:
 	player = CharacterBody3D.new()
 	player.name = "Player"
 	player.set_script(PLAYER_SCRIPT)
-	player.position = Vector3(0.0, 0.05, 17.2)
+	player.position = Vector3(0.0, 0.05, 14.6)
 	player.set("game_manager", self)
 	add_child(player)
 
@@ -458,7 +460,7 @@ func _create_pickup(item_name: String, supply_type: String, amount: int, spawn_p
 func _spawn_story_items() -> void:
 	_spawn_story_prop("security_card", "SECURITY CARD", "取得安全門禁卡", Vector3(-9.4, 0.95, 6.7), Color(0.18, 0.58, 0.46))
 	_spawn_story_prop("emergency_fuse", "EMERGENCY FUSE", "拿取備用保險絲", Vector3(9.6, 0.88, 6.4), Color(0.78, 0.60, 0.22))
-	_spawn_story_prop("generator", "GENERATOR CONTROL", "安裝保險絲並啟動發電機", Vector3(-8.4, 0.0, -7.7), Color(0.75, 0.22, 0.12))
+	_spawn_story_prop("generator", "GENERATOR CONTROL", "安裝保險絲並啟動發電機", Vector3(-8.4, 0.82, -7.7), Color(0.75, 0.22, 0.12))
 
 func _spawn_story_prop(item_type: String, title: String, prompt: String, position: Vector3, color: Color) -> void:
 	var prop := Node3D.new()
