@@ -71,7 +71,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 	if event is InputEventKey:
 		var key_code: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-		if key_code in [KEY_SHIFT, KEY_SHIFT_LEFT, KEY_SHIFT_RIGHT]:
+		if key_code == KEY_SHIFT:
 			sprint_pressed = event.pressed
 		if key_code in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
 			if event.pressed:
