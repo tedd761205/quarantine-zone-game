@@ -245,6 +245,10 @@ jobs:
         working-directory: quarantine_zone
         run: godot --headless --editor --path . --quit
 
+      - name: Inspect imported survivor rig and animations
+        working-directory: quarantine_zone
+        run: godot --headless --path . --script res://scripts/character_model_inspect_test.gd
+
       - name: Run game startup smoke test
         working-directory: quarantine_zone
         shell: bash
