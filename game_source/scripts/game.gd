@@ -14,6 +14,8 @@ var exit_area: Area3D
 var exit_material: StandardMaterial3D
 var camera_yaw: float = 0.0
 var camera_pitch: float = 0.0
+var keyboard_move_vector: Vector2 = Vector2.ZERO
+var pressed_move_keys: Dictionary = {}
 
 func _ready() -> void:
 	_setup_input_actions()
@@ -32,6 +34,37 @@ func _process(_delta: float) -> void:
 		camera.global_position = player.global_position + camera_offset
 		var camera_forward := Vector3(sin(camera_yaw), 0.0, -cos(camera_yaw))
 		camera.look_at(player.global_position + Vector3(0.0, 1.2, 0.0) + camera_forward * 2.0, Vector3.UP)
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		var key_code: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+		if key_code in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
+			if event.pressed:
+				pressed_move_keys[key_code] = true
+			else:
+				pressed_move_keys.erase(key_code)
+			_refresh_keyboard_move_vector()
+
+func _refresh_keyboard_move_vector() -> void:
+	var x := 0.0
+	var y := 0.0
+	if pressed_move_keys.has(KEY_A) or pressed_move_keys.has(KEY_LEFT):
+		x -= 1.0
+	if pressed_move_keys.has(KEY_D) or pressed_move_keys.has(KEY_RIGHT):
+		x += 1.0
+	if pressed_move_keys.has(KEY_W) or pressed_move_keys.has(KEY_UP):
+		y -= 1.0
+	if pressed_move_keys.has(KEY_S) or pressed_move_keys.has(KEY_DOWN):
+		y += 1.0
+	keyboard_move_vector = Vector2(x, y).limit_length(1.0)
+
+func get_keyboard_move_vector() -> Vector2:
+	return keyboard_move_vector
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		pressed_move_keys.clear()
+		keyboard_move_vector = Vector2.ZERO
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
