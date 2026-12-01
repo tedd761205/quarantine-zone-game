@@ -59,7 +59,11 @@ func _walk_model(node: Node, depth: int, _unused: Dictionary) -> void:
 		var skeleton := node as Skeleton3D
 		print("PLAYER_MODEL_SKELETON: ", skeleton.get_path(), " bones=", skeleton.get_bone_count())
 		for bone_index in range(skeleton.get_bone_count()):
-			print("PLAYER_MODEL_BONE: ", skeleton.get_bone_name(bone_index))
+			var bone_name := skeleton.get_bone_name(bone_index)
+			print("PLAYER_MODEL_BONE: ", bone_name)
+			if bone_name in ["Hips", "Spine", "Spine01", "Spine02", "LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand", "LeftUpLeg", "RightUpLeg"]:
+				print("PLAYER_MODEL_BONE_REST: ", bone_name, " ", skeleton.get_bone_rest(bone_index))
+				print("PLAYER_MODEL_BONE_POSE: ", bone_name, " ", skeleton.get_bone_pose(bone_index))
 	if node is AnimationPlayer:
 		_scan_result["animation_players"] = int(_scan_result["animation_players"]) + 1
 		var animation_player := node as AnimationPlayer
