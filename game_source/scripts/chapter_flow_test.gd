@@ -136,6 +136,12 @@ func _run_chapter_flow_test() -> void:
 			quit(1)
 			return
 		print("SHOOTING_RANGE_TEST_OK: %.1fm target health %d -> %d" % [test_distance, health_before, health_after])
+		# Remove the tested target from the next ray so each distance is independent.
+		var tested_shape := infected.get_node_or_null("CollisionShape3D") as CollisionShape3D
+		if is_instance_valid(tested_shape):
+			tested_shape.set_deferred("disabled", true)
+		infected.global_position = Vector3(150.0 + float(distance_index) * 4.0, 0.0, 150.0)
+		await physics_frame
 	print("SHOOTING_INPUT_TEST_OK: mouse and Spacebar fire; confirmed enemy damage at 6m, 18m and 32m")
 
 	print("CHAPTER_TEST_STAGE: shooting test complete")
