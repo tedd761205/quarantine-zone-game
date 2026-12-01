@@ -20,6 +20,33 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 
+	# Verify the shipped survivor is a textured skinned human, not primitive blocks.
+	var model_skeleton := player.get("model_skeleton") as Skeleton3D
+	var model_animation_player := player.get("model_animation_player") as AnimationPlayer
+	var body_mesh := player.get("body_mesh") as MeshInstance3D
+	if not is_instance_valid(model_skeleton) or model_skeleton.get_bone_count() < 20:
+		push_error("SURVIVOR_TEST_FAILED: rigged human skeleton is missing")
+		quit(1)
+		return
+	if not is_instance_valid(model_animation_player) or not model_animation_player.has_animation("walk") or not model_animation_player.has_animation("run"):
+		push_error("SURVIVOR_TEST_FAILED: walk/run animation clips are missing")
+		quit(1)
+		return
+	if not is_instance_valid(body_mesh) or not (body_mesh.get_surface_override_material(0) is ShaderMaterial):
+		push_error("SURVIVOR_TEST_FAILED: field-olive fabric shader was not applied")
+		quit(1)
+		return
+	if model_skeleton.get_bone_index("LeftArm") < 0 or model_skeleton.get_bone_index("RightForeArm") < 0:
+		push_error("SURVIVOR_TEST_FAILED: expected arm bones are missing")
+		quit(1)
+		return
+	var arm_gear: Array = player.get("arm_gear_nodes")
+	if arm_gear.size() < 6:
+		push_error("SURVIVOR_TEST_FAILED: animated sleeves and gloves were not attached")
+		quit(1)
+		return
+	print("SURVIVOR_GEAR_TEST_OK: skinned mesh, olive material, moving sleeves, gloves, walk/run")
+
 	# Verify the same left-click path used by the browser build.
 	var initial_ammo := int(player.get("ammo"))
 	var enemy_health_before: Dictionary = {}
