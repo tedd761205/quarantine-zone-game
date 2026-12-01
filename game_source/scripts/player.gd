@@ -116,12 +116,10 @@ func _fire_weapon() -> void:
 		query.exclude = [get_rid()]
 		query.collision_mask = 1
 		var hit := get_world_3d().direct_space_state.intersect_ray(query)
-		var hit_infected := false
 		if not hit.is_empty():
 			ray_end = hit.get("position", ray_end)
 			var collider := hit.get("collider") as Node
 			if collider != null and collider.is_in_group("infected"):
-				hit_infected = true
 				collider.call("take_hit", 1)
 				_spawn_impact_flash(ray_end, true)
 				_play_3d_sound(hit_sound_stream, ray_end, -9.0, 20.0)
