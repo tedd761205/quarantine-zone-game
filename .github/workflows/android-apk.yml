@@ -28,7 +28,7 @@ jobs:
       - name: Rebuild and unpack Godot source
         run: |
           cat source_parts/part*.b64 | base64 --decode > quarantine-zone-source.tar.gz
-          echo "f0b93cf7f3b29eb9d47f73ad81dc4142d1ab834fb8276427d61283ce34a6f979  quarantine-zone-source.tar.gz" | sha256sum --check -
+          echo "44b5e4010923bd3d95a639636ad9455537d5c8286e3c693a1e1fac30aa1fc144  quarantine-zone-source.tar.gz" | sha256sum --check -
           tar -xzf quarantine-zone-source.tar.gz
           test -s quarantine_zone/project.godot
           test -s quarantine_zone/main.tscn
@@ -88,7 +88,7 @@ jobs:
           export GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey"
           export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android"
           mkdir -p build
-          godot --headless --path . --export-debug "Android Debug" build/QuarantineZone-debug.apk
+          godot --headless --verbose --path . --export-debug "Android Debug" build/QuarantineZone-debug.apk
           test -s build/QuarantineZone-debug.apk
           file build/QuarantineZone-debug.apk
 
