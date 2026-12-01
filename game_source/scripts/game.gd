@@ -40,10 +40,12 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	if is_instance_valid(player) and is_instance_valid(camera):
-		var camera_offset := Vector3(0.0, 2.65, 6.2).rotated(Vector3.RIGHT, camera_pitch).rotated(Vector3.UP, camera_yaw)
+		# Slight right-shoulder framing keeps the survivor and shotgun visible while
+		# the center reticle remains the exact firing direction.
+		var camera_offset := Vector3(0.58, 2.35, 5.45).rotated(Vector3.RIGHT, camera_pitch).rotated(Vector3.UP, camera_yaw)
 		camera.global_position = player.global_position + camera_offset
 		var camera_forward := Vector3(sin(camera_yaw), 0.0, -cos(camera_yaw))
-		camera.look_at(player.global_position + Vector3(0.0, 1.2, 0.0) + camera_forward * 1.7, Vector3.UP)
+		camera.look_at(player.global_position + Vector3(0.16, 1.12, 0.0) + camera_forward * 1.9, Vector3.UP)
 
 	var next_prompt := ""
 	var nearest_index := _nearest_interaction_index(3.1)
@@ -57,13 +59,8 @@ func _process(_delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	# Browser builds can miss the first mouse click while the canvas gains focus.
 	# Handle the physical mouse event directly as well as the InputMap action.
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		if event.pressed:
-			Input.action_press("fire")
-			if not game_finished and is_instance_valid(player) and player.has_method("request_fire"):
-				player.call("request_fire")
-		else:
-			Input.action_release("fire")
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		request_player_fire()
 	if event is InputEventKey:
 		var key_code: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
 		if key_code in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
@@ -108,6 +105,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif game_finished and key_code == KEY_ENTER:
 			get_tree().reload_current_scene()
+
+func request_player_fire() -> void:
+	if not game_finished and is_instance_valid(player) and player.has_method("request_fire"):
+		player.call("request_fire")
+
 
 func request_player_reload() -> void:
 	if not game_finished and is_instance_valid(player):
