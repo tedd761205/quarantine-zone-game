@@ -31,7 +31,7 @@ jobs:
       - name: Rebuild and unpack Godot source
         run: |
           cat source_parts/part*.b64 | base64 --decode > quarantine-zone-source.tar.gz
-          echo "44b5e4010923bd3d95a639636ad9455537d5c8286e3c693a1e1fac30aa1fc144  quarantine-zone-source.tar.gz" | sha256sum --check -
+          echo "c0760e8acb60360ffc75e7b349b526a8f4f5a7d6f7003132880bd8df929241dc  quarantine-zone-source.tar.gz" | sha256sum --check -
           tar -xzf quarantine-zone-source.tar.gz
           test -s quarantine_zone/project.godot
           test -s quarantine_zone/main.tscn
@@ -154,7 +154,7 @@ jobs:
       - name: Rebuild and unpack Godot source
         run: |
           cat source_parts/part*.b64 | base64 --decode > quarantine-zone-source.tar.gz
-          echo "44b5e4010923bd3d95a639636ad9455537d5c8286e3c693a1e1fac30aa1fc144  quarantine-zone-source.tar.gz" | sha256sum --check -
+          echo "c0760e8acb60360ffc75e7b349b526a8f4f5a7d6f7003132880bd8df929241dc  quarantine-zone-source.tar.gz" | sha256sum --check -
           tar -xzf quarantine-zone-source.tar.gz
           test -s quarantine_zone/project.godot
           test -s quarantine_zone/main.tscn
