@@ -13,6 +13,7 @@ func _run_chapter_flow_test() -> void:
 	print("CHAPTER_TEST_STAGE: instantiating game")
 	var game := packed_scene.instantiate()
 	root.add_child(game)
+	current_scene = game
 	await process_frame
 	print("CHAPTER_TEST_STAGE: game ready")
 
