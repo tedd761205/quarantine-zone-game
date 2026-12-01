@@ -10,10 +10,14 @@ var gravity: float = 9.8
 var fire_cooldown: float = 0.0
 var is_reloading: bool = false
 var gun_visual: MeshInstance3D
+var shot_sound_stream: AudioStreamWAV
+var hit_sound_stream: AudioStreamWAV
 
 func _ready() -> void:
 	add_to_group("player")
 	_add_character_visuals()
+	shot_sound_stream = _make_procedural_sound(false)
+	hit_sound_stream = _make_procedural_sound(true)
 	var collision := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.36
@@ -112,21 +116,71 @@ func _fire_weapon() -> void:
 		query.exclude = [get_rid()]
 		query.collision_mask = 1
 		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		var hit_infected := false
 		if not hit.is_empty():
 			ray_end = hit.get("position", ray_end)
 			var collider := hit.get("collider") as Node
 			if collider != null and collider.is_in_group("infected"):
+				hit_infected = true
 				collider.call("take_hit", 1)
 				_spawn_impact_flash(ray_end, true)
+				_play_3d_sound(hit_sound_stream, ray_end, -9.0, 20.0)
 			else:
 				_spawn_impact_flash(ray_end, false)
 
 		var muzzle_position := to_global(Vector3(0.28, 1.22, -0.62))
 		_play_shot_effects(muzzle_position, ray_end)
+		_play_3d_sound(shot_sound_stream, muzzle_position, -5.0, 42.0)
 
 	if game_manager and game_manager.has_method("on_player_status_changed"):
 		game_manager.call("on_player_status_changed")
 
+
+
+func _make_procedural_sound(is_hit: bool) -> AudioStreamWAV:
+	# Original, lightweight PCM effects: a sharp report for firing and a soft
+	# low-frequency impact for confirmed hits. No external sound assets needed.
+	var sample_rate: int = 22050
+	var duration: float = 0.15 if is_hit else 0.24
+	var sample_count: int = int(float(sample_rate) * duration)
+	var pcm := PackedByteArray()
+	pcm.resize(sample_count * 2)
+
+	for index in range(sample_count):
+		var t: float = float(index) / float(sample_rate)
+		var noise: float = randf_range(-1.0, 1.0)
+		var sample: float
+		if is_hit:
+			var hit_body: float = sin(TAU * (185.0 - 420.0 * t) * t) * 0.58
+			var hit_crack: float = noise * exp(-t * 72.0) * 0.28
+			sample = (hit_body + hit_crack) * exp(-t * 18.0)
+		else:
+			var low_body: float = (sin(TAU * 76.0 * t) * 0.58 + sin(TAU * 148.0 * t) * 0.22) * exp(-t * 17.0)
+			var sharp_crack: float = noise * exp(-t * 82.0) * 0.72
+			var tail: float = sin(TAU * 54.0 * t) * exp(-t * 12.0) * 0.12
+			sample = low_body + sharp_crack + tail
+		sample = clampf(sample, -0.92, 0.92)
+		pcm.encode_s16(index * 2, roundi(sample * 32767.0))
+
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = sample_rate
+	stream.stereo = false
+	stream.data = pcm
+	return stream
+
+
+func _play_3d_sound(stream: AudioStream, source_position: Vector3, volume: float, distance: float) -> void:
+	if stream == null or not is_inside_tree():
+		return
+	var audio := AudioStreamPlayer3D.new()
+	audio.stream = stream
+	audio.volume_db = volume
+	audio.max_distance = distance
+	get_tree().current_scene.add_child(audio)
+	audio.global_position = source_position
+	audio.finished.connect(audio.queue_free)
+	audio.play()
 
 func _play_shot_effects(muzzle_position: Vector3, impact_position: Vector3) -> void:
 	# Brief warm muzzle flash and a light pulse make each shot visible.
