@@ -70,6 +70,7 @@ func _run_chapter_flow_test() -> void:
 
 	# Verify the same left-click path used by the browser build.
 	var initial_ammo := int(player.get("ammo"))
+	var initial_shots := int(player.get("shots_fired"))
 	var enemy_health_before: Dictionary = {}
 	for enemy in get_nodes_in_group("infected"):
 		enemy_health_before[enemy.get_instance_id()] = int(enemy.get("health"))
@@ -78,8 +79,13 @@ func _run_chapter_flow_test() -> void:
 	left_click.button_index = MOUSE_BUTTON_LEFT
 	left_click.pressed = true
 	game.call("_input", left_click)
-	if int(player.get("ammo")) != initial_ammo - 1:
-		push_error("SHOOTING TEST FAILED: left click did not fire exactly one shell")
+	if int(player.get("ammo")) != initial_ammo - 1 or int(player.get("shots_fired")) != initial_shots + 1:
+		push_error("SHOOTING TEST FAILED: left click did not trigger exactly one real shot")
+		quit(1)
+		return
+	var muzzle_flash := game.find_child("ShotMuzzleFlash", true, false)
+	if not is_instance_valid(muzzle_flash):
+		push_error("SHOOTING TEST FAILED: shot did not create a visible muzzle flash")
 		quit(1)
 		return
 	for enemy in get_nodes_in_group("infected"):
@@ -87,7 +93,19 @@ func _run_chapter_flow_test() -> void:
 			push_error("SHOOTING TEST FAILED: shot deviated from the center reticle (unexpected auto-aim)")
 			quit(1)
 			return
-	print("SHOOTING_INPUT_TEST_OK: left click fires one shell; no enemy auto-lock")
+
+	# Verify the alternate keyboard route is also wired to the same firing code.
+	player.set("fire_cooldown", 0.0)
+	var space_key := InputEventKey.new()
+	space_key.keycode = KEY_SPACE
+	space_key.physical_keycode = KEY_SPACE
+	space_key.pressed = true
+	game.call("_input", space_key)
+	if int(player.get("ammo")) != initial_ammo - 2 or int(player.get("shots_fired")) != initial_shots + 2:
+		push_error("SHOOTING TEST FAILED: Spacebar did not trigger a shot")
+		quit(1)
+		return
+	print("SHOOTING_INPUT_TEST_OK: mouse click and Spacebar each trigger one shot; muzzle flash created; no enemy auto-lock")
 	print("CHAPTER_TEST_STAGE: shooting test complete")
 
 	# Pick up the access card in Triage.
