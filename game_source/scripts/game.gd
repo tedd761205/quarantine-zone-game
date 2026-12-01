@@ -240,7 +240,7 @@ func _build_chapter_layout() -> void:
 		_make_box("Partition middle %s" % side_x, Vector3(0.38, 3.8, 11.6), Vector3(side_x, 1.9, -0.2), wall_material)
 		_make_box("Partition south %s" % side_x, Vector3(0.38, 3.8, 10.8), Vector3(side_x, 1.9, -15.2), wall_material)
 		_make_box("Partition trim %s" % side_x, Vector3(0.46, 0.12, 32.0), Vector3(side_x, 3.76, -0.8), trim_material)
-	_make_box("Wing room divider %s" % side_x, Vector3(11.4, 3.5, 0.38), Vector3(side_x * 2.78, 1.75, 1.35), wall_material)
+		_make_box("Wing room divider %s" % side_x, Vector3(11.4, 3.5, 0.38), Vector3(side_x * 2.78, 1.75, 1.35), wall_material)
 
 	# Door frames at the room connections.
 	_create_arch(-3.4, 7.5, trim_material)
@@ -522,6 +522,19 @@ func _spawn_exit() -> void:
 	exit_area.add_child(shape_node)
 	add_child(exit_area)
 	exit_area.body_entered.connect(_on_exit_body_entered)
+
+
+func _spawn_hud() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "HUDLayer"
+	add_child(layer)
+	hud = Control.new()
+	hud.name = "MobileHUD"
+	hud.set_script(HUD_SCRIPT)
+	hud.set("game_manager", self)
+	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(hud)
+
 
 func _on_exit_body_entered(body: Node3D) -> void:
 	if body != player or game_finished:
