@@ -41,7 +41,7 @@ func _process(_delta: float) -> void:
 		var a_state := "ON" if pressed_move_keys.has(KEY_A) or pressed_move_keys.has(KEY_LEFT) else "--"
 		var s_state := "ON" if pressed_move_keys.has(KEY_S) or pressed_move_keys.has(KEY_DOWN) else "--"
 		var d_state := "ON" if pressed_move_keys.has(KEY_D) or pressed_move_keys.has(KEY_RIGHT) else "--"
-		input_debug_label.text = "KEY INPUT  W:%s  A:%s  S:%s  D:%s\\nMOVE VECTOR  X:%+.2f  Y:%+.2f" % [w_state, a_state, s_state, d_state, keyboard_move_vector.x, keyboard_move_vector.y]
+		input_debug_label.text = "KEY INPUT  W:%s  A:%s  S:%s  D:%s\nMOVE VECTOR  X:%+.2f  Y:%+.2f" % [w_state, a_state, s_state, d_state, keyboard_move_vector.x, keyboard_move_vector.y]
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey:
@@ -296,7 +296,7 @@ func _spawn_input_debug_overlay() -> void:
 	input_debug_label.name = "InputDebugText"
 	input_debug_label.add_theme_font_size_override("font_size", 13)
 	input_debug_label.add_theme_color_override("font_color", Color(0.86, 0.96, 0.94))
-	input_debug_label.text = "KEY INPUT  W:--  A:--  S:--  D:--\\nMOVE VECTOR  X:+0.00  Y:+0.00"
+	input_debug_label.text = "KEY INPUT  W:--  A:--  S:--  D:--\nMOVE VECTOR  X:+0.00  Y:+0.00"
 	panel.add_child(input_debug_label)
 	debug_layer.add_child(panel)
 
