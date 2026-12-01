@@ -14,6 +14,7 @@ var camera_yaw: float = 0.0
 var camera_pitch: float = 0.0
 var keyboard_move_vector: Vector2 = Vector2.ZERO
 var pressed_move_keys: Dictionary = {}
+var sprint_pressed: bool = false
 
 var records_gate: StaticBody3D
 var exit_gate: StaticBody3D
@@ -70,6 +71,8 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 	if event is InputEventKey:
 		var key_code: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+		if key_code in [KEY_SHIFT, KEY_SHIFT_LEFT, KEY_SHIFT_RIGHT]:
+			sprint_pressed = event.pressed
 		if key_code in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
 			if event.pressed:
 				pressed_move_keys[key_code] = true
@@ -96,10 +99,14 @@ func _refresh_keyboard_move_vector() -> void:
 func get_keyboard_move_vector() -> Vector2:
 	return keyboard_move_vector
 
+func is_sprint_pressed() -> bool:
+	return sprint_pressed
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		pressed_move_keys.clear()
 		keyboard_move_vector = Vector2.ZERO
+		sprint_pressed = false
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
