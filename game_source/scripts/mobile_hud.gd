@@ -84,7 +84,8 @@ func _input(event: InputEvent) -> void:
 				_update_joystick(event.position, viewport_size)
 			elif event.position.distance_to(fire_center) < 68.0:
 				fire_touch = event.index
-				Input.action_press("fire")
+				if is_instance_valid(game_manager) and game_manager.has_method("request_player_fire"):
+					game_manager.call("request_player_fire")
 			elif event.position.distance_to(reload_center) < 49.0:
 				if is_instance_valid(game_manager) and game_manager.has_method("request_player_reload"):
 					game_manager.call("request_player_reload")
@@ -100,7 +101,6 @@ func _input(event: InputEvent) -> void:
 				joystick_vector = Vector2.ZERO
 			if event.index == fire_touch:
 				fire_touch = -1
-				Input.action_release("fire")
 			if event.index == look_touch:
 				look_touch = -1
 	elif event is InputEventScreenDrag:
