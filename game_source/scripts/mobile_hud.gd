@@ -27,7 +27,7 @@ func _ready() -> void:
 	# virtual joystick and action buttons instead.
 	if not DisplayServer.is_touchscreen_available():
 		control_hint_label = _make_label(Vector2.ZERO, 14, Color(0.78, 0.84, 0.80))
-		control_hint_label.text = "WASD 移動  ·  右鍵拖曳視角  ·  左鍵射擊  ·  R 換彈  ·  E 互動"
+		control_hint_label.text = "WASD 移動  ·  右鍵拖曳視角  ·  左鍵／空白鍵／FIRE 按鈕射擊  ·  R 換彈  ·  E 互動"
 		control_hint_label.anchor_left = 1.0
 		control_hint_label.anchor_right = 1.0
 		control_hint_label.offset_left = -650.0
@@ -36,6 +36,23 @@ func _ready() -> void:
 		control_hint_label.offset_bottom = 40.0
 		control_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		add_child(control_hint_label)
+
+		var desktop_fire_button := Button.new()
+		desktop_fire_button.name = "DesktopFireButton"
+		desktop_fire_button.text = "開火  FIRE  [SPACE]"
+		desktop_fire_button.tooltip_text = "點擊射擊，也可按空白鍵或滑鼠左鍵"
+		desktop_fire_button.anchor_left = 1.0
+		desktop_fire_button.anchor_top = 1.0
+		desktop_fire_button.anchor_right = 1.0
+		desktop_fire_button.anchor_bottom = 1.0
+		desktop_fire_button.offset_left = -190.0
+		desktop_fire_button.offset_top = -104.0
+		desktop_fire_button.offset_right = -24.0
+		desktop_fire_button.offset_bottom = -34.0
+		desktop_fire_button.add_theme_font_size_override("font_size", 17)
+		desktop_fire_button.focus_mode = Control.FOCUS_NONE
+		desktop_fire_button.pressed.connect(_request_fire)
+		add_child(desktop_fire_button)
 
 	status_label = _make_label(Vector2(24.0, 37.0), 24, Color(0.94, 0.95, 0.88))
 	add_child(status_label)
@@ -126,6 +143,11 @@ func _input(event: InputEvent) -> void:
 			game_manager.set("camera_yaw", wrapf(float(game_manager.get("camera_yaw")) - drag_delta.x * 0.006, -PI, PI))
 			game_manager.set("camera_pitch", clampf(float(game_manager.get("camera_pitch")) - drag_delta.y * 0.003, -0.12, 0.22))
 			last_look_position = event.position
+
+func _request_fire() -> void:
+	if is_instance_valid(game_manager) and game_manager.has_method("request_player_fire"):
+		game_manager.call("request_player_fire")
+
 
 func _update_joystick(position: Vector2, viewport_size: Vector2) -> void:
 	var center := Vector2(128.0, viewport_size.y - 132.0)
