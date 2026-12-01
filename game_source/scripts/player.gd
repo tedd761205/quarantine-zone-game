@@ -21,6 +21,8 @@ var active_model_animation: String = ""
 var gun_rest_position: Vector3 = Vector3(0.22, 1.02, -0.22)
 var body_mesh: MeshInstance3D
 var arm_gear_nodes: Array[Node3D] = []
+var weapon_ik_nodes: Array[SkeletonIK3D] = []
+var weapon_ik_targets: Array[Node3D] = []
 var head_pivot: Node3D
 var left_arm_pivot: Node3D
 var right_arm_pivot: Node3D
@@ -286,7 +288,7 @@ func _create_bone_attachment(bone_name: String) -> BoneAttachment3D:
 func _build_attached_shotgun() -> void:
 	gun_visual = Node3D.new()
 	gun_visual.name = "PumpShotgun"
-	gun_rest_position = Vector3(0.30, 1.06, -0.31)
+	gun_rest_position = Vector3(0.04, 1.05, -0.16)
 	gun_visual.position = gun_rest_position
 	character_root.add_child(gun_visual)
 
@@ -326,6 +328,50 @@ func _build_attached_shotgun() -> void:
 	pump_handle.material_override = polymer
 	gun_visual.add_child(pump_handle)
 	_add_shotgun_box(Vector3(0.06, 0.04, 0.06), Vector3(0.0, 0.085, -0.94), gun_metal)
+	_setup_weapon_ik()
+
+
+func _setup_weapon_ik() -> void:
+	if not is_instance_valid(model_skeleton) or not is_instance_valid(gun_visual):
+		return
+
+	# Hand targets are fixed to the gun, so they stay aligned while the
+	# character turns, walks, runs and the shotgun recoils.
+	var right_hand_target := Node3D.new()
+	right_hand_target.name = "ShotgunTriggerHandTarget"
+	right_hand_target.position = gun_rest_position + Vector3(0.0, -0.12, 0.08)
+	character_root.add_child(right_hand_target)
+	weapon_ik_targets.append(right_hand_target)
+
+	var left_hand_target := Node3D.new()
+	left_hand_target.name = "ShotgunPumpHandTarget"
+	left_hand_target.position = gun_rest_position + Vector3(0.0, -0.065, -0.32)
+	character_root.add_child(left_hand_target)
+	weapon_ik_targets.append(left_hand_target)
+
+	_create_weapon_ik_chain("RightArm", "RightHand", right_hand_target, "RightWeaponIK")
+	_create_weapon_ik_chain("LeftArm", "LeftHand", left_hand_target, "LeftWeaponIK")
+
+
+func _create_weapon_ik_chain(root_bone: String, tip_bone: String, target: Node3D, node_name: String) -> void:
+	if not is_instance_valid(model_skeleton):
+		return
+	if model_skeleton.find_bone(root_bone) < 0 or model_skeleton.find_bone(tip_bone) < 0:
+		push_warning("Weapon IK bone missing: " + root_bone + " -> " + tip_bone)
+		return
+
+	var ik := SkeletonIK3D.new()
+	ik.name = node_name
+	ik.root_bone = root_bone
+	ik.tip_bone = tip_bone
+	ik.target_node = target.get_path()
+	ik.override_tip_basis = false
+	ik.max_iterations = 18
+	ik.min_distance = 0.012
+	model_skeleton.add_child(ik)
+	weapon_ik_nodes.append(ik)
+	ik.start()
+
 
 func _character_material(color: Color, roughness: float = 0.88, metallic: float = 0.0) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
