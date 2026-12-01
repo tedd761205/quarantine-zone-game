@@ -72,7 +72,12 @@ func _walk_model(node: Node, depth: int, _unused: Dictionary) -> void:
 			var clip := animation_player.get_animation(animation_name)
 			print("PLAYER_MODEL_ANIMATION_DETAIL: name=%s length=%.3f loop=%s tracks=%d" % [String(animation_name), clip.length, str(clip.loop_mode), clip.get_track_count()])
 			for track_index in range(clip.get_track_count()):
-				print("PLAYER_MODEL_ANIMATION_TRACK: name=%s path=%s type=%s" % [String(animation_name), str(clip.track_get_path(track_index)), str(clip.track_get_type(track_index))])
+				var track_path := str(clip.track_get_path(track_index))
+				if ":Hips" in track_path:
+					var key_count := clip.track_get_key_count(track_index)
+					var first_value = clip.track_get_key_value(track_index, 0) if key_count > 0 else null
+					var last_value = clip.track_get_key_value(track_index, key_count - 1) if key_count > 0 else null
+					print("PLAYER_MODEL_HIPS_TRACK: name=%s path=%s type=%s first=%s last=%s" % [String(animation_name), track_path, str(clip.track_get_type(track_index)), str(first_value), str(last_value)])
 	if node is MeshInstance3D:
 		_scan_result["meshes"] = int(_scan_result["meshes"]) + 1
 		var mesh_instance := node as MeshInstance3D
