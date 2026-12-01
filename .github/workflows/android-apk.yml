@@ -224,6 +224,10 @@ jobs:
             exit 1
           fi
 
+      - name: Verify complete chapter progression
+        working-directory: quarantine_zone
+        run: godot --headless --path . --script res://scripts/chapter_flow_test.gd
+
       - name: Export Web build
         working-directory: quarantine_zone
         run: |
