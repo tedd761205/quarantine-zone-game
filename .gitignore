@@ -1,0 +1,19 @@
+# Godot generated editor/import cache
+.godot/
+.import/
+
+# Local exports and build output
+build/
+*.apk
+*.aab
+*.pck
+
+# Android build output / local signing materials
+android/build/
+*.keystore
+*.jks
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+.vscode/
