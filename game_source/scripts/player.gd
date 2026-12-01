@@ -503,7 +503,7 @@ func _fire_weapon() -> void:
 		var assisted_target := _find_aim_assist_target(ray_origin, aim_direction)
 		if is_instance_valid(assisted_target):
 			var assisted_id := assisted_target.get_instance_id()
-			damage_by_enemy[assisted_id] = 2
+			damage_by_enemy[assisted_id] = 6
 			enemy_targets[assisted_id] = assisted_target
 			enemy_impact_positions.append(assisted_target.global_position + Vector3.UP * 0.95)
 
