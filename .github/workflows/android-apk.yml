@@ -28,7 +28,7 @@ jobs:
       - name: Rebuild and unpack Godot source
         run: |
           cat source_parts/part*.b64 | base64 --decode > quarantine-zone-source.tar.gz
-          echo "bc6710f6eaaa205434b6c81da66477557737a8f930a00e5ec3ca4859ac4d40f4  quarantine-zone-source.tar.gz" | sha256sum --check -
+          echo "f0b93cf7f3b29eb9d47f73ad81dc4142d1ab834fb8276427d61283ce34a6f979  quarantine-zone-source.tar.gz" | sha256sum --check -
           tar -xzf quarantine-zone-source.tar.gz
           test -s quarantine_zone/project.godot
           test -s quarantine_zone/main.tscn
@@ -37,7 +37,7 @@ jobs:
           cd quarantine_zone && zip -qr ../build/QuarantineZone-Godot-Project.zip .
 
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
