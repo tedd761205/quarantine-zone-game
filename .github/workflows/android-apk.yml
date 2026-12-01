@@ -16,7 +16,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: android-apk-${{ github.ref }}
+  group: quarantine-zone-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -270,7 +270,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          timeout --signal=TERM --kill-after=10s 60s godot --headless --path . --script res://scripts/chapter_flow_test.gd 2>&1 | tee chapter-flow.log
+          timeout --signal=TERM --kill-after=5s 30s godot --headless --path . --script res://scripts/chapter_flow_test.gd 2>&1 | tee chapter-flow.log
           if [ "${PIPESTATUS[0]}" -ne 0 ]; then
             echo "Chapter progression test did not finish successfully."
             tail -n 80 chapter-flow.log
