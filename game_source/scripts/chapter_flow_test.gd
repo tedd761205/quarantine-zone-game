@@ -119,10 +119,42 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 
+	# Verify a 90-degree steering input does not snap velocity sideways ahead
+	# of the character body; the body and travel heading must rotate together.
+	game.set("keyboard_move_vector", Vector2(0.0, -1.0))
+	game.set("sprint_pressed", false)
+	for frame in range(15):
+		await physics_frame
+	var yaw_before_turn := player.rotation.y
+	game.set("keyboard_move_vector", Vector2(1.0, 0.0))
+	for frame in range(3):
+		await physics_frame
+	var yaw_after_short_turn := player.rotation.y
+	var early_turn_amount := absf(wrapf(yaw_after_short_turn - yaw_before_turn, -PI, PI))
+	var velocity_yaw := atan2(player.velocity.x, -player.velocity.z)
+	var heading_mismatch := absf(wrapf(player.rotation.y - velocity_yaw, -PI, PI))
+	if early_turn_amount < 0.05 or early_turn_amount > 0.65 or heading_mismatch > 0.08:
+		push_error("TURN TEST FAILED: body/velocity did not steer together. early_turn=%.3f heading_mismatch=%.3f" % [early_turn_amount, heading_mismatch])
+		quit(1)
+		return
+	for frame in range(30):
+		await physics_frame
+	var final_turn_error := absf(wrapf(player.rotation.y - PI * 0.5, -PI, PI))
+	if final_turn_error > 0.08:
+		push_error("TURN TEST FAILED: 90-degree turn did not settle. error=%.3f" % final_turn_error)
+		quit(1)
+		return
+
+	game.set("keyboard_move_vector", Vector2.ZERO)
+	game.set("sprint_pressed", false)
+	for frame in range(24):
+		await physics_frame
 	player.global_position = Vector3(0.0, 0.05, 14.6)
 	player.velocity = Vector3.ZERO
+	player.rotation.y = 0.0
 	game.set("keyboard_move_vector", Vector2.ZERO)
 	await process_frame
+	print("TURN_TEST_OK: 90-degree turn eased over time; movement and facing stayed aligned")
 	print("MOVEMENT_TEST_OK: smooth walk %.2fm/s -> sprint %.2fm/s -> idle %.2fm/s; correct walk/run clips" % [walk_speed, run_speed, stopped_speed])
 
 	# Verify browser input paths, then prove a shot actually damages a visible enemy.
