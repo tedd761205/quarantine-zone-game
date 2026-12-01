@@ -116,6 +116,7 @@ jobs:
       - name: Export Android debug APK
         working-directory: quarantine_zone
         run: |
+          mkdir -p build
           godot --headless --verbose --path . --export-debug "Android Debug" build/QuarantineZone-debug.apk
           test -s build/QuarantineZone-debug.apk
           file build/QuarantineZone-debug.apk
