@@ -10,6 +10,7 @@ var gravity: float = 9.8
 var fire_cooldown: float = 0.0
 var shots_fired: int = 0
 var shots_hit: int = 0
+const SHOT_RANGE: float = 38.0
 var last_shot_hit_count: int = 0
 var is_reloading: bool = false
 var gun_visual: Node3D
@@ -489,7 +490,7 @@ func _fire_weapon() -> void:
 		var ray_origin := camera.project_ray_origin(screen_center)
 		var aim_direction := camera.project_ray_normal(screen_center)
 		var muzzle_position := gun_visual.to_global(Vector3(0.0, 0.025, -0.99))
-		var center_impact := ray_origin + aim_direction * 15.0
+		var center_impact := ray_origin + aim_direction * SHOT_RANGE
 		var damage_by_enemy: Dictionary = {}
 		var enemy_targets: Dictionary = {}
 		var enemy_impact_positions: Array[Vector3] = []
@@ -515,7 +516,7 @@ func _fire_weapon() -> void:
 				var spread_y := randf_range(-0.075, 0.075)
 				pellet_direction = (aim_direction + camera.global_basis.x * spread_x + camera.global_basis.y * spread_y).normalized()
 
-			var pellet_end := ray_origin + pellet_direction * 15.0
+			var pellet_end := ray_origin + pellet_direction * SHOT_RANGE
 			var query := PhysicsRayQueryParameters3D.create(ray_origin, pellet_end)
 			query.exclude = [get_rid()]
 			query.collision_mask = 1
@@ -566,7 +567,7 @@ func _fire_weapon() -> void:
 
 func _find_aim_assist_target(ray_origin: Vector3, aim_direction: Vector3) -> Node3D:
 	var nearest_target: Node3D = null
-	var nearest_distance := 15.0
+	var nearest_distance := SHOT_RANGE
 	var world_state := get_world_3d().direct_space_state
 
 	for candidate in get_tree().get_nodes_in_group("infected"):
@@ -582,7 +583,7 @@ func _find_aim_assist_target(ray_origin: Vector3, aim_direction: Vector3) -> Nod
 
 		var closest_point := ray_origin + aim_direction * along_ray
 		var miss_distance := closest_point.distance_to(target_point)
-		if miss_distance > 0.72:
+		if miss_distance > 1.4:
 			continue
 
 		# Do not let aim assist shoot through a wall, door, or another solid prop.
