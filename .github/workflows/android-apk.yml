@@ -213,6 +213,19 @@ jobs:
           test -s build/web/index.html
           find build/web -maxdepth 1 -type f -printf '%f %s bytes\\n'
 
+      - name: Package source snapshot for development
+        run: |
+          mkdir -p build
+          cd quarantine_zone && zip -qr ../build/QuarantineZone-Source.zip .
+
+      - name: Upload source snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: quarantine-zone-source-snapshot
+          path: build/QuarantineZone-Source.zip
+          if-no-files-found: error
+          retention-days: 3
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
