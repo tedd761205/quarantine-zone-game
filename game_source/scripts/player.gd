@@ -18,7 +18,9 @@ var model_instance: Node3D
 var model_skeleton: Skeleton3D
 var model_animation_player: AnimationPlayer
 var active_model_animation: String = ""
-var gun_rest_position: Vector3 = Vector3(0.30, 1.06, -0.31)
+var gun_rest_position: Vector3 = Vector3(0.22, 1.02, -0.22)
+var body_mesh: MeshInstance3D
+var arm_gear_nodes: Array[Node3D] = []
 var head_pivot: Node3D
 var left_arm_pivot: Node3D
 var right_arm_pivot: Node3D
@@ -109,6 +111,12 @@ func _add_character_visuals() -> void:
 	model_skeleton = model_instance.find_child("Skeleton3D", true, false) as Skeleton3D
 	model_animation_player = model_instance.find_child("AnimationPlayer", true, false) as AnimationPlayer
 
+	# Re-dye the neutral shirt fabric into field olive without changing skin,
+	# face or hair, then add fitted gear that follows the imported bone rig.
+	body_mesh = model_instance.find_child("char1", true, false) as MeshInstance3D
+	_apply_field_fabric_material()
+	_build_skeletal_uniform_layers()
+
 	# Curved, low-profile response vest and field pack sit over the real mesh.
 	var vest_material := _character_material(Color(0.075, 0.105, 0.105), 0.94)
 	var vest_edge := _character_material(Color(0.19, 0.23, 0.21), 0.86)
@@ -116,10 +124,16 @@ func _add_character_visuals() -> void:
 	var pouch_material := _character_material(Color(0.12, 0.15, 0.13), 0.96)
 	var metal_material := _character_material(Color(0.34, 0.39, 0.36), 0.42, 0.52)
 
-	var chest_carrier := _add_character_capsule(character_root, 0.205, 0.62, Vector3(0.0, 1.22, -0.145), vest_material)
-	chest_carrier.scale = Vector3(1.08, 1.0, 0.46)
-	var front_plate := _add_character_sphere(character_root, Vector3(0.0, 1.25, -0.218), Vector3(0.30, 0.34, 0.045), vest_edge)
-	front_plate.scale.z = 0.72
+	var chest_carrier := _add_character_capsule(character_root, 0.205, 0.66, Vector3(0.0, 1.22, -0.13), vest_material)
+	chest_carrier.scale = Vector3(1.08, 1.0, 0.50)
+	var front_plate := _add_character_sphere(character_root, Vector3(0.0, 1.25, -0.204), Vector3(0.295, 0.33, 0.055), vest_edge)
+	front_plate.scale.z = 0.78
+	_add_character_box(character_root, Vector3(0.34, 0.045, 0.035), Vector3(0.0, 1.42, -0.20), metal_material)
+	_add_character_box(character_root, Vector3(0.30, 0.035, 0.035), Vector3(0.0, 1.08, -0.22), strap_material)
+	for pouch_x in [-0.115, 0.0, 0.115]:
+		var mag_pouch := _add_character_box(character_root, Vector3(0.082, 0.115, 0.075), Vector3(pouch_x, 1.13, -0.245), pouch_material)
+		mag_pouch.rotation.z = -pouch_x * 0.35
+		_add_character_box(character_root, Vector3(0.045, 0.018, 0.012), Vector3(pouch_x, 1.18, -0.285), metal_material)
 
 	for strap_x in [-0.145, 0.145]:
 		var shoulder_strap := _add_character_capsule(character_root, 0.035, 0.55, Vector3(strap_x, 1.34, -0.195), strap_material)
@@ -136,10 +150,11 @@ func _add_character_visuals() -> void:
 	belt.material_override = strap_material
 	character_root.add_child(belt)
 
-	var field_pack := _add_character_capsule(character_root, 0.16, 0.48, Vector3(0.0, 1.22, 0.19), strap_material)
-	field_pack.scale = Vector3(1.0, 1.0, 0.72)
-	var pack_top := _add_character_sphere(character_root, Vector3(0.0, 1.47, 0.19), Vector3(0.23, 0.10, 0.12), vest_edge)
-	pack_top.scale.z = 0.8
+	var field_pack := _add_character_capsule(character_root, 0.18, 0.54, Vector3(0.0, 1.22, 0.205), strap_material)
+	field_pack.scale = Vector3(1.08, 1.0, 0.76)
+	var pack_top := _add_character_sphere(character_root, Vector3(0.0, 1.49, 0.205), Vector3(0.245, 0.12, 0.14), vest_edge)
+	pack_top.scale.z = 0.82
+	_add_character_box(character_root, Vector3(0.25, 0.035, 0.035), Vector3(0.0, 1.34, 0.275), metal_material)
 
 	var radio := _add_character_box(character_root, Vector3(0.075, 0.13, 0.045), Vector3(-0.22, 1.49, -0.105), pouch_material)
 	radio.rotation.z = -0.16
@@ -148,6 +163,124 @@ func _add_character_visuals() -> void:
 	# Keep the shotgun visible across the chest while the character uses the
 	# imported skeletal locomotion clips.
 	_build_attached_shotgun()
+
+
+func _apply_field_fabric_material() -> void:
+	if not is_instance_valid(body_mesh) or body_mesh.mesh == null or body_mesh.mesh.get_surface_count() == 0:
+		return
+	var source_material := body_mesh.get_active_material(0) as StandardMaterial3D
+	if source_material == null or source_material.albedo_texture == null:
+		return
+
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+
+uniform sampler2D base_texture : source_color, filter_linear_mipmap;
+uniform sampler2D normal_texture : hint_normal, filter_linear_mipmap;
+uniform sampler2D metallic_roughness_texture : filter_linear_mipmap;
+uniform bool has_normal_map = false;
+uniform bool has_metallic_roughness = false;
+
+void fragment() {
+	vec4 texel = texture(base_texture, UV);
+	float high_value = max(max(texel.r, texel.g), texel.b);
+	float low_value = min(min(texel.r, texel.g), texel.b);
+	float saturation = (high_value - low_value) / max(high_value, 0.001);
+	float luminance = dot(texel.rgb, vec3(0.299, 0.587, 0.114));
+
+	// Neutral grey islands in the source atlas are shirt fabric.
+	// Skin is warmer and more saturated, so it remains untouched.
+	float neutral_fabric = 1.0 - smoothstep(0.075, 0.225, saturation);
+	float fabric_range = smoothstep(0.27, 0.38, luminance) *
+		(1.0 - smoothstep(0.72, 0.86, luminance));
+	float fabric_mask = neutral_fabric * fabric_range;
+	vec3 olive_fabric = vec3(0.105, 0.175, 0.125) * (0.72 + luminance * 0.55);
+	ALBEDO = mix(texel.rgb, olive_fabric, fabric_mask * 0.94);
+
+	if (has_normal_map) {
+		NORMAL_MAP = texture(normal_texture, UV).rgb;
+	}
+	if (has_metallic_roughness) {
+		vec4 mr = texture(metallic_roughness_texture, UV);
+		ROUGHNESS = mr.g;
+		METALLIC = mr.b;
+	} else {
+		ROUGHNESS = 0.82;
+		METALLIC = 0.0;
+	}
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.set_shader_parameter("base_texture", source_material.albedo_texture)
+	material.set_shader_parameter("has_normal_map", source_material.normal_texture != null)
+	if source_material.normal_texture != null:
+		material.set_shader_parameter("normal_texture", source_material.normal_texture)
+	var mr_texture := source_material.metallic_texture
+	material.set_shader_parameter("has_metallic_roughness", mr_texture != null)
+	if mr_texture != null:
+		material.set_shader_parameter("metallic_roughness_texture", mr_texture)
+	body_mesh.set_surface_override_material(0, material)
+
+
+func _build_skeletal_uniform_layers() -> void:
+	if not is_instance_valid(model_skeleton):
+		return
+	var uniform_material := _character_material(Color(0.12, 0.19, 0.14), 0.94)
+	var sleeve_trim := _character_material(Color(0.075, 0.105, 0.085), 0.9)
+	var guard_material := _character_material(Color(0.10, 0.14, 0.12), 0.78)
+	var glove_material := _character_material(Color(0.035, 0.045, 0.042), 0.88)
+	var metal_material := _character_material(Color(0.32, 0.37, 0.34), 0.42, 0.52)
+
+	# Bone attachments make sleeves, forearm guards and gloves follow walk/run.
+	for side in ["Left", "Right"]:
+		var upper := _create_bone_attachment(side + "Arm")
+		var upper_sleeve := _add_character_capsule(upper, 7.4, 29.0, Vector3(0.0, 8.0, 0.0), uniform_material)
+		upper_sleeve.name = side + "FieldSleeve"
+		arm_gear_nodes.append(upper)
+
+		var forearm := _create_bone_attachment(side + "ForeArm")
+		var forearm_sleeve := _add_character_capsule(forearm, 5.9, 26.0, Vector3(0.0, 12.5, 0.0), sleeve_trim)
+		forearm_sleeve.name = side + "ForearmSleeve"
+		var forearm_guard := _add_character_box(forearm, Vector3(8.8, 14.0, 3.0), Vector3(0.0, 12.0, -5.0), guard_material)
+		forearm_guard.name = side + "ForearmGuard"
+
+		var hand := _create_bone_attachment(side + "Hand")
+		var glove := MeshInstance3D.new()
+		var glove_mesh := SphereMesh.new()
+		glove_mesh.radius = 7.8
+		glove_mesh.height = 15.6
+		glove.mesh = glove_mesh
+		glove.scale = Vector3(1.0, 0.75, 1.15)
+		glove.material_override = glove_material
+		glove.name = side + "TacticalGlove"
+		hand.add_child(glove)
+		arm_gear_nodes.append(forearm)
+		arm_gear_nodes.append(hand)
+
+	for side_x in [-0.245, 0.245]:
+		var shoulder_pad := _add_character_sphere(character_root, Vector3(side_x, 1.405, -0.01), Vector3(0.17, 0.12, 0.16), uniform_material)
+		shoulder_pad.name = "ShoulderArmor"
+		var shoulder_trim := _add_character_sphere(character_root, Vector3(side_x, 1.39, -0.115), Vector3(0.13, 0.075, 0.045), sleeve_trim)
+		shoulder_trim.name = "ShoulderArmorTrim"
+
+	# Reinforced knees and utility pouches add detail to the original trousers.
+	for side_x in [-0.105, 0.105]:
+		var knee_pad := _add_character_sphere(character_root, Vector3(side_x, 0.43, -0.125), Vector3(0.105, 0.10, 0.055), guard_material)
+		knee_pad.name = "KneeGuard"
+		var thigh_pouch := _add_character_box(character_root, Vector3(0.10, 0.16, 0.075), Vector3(side_x * 1.8, 0.73, -0.14), uniform_material)
+		thigh_pouch.name = "ThighUtilityPouch"
+		_add_character_box(character_root, Vector3(0.055, 0.018, 0.012), Vector3(side_x * 1.8, 0.79, -0.182), metal_material)
+
+
+func _create_bone_attachment(bone_name: String) -> BoneAttachment3D:
+	var attachment := BoneAttachment3D.new()
+	attachment.name = bone_name + "Gear"
+	attachment.bone_name = bone_name
+	model_skeleton.add_child(attachment)
+	return attachment
 
 
 func _build_attached_shotgun() -> void:
@@ -243,9 +376,11 @@ func _animate_character(delta: float) -> void:
 		return
 
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
-	var desired_animation := ""
+	# The source rig has no idle clip. Keep a very slow walk pose at rest
+	# rather than returning to the obvious outstretched bind-pose arms.
+	var desired_animation := "walk"
 	if horizontal_speed > 0.15:
-		desired_animation = "run" if horizontal_speed >= 3.45 else "walk"
+		desired_animation = "run" if horizontal_speed >= 3.45
 
 	if is_instance_valid(model_animation_player):
 		if desired_animation != active_model_animation:
@@ -254,7 +389,9 @@ func _animate_character(delta: float) -> void:
 			elif model_animation_player.has_animation(desired_animation):
 				model_animation_player.play(desired_animation, 0.16)
 			active_model_animation = desired_animation
-		if not desired_animation.is_empty():
+		if horizontal_speed <= 0.15:
+			model_animation_player.speed_scale = 0.10
+		else:
 			model_animation_player.speed_scale = clampf(horizontal_speed / (4.2 if desired_animation == "run" else 2.8), 0.82, 1.25)
 
 	if horizontal_speed > 0.15:
