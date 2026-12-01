@@ -87,7 +87,7 @@ func _physics_process(delta: float) -> void:
 	var direction := Vector3(input_vector.x, 0.0, input_vector.y)
 	if game_manager and game_manager.has_method("get"):
 		direction = direction.rotated(Vector3.UP, float(game_manager.get("camera_yaw")))
-	if direction.length_squared() > 1.0:
+	if direction.length_squared() > 0.0001:
 		direction = direction.normalized()
 
 	var sprint_requested := false
@@ -476,7 +476,8 @@ func _animate_character(delta: float) -> void:
 
 	# Do not add a second artificial vertical bob on top of the imported gait.
 	# The skeleton animation already supplies the body's natural movement.
-	model_instance.position.y = 0.0 if is_instance_valid(model_instance) else 0.0
+	if is_instance_valid(model_instance):
+		model_instance.position.y = 0.0
 
 
 func _add_shotgun_box(size: Vector3, offset: Vector3, material: Material) -> void:
