@@ -10,9 +10,11 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 
+	print("CHAPTER_TEST_STAGE: instantiating game")
 	var game := packed_scene.instantiate()
 	root.add_child(game)
 	await process_frame
+	print("CHAPTER_TEST_STAGE: game ready")
 
 	var player := game.get("player") as CharacterBody3D
 	if not is_instance_valid(player):
@@ -46,12 +48,14 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 	print("SURVIVOR_GEAR_TEST_OK: skinned mesh, olive material, moving sleeves, gloves, walk/run")
+	print("CHAPTER_TEST_STAGE: survivor gear verified")
 
 	# Verify the same left-click path used by the browser build.
 	var initial_ammo := int(player.get("ammo"))
 	var enemy_health_before: Dictionary = {}
 	for enemy in get_nodes_in_group("infected"):
 		enemy_health_before[enemy.get_instance_id()] = int(enemy.get("health"))
+	print("CHAPTER_TEST_STAGE: firing test start")
 	var left_click := InputEventMouseButton.new()
 	left_click.button_index = MOUSE_BUTTON_LEFT
 	left_click.pressed = true
@@ -66,8 +70,10 @@ func _run_chapter_flow_test() -> void:
 			quit(1)
 			return
 	print("SHOOTING_INPUT_TEST_OK: left click fires one shell; no enemy auto-lock")
+	print("CHAPTER_TEST_STAGE: shooting test complete")
 
 	# Pick up the access card in Triage.
+	print("CHAPTER_TEST_STAGE: mission progression start")
 	player.global_position = Vector3(-9.4, 0.05, 6.7)
 	game.call("request_interact")
 	if not bool(game.get("has_access_card")):
@@ -105,6 +111,7 @@ func _run_chapter_flow_test() -> void:
 		return
 
 	print("CHAPTER_FLOW_TEST_OK: access card -> fuse -> generator -> clear ward -> exit")
+	print("CHAPTER_TEST_STAGE: complete")
 	game.queue_free()
 	await process_frame
 	quit(0)
