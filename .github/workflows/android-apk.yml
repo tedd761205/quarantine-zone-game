@@ -5,7 +5,7 @@ on:
     branches:
       - main
     paths:
-      - 'quarantine-zone-first-playable.zip'
+      - 'source_parts/**'
       - '.github/workflows/android-apk.yml'
   workflow_dispatch:
 
@@ -25,11 +25,16 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Unpack Godot project
+      - name: Rebuild and unpack Godot source
         run: |
-          unzip -q quarantine-zone-first-playable.zip -d .
-          test -f quarantine_zone/project.godot
-          test -f quarantine_zone/main.tscn
+          cat source_parts/part*.b64 | base64 --decode > quarantine-zone-source.tar.gz
+          echo "bc6710f6eaaa205434b6c81da66477557737a8f930a00e5ec3ca4859ac4d40f4  quarantine-zone-source.tar.gz" | sha256sum --check -
+          tar -xzf quarantine-zone-source.tar.gz
+          test -s quarantine_zone/project.godot
+          test -s quarantine_zone/main.tscn
+          test -s quarantine_zone/scripts/game.gd
+          mkdir -p build
+          cd quarantine_zone && zip -qr ../build/QuarantineZone-Godot-Project.zip .
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -90,5 +95,13 @@ jobs:
         with:
           name: quarantine-zone-android-debug
           path: quarantine_zone/build/QuarantineZone-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload Godot source project
+        uses: actions/upload-artifact@v4
+        with:
+          name: quarantine-zone-godot-project
+          path: build/QuarantineZone-Godot-Project.zip
           if-no-files-found: error
           retention-days: 7
