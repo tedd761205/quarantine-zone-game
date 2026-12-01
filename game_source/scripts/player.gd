@@ -90,14 +90,14 @@ func _add_character_visuals() -> void:
 
 	# A cleaner, athletic field-survivor silhouette with a readable face,
 	# short textured hair and practical hospital-response gear.
-	var jacket := _character_material(Color(0.17, 0.23, 0.20), 0.88)
-	var jacket_light := _character_material(Color(0.27, 0.33, 0.28), 0.9)
-	var jacket_dark := _character_material(Color(0.095, 0.13, 0.12), 0.92)
-	var vest := _character_material(Color(0.10, 0.14, 0.13), 0.94)
-	var pants := _character_material(Color(0.19, 0.22, 0.19), 0.96)
+	var jacket := _character_material(Color(0.20, 0.26, 0.29), 0.88)
+	var jacket_light := _character_material(Color(0.32, 0.39, 0.41), 0.9)
+	var jacket_dark := _character_material(Color(0.085, 0.115, 0.135), 0.92)
+	var vest := _character_material(Color(0.105, 0.15, 0.17), 0.94)
+	var pants := _character_material(Color(0.18, 0.21, 0.23), 0.96)
 	var boot := _character_material(Color(0.035, 0.043, 0.041), 0.82)
-	var skin := _character_material(Color(0.67, 0.49, 0.39), 0.9)
-	var skin_shadow := _character_material(Color(0.42, 0.27, 0.22), 0.96)
+	var skin := _character_material(Color(0.73, 0.54, 0.43), 0.9)
+	var skin_shadow := _character_material(Color(0.48, 0.30, 0.24), 0.96)
 	var hair := _character_material(Color(0.035, 0.029, 0.027), 0.9)
 	var hair_light := _character_material(Color(0.075, 0.055, 0.045), 0.88)
 	var eye_white := _character_material(Color(0.82, 0.79, 0.70), 0.7)
@@ -105,7 +105,7 @@ func _add_character_visuals() -> void:
 	var glove := _character_material(Color(0.045, 0.055, 0.051), 0.95)
 	var metal := _character_material(Color(0.32, 0.37, 0.34), 0.38, 0.62)
 	var strap := _character_material(Color(0.045, 0.065, 0.057), 0.96)
-	var patch := _character_material(Color(0.58, 0.20, 0.12), 0.8)
+	var patch := _character_material(Color(0.82, 0.29, 0.15), 0.8)
 
 	# Legs: tapered-looking layered trousers, knee protection and boots.
 	left_leg_pivot = Node3D.new()
@@ -149,17 +149,17 @@ func _add_character_visuals() -> void:
 	head_pivot = Node3D.new()
 	head_pivot.position = Vector3(0.0, 1.88, -0.015)
 	character_root.add_child(head_pivot)
-	_add_character_sphere(head_pivot, Vector3(0.0, 0.0, 0.0), Vector3(0.205, 0.255, 0.19), skin)
-	_add_character_sphere(head_pivot, Vector3(0.0, -0.075, -0.018), Vector3(0.16, 0.13, 0.16), skin)
+	_add_character_sphere(head_pivot, Vector3(0.0, 0.0, 0.0), Vector3(0.19, 0.235, 0.175), skin)
+	_add_character_sphere(head_pivot, Vector3(0.0, -0.075, -0.018), Vector3(0.15, 0.115, 0.145), skin)
 	_add_character_sphere(head_pivot, Vector3(-0.112, -0.005, 0.0), Vector3(0.045, 0.085, 0.065), skin)
 	_add_character_sphere(head_pivot, Vector3(0.112, -0.005, 0.0), Vector3(0.045, 0.085, 0.065), skin)
 	_add_character_sphere(head_pivot, Vector3(-0.112, -0.005, 0.018), Vector3(0.018, 0.045, 0.025), skin_shadow)
 	_add_character_sphere(head_pivot, Vector3(0.112, -0.005, 0.018), Vector3(0.018, 0.045, 0.025), skin_shadow)
 
 	# Short side-parted hair, rather than a featureless helmet-shaped cap.
-	_add_character_sphere(head_pivot, Vector3(0.0, 0.105, 0.012), Vector3(0.218, 0.12, 0.205), hair)
-	_add_character_sphere(head_pivot, Vector3(-0.065, 0.145, -0.050), Vector3(0.13, 0.055, 0.12), hair_light)
-	_add_character_sphere(head_pivot, Vector3(-0.098, 0.015, 0.012), Vector3(0.045, 0.14, 0.11), hair)
+	_add_character_sphere(head_pivot, Vector3(0.0, 0.105, 0.012), Vector3(0.202, 0.105, 0.182), hair)
+	_add_character_sphere(head_pivot, Vector3(-0.065, 0.145, -0.050), Vector3(0.12, 0.045, 0.105), hair_light)
+	_add_character_sphere(head_pivot, Vector3(-0.098, 0.015, 0.012), Vector3(0.038, 0.12, 0.09), hair)
 	_add_character_sphere(head_pivot, Vector3(0.098, 0.015, 0.012), Vector3(0.045, 0.14, 0.11), hair)
 	_add_character_box(head_pivot, Vector3(0.13, 0.035, 0.045), Vector3(-0.025, 0.075, -0.085), hair)
 
@@ -190,7 +190,7 @@ func _add_character_visuals() -> void:
 	# Detailed pump-action shotgun with a restrained wood-and-steel finish.
 	gun_visual = Node3D.new()
 	gun_visual.name = "PumpShotgun"
-	gun_visual.position = Vector3(0.28, 1.22, -0.34)
+	gun_visual.position = Vector3(0.12, 0.88, -0.34)
 	character_root.add_child(gun_visual)
 	var gun_metal := StandardMaterial3D.new()
 	gun_metal.albedo_color = Color(0.045, 0.055, 0.058)
@@ -319,7 +319,7 @@ func _fire_weapon() -> void:
 		var screen_center := get_viewport().get_visible_rect().size * 0.5
 		var ray_origin := camera.project_ray_origin(screen_center)
 		var aim_direction := camera.project_ray_normal(screen_center)
-		var muzzle_position := to_global(Vector3(0.28, 1.245, -1.00))
+		var muzzle_position := gun_visual.to_global(Vector3(0.0, 0.025, -0.99))
 		var center_impact := ray_origin + aim_direction * 15.0
 		var damage_by_enemy: Dictionary = {}
 		var enemy_targets: Dictionary = {}
@@ -504,8 +504,8 @@ func _play_shot_effects(muzzle_position: Vector3, impact_position: Vector3) -> v
 	# Small mechanical recoil on the visible weapon.
 	if is_instance_valid(gun_visual):
 		var recoil_tween := create_tween()
-		recoil_tween.tween_property(gun_visual, "position", Vector3(0.28, 1.22, -0.16), 0.055)
-		recoil_tween.tween_property(gun_visual, "position", Vector3(0.28, 1.22, -0.34), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		recoil_tween.tween_property(gun_visual, "position", Vector3(0.12, 0.88, -0.16), 0.055)
+		recoil_tween.tween_property(gun_visual, "position", Vector3(0.12, 0.88, -0.34), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if is_instance_valid(pump_handle):
 		var pump_tween := create_tween()
 		pump_tween.tween_property(pump_handle, "position", Vector3(0.0, -0.065, -0.24), 0.075)
