@@ -45,7 +45,9 @@ func _process(_delta: float) -> void:
 		var camera_offset := Vector3(0.58, 2.35, 5.45).rotated(Vector3.RIGHT, camera_pitch).rotated(Vector3.UP, camera_yaw)
 		camera.global_position = player.global_position + camera_offset
 		var camera_forward := Vector3(sin(camera_yaw), 0.0, -cos(camera_yaw))
-		camera.look_at(player.global_position + Vector3(0.16, 1.12, 0.0) + camera_forward * 1.9, Vector3.UP)
+		# Aim toward a distant point rather than just in front of the player's feet.
+		# This keeps the crosshair near chest height at long shotgun ranges.
+		camera.look_at(player.global_position + Vector3(0.16, 1.20, 0.0) + camera_forward * 20.0, Vector3.UP)
 
 	var next_prompt := ""
 	var nearest_index := _nearest_interaction_index(3.1)
