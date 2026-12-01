@@ -20,6 +20,26 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 
+	# Verify the same left-click path used by the browser build.
+	var initial_ammo := int(player.get("ammo"))
+	var enemy_health_before: Dictionary = {}
+	for enemy in get_nodes_in_group("infected"):
+		enemy_health_before[enemy.get_instance_id()] = int(enemy.get("health"))
+	var left_click := InputEventMouseButton.new()
+	left_click.button_index = MOUSE_BUTTON_LEFT
+	left_click.pressed = true
+	game.call("_input", left_click)
+	if int(player.get("ammo")) != initial_ammo - 1:
+		push_error("SHOOTING TEST FAILED: left click did not fire exactly one shell")
+		quit(1)
+		return
+	for enemy in get_nodes_in_group("infected"):
+		if int(enemy.get("health")) != int(enemy_health_before[enemy.get_instance_id()]):
+			push_error("SHOOTING TEST FAILED: shot deviated from the center reticle (unexpected auto-aim)")
+			quit(1)
+			return
+	print("SHOOTING_INPUT_TEST_OK: left click fires one shell; no enemy auto-lock")
+
 	# Pick up the access card in Triage.
 	player.global_position = Vector3(-9.4, 0.05, 6.7)
 	game.call("request_interact")
