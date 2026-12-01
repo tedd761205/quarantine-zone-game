@@ -14,6 +14,11 @@ var pump_handle: MeshInstance3D
 var shot_sound_stream: AudioStreamWAV
 var hit_sound_stream: AudioStreamWAV
 var character_root: Node3D
+var model_instance: Node3D
+var model_skeleton: Skeleton3D
+var model_animation_player: AnimationPlayer
+var active_model_animation: String = ""
+var gun_rest_position: Vector3 = Vector3(0.30, 1.06, -0.31)
 var head_pivot: Node3D
 var left_arm_pivot: Node3D
 var right_arm_pivot: Node3D
@@ -88,110 +93,70 @@ func _add_character_visuals() -> void:
 	character_root.name = "SurvivorModel"
 	add_child(character_root)
 
-	# A cleaner, athletic field-survivor silhouette with a readable face,
-	# short textured hair and practical hospital-response gear.
-	var jacket := _character_material(Color(0.20, 0.26, 0.29), 0.88)
-	var jacket_light := _character_material(Color(0.32, 0.39, 0.41), 0.9)
-	var jacket_dark := _character_material(Color(0.085, 0.115, 0.135), 0.92)
-	var vest := _character_material(Color(0.105, 0.15, 0.17), 0.94)
-	var pants := _character_material(Color(0.18, 0.21, 0.23), 0.96)
-	var boot := _character_material(Color(0.035, 0.043, 0.041), 0.82)
-	var skin := _character_material(Color(0.73, 0.54, 0.43), 0.9)
-	var skin_shadow := _character_material(Color(0.48, 0.30, 0.24), 0.96)
-	var hair := _character_material(Color(0.035, 0.029, 0.027), 0.9)
-	var hair_light := _character_material(Color(0.075, 0.055, 0.045), 0.88)
-	var eye_white := _character_material(Color(0.82, 0.79, 0.70), 0.7)
-	var eye_dark := _character_material(Color(0.055, 0.039, 0.031), 0.52)
-	var glove := _character_material(Color(0.045, 0.055, 0.051), 0.95)
-	var metal := _character_material(Color(0.32, 0.37, 0.34), 0.38, 0.62)
-	var strap := _character_material(Color(0.045, 0.065, 0.057), 0.96)
-	var patch := _character_material(Color(0.82, 0.29, 0.15), 0.8)
+	# Use a real textured, skinned human mesh instead of constructing a body
+	# from primitive boxes and capsules.
+	var model_scene := load("res://assets/player_base.glb") as PackedScene
+	if model_scene == null:
+		push_error("PLAYER MODEL MISSING: res://assets/player_base.glb")
+		return
 
-	# Legs: tapered-looking layered trousers, knee protection and boots.
-	left_leg_pivot = Node3D.new()
-	left_leg_pivot.position = Vector3(-0.16, 0.79, 0.0)
-	character_root.add_child(left_leg_pivot)
-	right_leg_pivot = Node3D.new()
-	right_leg_pivot.position = Vector3(0.16, 0.79, 0.0)
-	character_root.add_child(right_leg_pivot)
-	for leg in [left_leg_pivot, right_leg_pivot]:
-		_add_character_capsule(leg, 0.135, 0.72, Vector3(0.0, -0.19, 0.0), pants)
-		_add_character_sphere(leg, Vector3(0.0, -0.31, -0.105), Vector3(0.22, 0.19, 0.075), jacket_dark)
-		_add_character_box(leg, Vector3(0.235, 0.20, 0.36), Vector3(0.0, -0.52, -0.075), boot)
-		_add_character_box(leg, Vector3(0.13, 0.025, 0.025), Vector3(0.0, -0.53, -0.26), metal)
+	model_instance = model_scene.instantiate() as Node3D
+	model_instance.name = "HumanSurvivor"
+	# The source mesh faces +Z; the game character's forward axis is -Z.
+	model_instance.rotation.y = PI
+	character_root.add_child(model_instance)
 
-	# Fitted field jacket and compact plate carrier; fewer oversized square blocks.
-	_add_character_capsule(character_root, 0.30, 0.90, Vector3(0.0, 1.20, 0.0), jacket)
-	_add_character_sphere(character_root, Vector3(0.0, 1.43, -0.005), Vector3(0.57, 0.31, 0.31), jacket)
-	_add_character_capsule(character_root, 0.245, 0.69, Vector3(0.0, 1.20, -0.17), vest)
-	_add_character_box(character_root, Vector3(0.025, 0.46, 0.025), Vector3(0.0, 1.20, -0.298), metal)
-	_add_character_box(character_root, Vector3(0.145, 0.13, 0.045), Vector3(-0.145, 1.38, -0.285), jacket_light)
-	_add_character_box(character_root, Vector3(0.145, 0.13, 0.045), Vector3(0.145, 1.38, -0.285), jacket_light)
-	_add_character_box(character_root, Vector3(0.12, 0.08, 0.035), Vector3(-0.145, 1.18, -0.292), strap)
-	_add_character_box(character_root, Vector3(0.12, 0.08, 0.035), Vector3(0.145, 1.18, -0.292), strap)
-	_add_character_box(character_root, Vector3(0.60, 0.105, 0.32), Vector3(0.0, 0.84, 0.0), strap)
-	_add_character_box(character_root, Vector3(0.11, 0.12, 0.10), Vector3(-0.22, 0.84, -0.18), metal)
-	_add_character_box(character_root, Vector3(0.11, 0.12, 0.10), Vector3(0.22, 0.84, -0.18), metal)
+	model_skeleton = model_instance.find_child("Skeleton3D", true, false) as Skeleton3D
+	model_animation_player = model_instance.find_child("AnimationPlayer", true, false) as AnimationPlayer
 
-	# A compact field pack and shoulder straps are visible from the follow camera.
-	_add_character_capsule(character_root, 0.18, 0.66, Vector3(0.0, 1.25, 0.245), strap)
-	_add_character_box(character_root, Vector3(0.34, 0.16, 0.13), Vector3(0.0, 1.50, 0.245), jacket_dark)
-	_add_character_box(character_root, Vector3(0.14, 0.27, 0.06), Vector3(-0.20, 1.31, 0.10), jacket_light)
-	_add_character_box(character_root, Vector3(0.14, 0.27, 0.06), Vector3(0.20, 1.31, 0.10), jacket_light)
-	_add_character_box(character_root, Vector3(0.08, 0.18, 0.035), Vector3(-0.30, 1.46, -0.12), patch)
-	_add_character_box(character_root, Vector3(0.08, 0.18, 0.035), Vector3(0.30, 1.46, -0.12), jacket_dark)
-	var radio := _add_character_box(character_root, Vector3(0.10, 0.16, 0.075), Vector3(-0.30, 1.57, -0.04), jacket_dark)
-	radio.rotation.z = -0.12
-	_add_character_box(character_root, Vector3(0.018, 0.12, 0.018), Vector3(-0.30, 1.68, -0.04), metal)
+	# Curved, low-profile response vest and field pack sit over the real mesh.
+	var vest_material := _character_material(Color(0.075, 0.105, 0.105), 0.94)
+	var vest_edge := _character_material(Color(0.19, 0.23, 0.21), 0.86)
+	var strap_material := _character_material(Color(0.045, 0.060, 0.058), 0.96)
+	var pouch_material := _character_material(Color(0.12, 0.15, 0.13), 0.96)
+	var metal_material := _character_material(Color(0.34, 0.39, 0.36), 0.42, 0.52)
 
-	# Neck and face: jaw, ears, brows, eyes, nose and mouth are separate details.
-	_add_character_capsule(character_root, 0.105, 0.25, Vector3(0.0, 1.69, 0.0), skin)
-	head_pivot = Node3D.new()
-	head_pivot.position = Vector3(0.0, 1.88, -0.015)
-	character_root.add_child(head_pivot)
-	_add_character_sphere(head_pivot, Vector3(0.0, 0.0, 0.0), Vector3(0.19, 0.235, 0.175), skin)
-	_add_character_sphere(head_pivot, Vector3(0.0, -0.075, -0.018), Vector3(0.15, 0.115, 0.145), skin)
-	_add_character_sphere(head_pivot, Vector3(-0.112, -0.005, 0.0), Vector3(0.045, 0.085, 0.065), skin)
-	_add_character_sphere(head_pivot, Vector3(0.112, -0.005, 0.0), Vector3(0.045, 0.085, 0.065), skin)
-	_add_character_sphere(head_pivot, Vector3(-0.112, -0.005, 0.018), Vector3(0.018, 0.045, 0.025), skin_shadow)
-	_add_character_sphere(head_pivot, Vector3(0.112, -0.005, 0.018), Vector3(0.018, 0.045, 0.025), skin_shadow)
+	var chest_carrier := _add_character_capsule(character_root, 0.205, 0.62, Vector3(0.0, 1.22, -0.145), vest_material)
+	chest_carrier.scale = Vector3(1.08, 1.0, 0.46)
+	var front_plate := _add_character_sphere(character_root, Vector3(0.0, 1.25, -0.218), Vector3(0.30, 0.34, 0.045), vest_edge)
+	front_plate.scale.z = 0.72
 
-	# Short side-parted hair, rather than a featureless helmet-shaped cap.
-	_add_character_sphere(head_pivot, Vector3(0.0, 0.105, 0.012), Vector3(0.202, 0.105, 0.182), hair)
-	_add_character_sphere(head_pivot, Vector3(-0.065, 0.145, -0.050), Vector3(0.12, 0.045, 0.105), hair_light)
-	_add_character_sphere(head_pivot, Vector3(-0.098, 0.015, 0.012), Vector3(0.038, 0.12, 0.09), hair)
-	_add_character_sphere(head_pivot, Vector3(0.098, 0.015, 0.012), Vector3(0.045, 0.14, 0.11), hair)
-	_add_character_box(head_pivot, Vector3(0.13, 0.035, 0.045), Vector3(-0.025, 0.075, -0.085), hair)
+	for strap_x in [-0.145, 0.145]:
+		var shoulder_strap := _add_character_capsule(character_root, 0.035, 0.55, Vector3(strap_x, 1.34, -0.195), strap_material)
+		shoulder_strap.scale.z = 0.62
+		var side_pouch := _add_character_capsule(character_root, 0.052, 0.16, Vector3(strap_x * 1.28, 1.02, -0.20), pouch_material)
+		side_pouch.scale.z = 0.72
 
-	# Eyes sit on the forward (-Z) face, with dark irises and defined brows.
-	for eye_x in [-0.066, 0.066]:
-		_add_character_sphere(head_pivot, Vector3(eye_x, 0.018, -0.091), Vector3(0.035, 0.024, 0.014), eye_white)
-		_add_character_sphere(head_pivot, Vector3(eye_x, 0.018, -0.103), Vector3(0.014, 0.018, 0.009), eye_dark)
-		var brow := _add_character_box(head_pivot, Vector3(0.065, 0.014, 0.018), Vector3(eye_x, 0.057, -0.098), hair)
-		brow.rotation.z = 0.08 if eye_x < 0.0 else -0.08
-	_add_character_sphere(head_pivot, Vector3(0.0, -0.012, -0.115), Vector3(0.035, 0.045, 0.035), skin)
-	_add_character_box(head_pivot, Vector3(0.052, 0.009, 0.009), Vector3(0.0, -0.078, -0.102), skin_shadow)
+	var belt := MeshInstance3D.new()
+	var belt_mesh := TorusMesh.new()
+	belt_mesh.inner_radius = 0.185
+	belt_mesh.outer_radius = 0.225
+	belt.mesh = belt_mesh
+	belt.position = Vector3(0.0, 0.91, 0.0)
+	belt.material_override = strap_material
+	character_root.add_child(belt)
 
-	# Arms: sleeves, elbows and gloves; the forward hands frame the shotgun.
-	left_arm_pivot = Node3D.new()
-	left_arm_pivot.position = Vector3(-0.365, 1.43, -0.005)
-	character_root.add_child(left_arm_pivot)
-	right_arm_pivot = Node3D.new()
-	right_arm_pivot.position = Vector3(0.365, 1.43, -0.005)
-	character_root.add_child(right_arm_pivot)
-	for arm in [left_arm_pivot, right_arm_pivot]:
-		_add_character_sphere(arm, Vector3(0.0, -0.015, 0.0), Vector3(0.205, 0.205, 0.20), jacket)
-		_add_character_capsule(arm, 0.125, 0.49, Vector3(0.0, -0.23, -0.045), jacket)
-		_add_character_sphere(arm, Vector3(0.0, -0.43, -0.095), Vector3(0.125, 0.13, 0.13), jacket_dark)
-		_add_character_capsule(arm, 0.095, 0.39, Vector3(0.0, -0.59, -0.16), jacket_light)
-		_add_character_sphere(arm, Vector3(0.0, -0.79, -0.25), Vector3(0.105, 0.09, 0.12), glove)
-	_add_character_box(left_arm_pivot, Vector3(0.13, 0.095, 0.025), Vector3(0.0, -0.18, -0.155), patch)
+	var field_pack := _add_character_capsule(character_root, 0.16, 0.48, Vector3(0.0, 1.22, 0.19), strap_material)
+	field_pack.scale = Vector3(1.0, 1.0, 0.72)
+	var pack_top := _add_character_sphere(character_root, Vector3(0.0, 1.47, 0.19), Vector3(0.23, 0.10, 0.12), vest_edge)
+	pack_top.scale.z = 0.8
 
-	# Detailed pump-action shotgun with a restrained wood-and-steel finish.
+	var radio := _add_character_box(character_root, Vector3(0.075, 0.13, 0.045), Vector3(-0.22, 1.49, -0.105), pouch_material)
+	radio.rotation.z = -0.16
+	_add_character_box(character_root, Vector3(0.012, 0.085, 0.012), Vector3(-0.22, 1.60, -0.105), metal_material)
+
+	# Keep the shotgun visible across the chest while the character uses the
+	# imported skeletal locomotion clips.
+	_build_attached_shotgun()
+
+
+func _build_attached_shotgun() -> void:
 	gun_visual = Node3D.new()
 	gun_visual.name = "PumpShotgun"
-	gun_visual.position = Vector3(0.12, 0.88, -0.34)
+	gun_rest_position = Vector3(0.30, 1.06, -0.31)
+	gun_visual.position = gun_rest_position
 	character_root.add_child(gun_visual)
+
 	var gun_metal := StandardMaterial3D.new()
 	gun_metal.albedo_color = Color(0.045, 0.055, 0.058)
 	gun_metal.metallic = 0.72
@@ -203,6 +168,7 @@ func _add_character_visuals() -> void:
 	var polymer := StandardMaterial3D.new()
 	polymer.albedo_color = Color(0.105, 0.12, 0.105)
 	polymer.roughness = 0.82
+
 	_add_shotgun_box(Vector3(0.17, 0.16, 0.42), Vector3(0.0, 0.0, 0.0), gun_metal)
 	_add_shotgun_box(Vector3(0.14, 0.15, 0.32), Vector3(0.0, -0.015, 0.34), polymer)
 	_add_shotgun_box(Vector3(0.08, 0.11, 0.15), Vector3(0.0, -0.16, 0.08), dark_metal)
@@ -218,6 +184,7 @@ func _add_character_visuals() -> void:
 	barrel.position = Vector3(0.0, 0.025, -0.58)
 	barrel.material_override = dark_metal
 	gun_visual.add_child(barrel)
+
 	pump_handle = MeshInstance3D.new()
 	var pump_mesh := BoxMesh.new()
 	pump_mesh.size = Vector3(0.19, 0.12, 0.23)
@@ -226,7 +193,6 @@ func _add_character_visuals() -> void:
 	pump_handle.material_override = polymer
 	gun_visual.add_child(pump_handle)
 	_add_shotgun_box(Vector3(0.06, 0.04, 0.06), Vector3(0.0, 0.085, -0.94), gun_metal)
-
 
 func _character_material(color: Color, roughness: float = 0.88, metallic: float = 0.0) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
@@ -275,21 +241,26 @@ func _add_character_capsule(parent: Node3D, radius: float, height: float, positi
 func _animate_character(delta: float) -> void:
 	if not is_instance_valid(character_root):
 		return
+
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
+	var desired_animation := ""
 	if horizontal_speed > 0.15:
-		walk_phase += delta * 8.5
-	var stride := sin(walk_phase) * minf(0.58, horizontal_speed * 0.16)
-	if is_instance_valid(left_leg_pivot):
-		left_leg_pivot.rotation.x = stride
-	if is_instance_valid(right_leg_pivot):
-		right_leg_pivot.rotation.x = -stride
-	if is_instance_valid(left_arm_pivot):
-		left_arm_pivot.rotation.x = -stride * 0.55
-	if is_instance_valid(right_arm_pivot):
-		right_arm_pivot.rotation.x = stride * 0.45
-	if is_instance_valid(head_pivot):
-		head_pivot.rotation.z = sin(walk_phase * 0.5) * 0.025
-	character_root.position.y = absf(sin(walk_phase)) * 0.025 if horizontal_speed > 0.15 else move_toward(character_root.position.y, 0.0, delta * 0.12)
+		desired_animation = "run" if horizontal_speed >= 3.45 else "walk"
+
+	if is_instance_valid(model_animation_player):
+		if desired_animation != active_model_animation:
+			if desired_animation.is_empty():
+				model_animation_player.stop(true)
+			elif model_animation_player.has_animation(desired_animation):
+				model_animation_player.play(desired_animation, 0.16)
+			active_model_animation = desired_animation
+		if not desired_animation.is_empty():
+			model_animation_player.speed_scale = clampf(horizontal_speed / (4.2 if desired_animation == "run" else 2.8), 0.82, 1.25)
+
+	if horizontal_speed > 0.15:
+		walk_phase += delta * 8.0
+	if is_instance_valid(model_instance):
+		model_instance.position.y = absf(sin(walk_phase)) * 0.012 if horizontal_speed > 0.15 else move_toward(model_instance.position.y, 0.0, delta * 0.04)
 
 func _add_shotgun_box(size: Vector3, offset: Vector3, material: Material) -> void:
 	var part := MeshInstance3D.new()
@@ -504,8 +475,8 @@ func _play_shot_effects(muzzle_position: Vector3, impact_position: Vector3) -> v
 	# Small mechanical recoil on the visible weapon.
 	if is_instance_valid(gun_visual):
 		var recoil_tween := create_tween()
-		recoil_tween.tween_property(gun_visual, "position", Vector3(0.12, 0.88, -0.16), 0.055)
-		recoil_tween.tween_property(gun_visual, "position", Vector3(0.12, 0.88, -0.34), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		recoil_tween.tween_property(gun_visual, "position", gun_rest_position + Vector3(0.0, 0.0, 0.18), 0.055)
+		recoil_tween.tween_property(gun_visual, "position", gun_rest_position, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if is_instance_valid(pump_handle):
 		var pump_tween := create_tween()
 		pump_tween.tween_property(pump_handle, "position", Vector3(0.0, -0.065, -0.24), 0.075)
