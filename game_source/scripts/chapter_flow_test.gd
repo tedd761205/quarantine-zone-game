@@ -131,8 +131,8 @@ func _run_chapter_flow_test() -> void:
 		player.set("fire_cooldown", 0.0)
 		player.call("request_fire")
 		var health_after := int(infected.get("health"))
-		if health_after >= health_before or int(player.get("last_shot_hit_count")) < 1:
-			push_error("SHOOTING RANGE TEST FAILED: infected took no damage at %.1fm. before=%d after=%d target=%s" % [test_distance, health_before, health_after, infected.global_position])
+		if health_after >= health_before or int(player.get("last_shot_hit_count")) < 1 or not bool(infected.get("is_dying")):
+			push_error("SHOOTING RANGE TEST FAILED: standard infected was not killed at %.1fm. before=%d after=%d dying=%s target=%s" % [test_distance, health_before, health_after, str(infected.get("is_dying")), infected.global_position])
 			quit(1)
 			return
 		print("SHOOTING_RANGE_TEST_OK: %.1fm target health %d -> %d" % [test_distance, health_before, health_after])
