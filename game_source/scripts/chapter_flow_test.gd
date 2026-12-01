@@ -100,13 +100,31 @@ func _run_chapter_flow_test() -> void:
 
 	# Test real enemy damage at close, medium and late-chapter distances.
 	var camera := game.get("camera") as Camera3D
-	var infected := get_nodes_in_group("infected")[0] as CharacterBody3D
-	infected.set_physics_process(false)
-	infected.velocity = Vector3.ZERO
+	var infected_list := get_nodes_in_group("infected")
 	var viewport_center := get_root().get_viewport().get_visible_rect().size * 0.5
 	var ray_origin := camera.project_ray_origin(viewport_center)
 	var ray_direction := camera.project_ray_normal(viewport_center)
-	for test_distance in [6.0, 18.0, 32.0]:
+	var test_distances := [6.0, 18.0, 32.0]
+	if infected_list.size() < test_distances.size():
+		push_error("SHOOTING RANGE TEST FAILED: not enough independent infected targets")
+		quit(1)
+		return
+
+	# Move all targets away from the test lane and disable their AI. For each
+	# distance, use a fresh living target so a previous kill cannot poison later tests.
+	for index in range(infected_list.size()):
+		var candidate := infected_list[index] as CharacterBody3D
+		candidate.set_physics_process(false)
+		candidate.velocity = Vector3.ZERO
+		if index >= test_distances.size():
+			candidate.global_position = Vector3(100.0 + float(index) * 3.0, 0.0, 100.0)
+			var extra_shape := candidate.get_node_or_null("CollisionShape3D") as CollisionShape3D
+			if is_instance_valid(extra_shape):
+				extra_shape.disabled = true
+
+	for distance_index in range(test_distances.size()):
+		var test_distance: float = test_distances[distance_index]
+		var infected := infected_list[distance_index] as CharacterBody3D
 		infected.global_position = ray_origin + ray_direction * test_distance - Vector3.UP * 0.91
 		await physics_frame
 		var health_before := int(infected.get("health"))
@@ -118,7 +136,6 @@ func _run_chapter_flow_test() -> void:
 			quit(1)
 			return
 		print("SHOOTING_RANGE_TEST_OK: %.1fm target health %d -> %d" % [test_distance, health_before, health_after])
-
 	print("SHOOTING_INPUT_TEST_OK: mouse and Spacebar fire; confirmed enemy damage at 6m, 18m and 32m")
 
 	print("CHAPTER_TEST_STAGE: shooting test complete")
