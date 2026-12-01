@@ -213,6 +213,17 @@ jobs:
         working-directory: quarantine_zone
         run: godot --headless --editor --path . --quit
 
+      - name: Run game startup smoke test
+        working-directory: quarantine_zone
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --path . --quit-after 3 2>&1 | tee runtime-smoke.log
+          if grep -E "SCRIPT ERROR|Parse Error:|Compile Error" runtime-smoke.log; then
+            echo "Godot startup script errors detected."
+            exit 1
+          fi
+
       - name: Export Web build
         working-directory: quarantine_zone
         run: |
