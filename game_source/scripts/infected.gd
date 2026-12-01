@@ -62,6 +62,7 @@ func _build_infected_model() -> void:
 
 	var skin := _make_material(Color(0.38, 0.43, 0.34), 0.96)
 	var shirt := _make_material(base_body_color, 1.0)
+	body_material = shirt
 	var torn_cloth := _make_material(Color(0.12, 0.15, 0.13), 1.0)
 	var pants := _make_material(Color(0.16, 0.19, 0.17), 0.98)
 	var wound := _make_material(Color(0.22, 0.055, 0.045), 0.9, Color(0.12, 0.012, 0.008))
