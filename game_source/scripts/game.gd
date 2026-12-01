@@ -16,7 +16,6 @@ var camera_yaw: float = 0.0
 var camera_pitch: float = 0.0
 var keyboard_move_vector: Vector2 = Vector2.ZERO
 var pressed_move_keys: Dictionary = {}
-var input_debug_label: Label
 
 func _ready() -> void:
 	_setup_input_actions()
@@ -27,7 +26,6 @@ func _ready() -> void:
 	_spawn_pickups()
 	_spawn_exit()
 	_spawn_hud()
-	_spawn_input_debug_overlay()
 	_update_hud()
 
 func _process(_delta: float) -> void:
@@ -36,12 +34,6 @@ func _process(_delta: float) -> void:
 		camera.global_position = player.global_position + camera_offset
 		var camera_forward := Vector3(sin(camera_yaw), 0.0, -cos(camera_yaw))
 		camera.look_at(player.global_position + Vector3(0.0, 1.2, 0.0) + camera_forward * 2.0, Vector3.UP)
-	if is_instance_valid(input_debug_label):
-		var w_state := "ON" if pressed_move_keys.has(KEY_W) or pressed_move_keys.has(KEY_UP) else "--"
-		var a_state := "ON" if pressed_move_keys.has(KEY_A) or pressed_move_keys.has(KEY_LEFT) else "--"
-		var s_state := "ON" if pressed_move_keys.has(KEY_S) or pressed_move_keys.has(KEY_DOWN) else "--"
-		var d_state := "ON" if pressed_move_keys.has(KEY_D) or pressed_move_keys.has(KEY_RIGHT) else "--"
-		input_debug_label.text = "KEY INPUT  W:%s  A:%s  S:%s  D:%s\nMOVE VECTOR  X:%+.2f  Y:%+.2f" % [w_state, a_state, s_state, d_state, keyboard_move_vector.x, keyboard_move_vector.y]
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey:
@@ -273,32 +265,6 @@ func _spawn_hud() -> void:
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(hud)
 
-
-func _spawn_input_debug_overlay() -> void:
-	var debug_layer := CanvasLayer.new()
-	debug_layer.name = "InputDebugLayer"
-	debug_layer.layer = 20
-	add_child(debug_layer)
-
-	var panel := PanelContainer.new()
-	panel.name = "InputDebugPanel"
-	panel.position = Vector2(14.0, 92.0)
-	panel.custom_minimum_size = Vector2(280.0, 66.0)
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color(0.015, 0.025, 0.03, 0.88)
-	panel_style.border_color = Color(0.32, 0.62, 0.68, 0.9)
-	panel_style.set_border_width_all(1)
-	panel_style.set_corner_radius_all(6)
-	panel.add_theme_stylebox_override("panel", panel_style)
-
-	input_debug_label = Label.new()
-	input_debug_label.name = "InputDebugText"
-	input_debug_label.add_theme_font_size_override("font_size", 13)
-	input_debug_label.add_theme_color_override("font_color", Color(0.86, 0.96, 0.94))
-	input_debug_label.text = "KEY INPUT  W:--  A:--  S:--  D:--\nMOVE VECTOR  X:+0.00  Y:+0.00"
-	panel.add_child(input_debug_label)
-	debug_layer.add_child(panel)
 
 func _on_exit_body_entered(body: Node3D) -> void:
 	if body != player or game_finished:
