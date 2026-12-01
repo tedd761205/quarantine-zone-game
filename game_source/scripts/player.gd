@@ -61,9 +61,19 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, 0.0, move_speed * 7.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, move_speed * 7.0 * delta)
 	move_and_slide()
+	_check_nearby_supplies()
 
 	if Input.is_action_pressed("fire") and fire_cooldown <= 0.0 and not is_reloading:
 		_fire_weapon()
+
+
+func _check_nearby_supplies() -> void:
+	# Player-side pickup polling is the authoritative fallback. It does not
+	# depend on Area3D body_entered or the pickup node's own process callback.
+	for pickup in get_tree().get_nodes_in_group("pickups"):
+		if is_instance_valid(pickup) and pickup.has_method("try_collect_from_player"):
+			pickup.call("try_collect_from_player", self)
+
 
 func _add_character_visuals() -> void:
 	var body_mesh := MeshInstance3D.new()
