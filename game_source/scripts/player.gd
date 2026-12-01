@@ -13,6 +13,13 @@ var gun_visual: Node3D
 var pump_handle: MeshInstance3D
 var shot_sound_stream: AudioStreamWAV
 var hit_sound_stream: AudioStreamWAV
+var character_root: Node3D
+var head_pivot: Node3D
+var left_arm_pivot: Node3D
+var right_arm_pivot: Node3D
+var left_leg_pivot: Node3D
+var right_leg_pivot: Node3D
+var walk_phase: float = 0.0
 
 func _ready() -> void:
 	add_to_group("player")
@@ -61,6 +68,7 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, 0.0, move_speed * 7.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, move_speed * 7.0 * delta)
 	move_and_slide()
+	_animate_character(delta)
 	_check_nearby_supplies()
 
 	if Input.is_action_pressed("fire") and fire_cooldown <= 0.0 and not is_reloading:
@@ -76,39 +84,82 @@ func _check_nearby_supplies() -> void:
 
 
 func _add_character_visuals() -> void:
-	var body_mesh := MeshInstance3D.new()
-	var capsule_mesh := CapsuleMesh.new()
-	capsule_mesh.radius = 0.36
-	capsule_mesh.height = 1.8
-	body_mesh.mesh = capsule_mesh
-	body_mesh.position.y = 0.9
-	var body_material := StandardMaterial3D.new()
-	body_material.albedo_color = Color(0.22, 0.34, 0.36)
-	body_material.roughness = 0.82
-	body_mesh.material_override = body_material
-	add_child(body_mesh)
+	character_root = Node3D.new()
+	character_root.name = "SurvivorModel"
+	add_child(character_root)
+	var jacket := _character_material(Color(0.16, 0.23, 0.22), 0.92)
+	var jacket_light := _character_material(Color(0.25, 0.31, 0.28), 0.88)
+	var vest := _character_material(Color(0.10, 0.14, 0.14), 0.9)
+	var pants := _character_material(Color(0.13, 0.17, 0.17), 0.96)
+	var boot := _character_material(Color(0.045, 0.05, 0.05), 0.82)
+	var skin := _character_material(Color(0.54, 0.43, 0.34), 0.88)
+	var glove := _character_material(Color(0.07, 0.09, 0.085), 0.95)
+	var metal := _character_material(Color(0.36, 0.41, 0.39), 0.38, 0.58)
+	var strap := _character_material(Color(0.055, 0.075, 0.067), 0.96)
+	var accent := _character_material(Color(0.72, 0.12, 0.08), 0.72)
 
-	var head := MeshInstance3D.new()
-	var head_mesh := SphereMesh.new()
-	head_mesh.radius = 0.22
-	head_mesh.height = 0.44
-	head.mesh = head_mesh
-	head.position = Vector3(0.0, 1.78, 0.0)
-	var skin := StandardMaterial3D.new()
-	skin.albedo_color = Color(0.48, 0.43, 0.36)
-	head.material_override = skin
-	add_child(head)
+	# Articulated boots, legs and knee pads.
+	left_leg_pivot = Node3D.new()
+	left_leg_pivot.position = Vector3(-0.17, 0.79, 0.0)
+	character_root.add_child(left_leg_pivot)
+	right_leg_pivot = Node3D.new()
+	right_leg_pivot.position = Vector3(0.17, 0.79, 0.0)
+	character_root.add_child(right_leg_pivot)
+	for leg in [left_leg_pivot, right_leg_pivot]:
+		_add_character_capsule(leg, 0.145, 0.76, Vector3(0.0, -0.18, 0.0), pants)
+		_add_character_box(leg, Vector3(0.25, 0.18, 0.39), Vector3(0.0, -0.51, -0.07), boot)
+		_add_character_box(leg, Vector3(0.23, 0.16, 0.075), Vector3(0.0, -0.28, -0.15), vest)
 
-	# Pump-action shotgun assembled from simple meshes so it stays lightweight.
+	# Field jacket, padded vest, straps, shell pouches and belt.
+	_add_character_capsule(character_root, 0.32, 0.92, Vector3(0.0, 1.19, 0.0), jacket)
+	_add_character_box(character_root, Vector3(0.53, 0.60, 0.30), Vector3(0.0, 1.20, -0.015), jacket)
+	_add_character_box(character_root, Vector3(0.48, 0.55, 0.105), Vector3(0.0, 1.20, -0.18), vest)
+	_add_character_box(character_root, Vector3(0.07, 0.53, 0.035), Vector3(-0.15, 1.20, -0.245), jacket_light)
+	_add_character_box(character_root, Vector3(0.07, 0.53, 0.035), Vector3(0.15, 1.20, -0.245), jacket_light)
+	_add_character_box(character_root, Vector3(0.20, 0.10, 0.045), Vector3(0.0, 1.40, -0.25), accent)
+	_add_character_box(character_root, Vector3(0.20, 0.17, 0.11), Vector3(-0.15, 1.05, -0.23), strap)
+	_add_character_box(character_root, Vector3(0.20, 0.17, 0.11), Vector3(0.15, 1.05, -0.23), strap)
+	_add_character_box(character_root, Vector3(0.58, 0.11, 0.34), Vector3(0.0, 0.84, 0.0), strap)
+	_add_character_box(character_root, Vector3(0.13, 0.13, 0.10), Vector3(-0.19, 0.84, -0.20), metal)
+	_add_character_box(character_root, Vector3(0.13, 0.13, 0.10), Vector3(0.19, 0.84, -0.20), metal)
+	_add_character_box(character_root, Vector3(0.42, 0.57, 0.24), Vector3(0.0, 1.26, 0.22), strap)
+	_add_character_box(character_root, Vector3(0.30, 0.17, 0.08), Vector3(0.0, 1.06, 0.37), jacket_light)
+	_add_character_box(character_root, Vector3(0.10, 0.24, 0.08), Vector3(-0.29, 1.46, -0.02), metal)
+
+	# Head, hair cap, headset and neck scarf.
+	_add_character_capsule(character_root, 0.14, 0.30, Vector3(0.0, 1.70, 0.0), jacket_light)
+	head_pivot = Node3D.new()
+	head_pivot.position = Vector3(0.0, 1.88, -0.01)
+	character_root.add_child(head_pivot)
+	_add_character_sphere(head_pivot, Vector3.ZERO, Vector3(0.22, 0.27, 0.22), skin)
+	_add_character_sphere(head_pivot, Vector3(0.0, 0.16, 0.025), Vector3(0.225, 0.12, 0.22), strap)
+	_add_character_box(head_pivot, Vector3(0.12, 0.07, 0.04), Vector3(0.0, 0.055, -0.205), skin)
+	_add_character_sphere(head_pivot, Vector3(-0.225, 0.0, 0.0), Vector3(0.055, 0.10, 0.055), metal)
+	_add_character_sphere(head_pivot, Vector3(0.225, 0.0, 0.0), Vector3(0.055, 0.10, 0.055), metal)
+
+	# Separate arms give the survivor a walking pose instead of a rigid capsule.
+	left_arm_pivot = Node3D.new()
+	left_arm_pivot.position = Vector3(-0.38, 1.43, -0.005)
+	character_root.add_child(left_arm_pivot)
+	right_arm_pivot = Node3D.new()
+	right_arm_pivot.position = Vector3(0.38, 1.43, -0.005)
+	character_root.add_child(right_arm_pivot)
+	for arm in [left_arm_pivot, right_arm_pivot]:
+		_add_character_sphere(arm, Vector3.ZERO, Vector3(0.19, 0.20, 0.20), jacket_light)
+		_add_character_capsule(arm, 0.13, 0.53, Vector3(0.0, -0.24, -0.02), jacket)
+		_add_character_box(arm, Vector3(0.22, 0.15, 0.22), Vector3(0.0, -0.08, -0.01), vest)
+		_add_character_capsule(arm, 0.105, 0.42, Vector3(0.0, -0.62, -0.13), jacket_light)
+		_add_character_sphere(arm, Vector3(0.0, -0.85, -0.20), Vector3(0.12, 0.10, 0.14), glove)
+
+	# Detailed pump-action shotgun.
 	gun_visual = Node3D.new()
 	gun_visual.name = "PumpShotgun"
 	gun_visual.position = Vector3(0.28, 1.22, -0.34)
-	add_child(gun_visual)
-
-	var metal := StandardMaterial3D.new()
-	metal.albedo_color = Color(0.055, 0.065, 0.068)
-	metal.metallic = 0.72
-	metal.roughness = 0.34
+	character_root.add_child(gun_visual)
+	var gun_metal := StandardMaterial3D.new()
+	gun_metal.albedo_color = Color(0.055, 0.065, 0.068)
+	gun_metal.metallic = 0.72
+	gun_metal.roughness = 0.34
 	var dark_metal := StandardMaterial3D.new()
 	dark_metal.albedo_color = Color(0.025, 0.03, 0.032)
 	dark_metal.metallic = 0.62
@@ -116,8 +167,7 @@ func _add_character_visuals() -> void:
 	var wood := StandardMaterial3D.new()
 	wood.albedo_color = Color(0.24, 0.105, 0.045)
 	wood.roughness = 0.76
-
-	_add_shotgun_box(Vector3(0.18, 0.18, 0.42), Vector3(0.0, 0.0, 0.0), metal)
+	_add_shotgun_box(Vector3(0.18, 0.18, 0.42), Vector3(0.0, 0.0, 0.0), gun_metal)
 	_add_shotgun_box(Vector3(0.15, 0.16, 0.34), Vector3(0.0, -0.015, 0.34), wood)
 	_add_shotgun_box(Vector3(0.08, 0.12, 0.16), Vector3(0.0, -0.17, 0.08), dark_metal)
 
@@ -132,19 +182,6 @@ func _add_character_visuals() -> void:
 	barrel.position = Vector3(0.0, 0.025, -0.58)
 	barrel.material_override = dark_metal
 	gun_visual.add_child(barrel)
-
-	var barrel_band := MeshInstance3D.new()
-	var band_mesh := CylinderMesh.new()
-	band_mesh.top_radius = 0.044
-	band_mesh.bottom_radius = 0.044
-	band_mesh.height = 0.055
-	band_mesh.radial_segments = 12
-	barrel_band.mesh = band_mesh
-	barrel_band.rotation.x = -PI * 0.5
-	barrel_band.position = Vector3(0.0, 0.025, -0.42)
-	barrel_band.material_override = metal
-	gun_visual.add_child(barrel_band)
-
 	pump_handle = MeshInstance3D.new()
 	var pump_mesh := BoxMesh.new()
 	pump_mesh.size = Vector3(0.205, 0.13, 0.24)
@@ -152,15 +189,71 @@ func _add_character_visuals() -> void:
 	pump_handle.position = Vector3(0.0, -0.065, -0.40)
 	pump_handle.material_override = wood
 	gun_visual.add_child(pump_handle)
+	_add_shotgun_box(Vector3(0.06, 0.04, 0.06), Vector3(0.0, 0.085, -0.94), gun_metal)
 
-	var front_sight := MeshInstance3D.new()
-	var sight_mesh := BoxMesh.new()
-	sight_mesh.size = Vector3(0.035, 0.06, 0.045)
-	front_sight.mesh = sight_mesh
-	front_sight.position = Vector3(0.0, 0.085, -0.94)
-	front_sight.material_override = metal
-	gun_visual.add_child(front_sight)
 
+func _character_material(color: Color, roughness: float = 0.88, metallic: float = 0.0) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = roughness
+	material.metallic = metallic
+	return material
+
+
+func _add_character_box(parent: Node3D, size: Vector3, position: Vector3, material: Material) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	instance.mesh = mesh
+	instance.position = position
+	instance.material_override = material
+	parent.add_child(instance)
+	return instance
+
+
+func _add_character_sphere(parent: Node3D, position: Vector3, scale_value: Vector3, material: Material) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.5
+	mesh.height = 1.0
+	instance.mesh = mesh
+	instance.position = position
+	instance.scale = scale_value
+	instance.material_override = material
+	parent.add_child(instance)
+	return instance
+
+
+func _add_character_capsule(parent: Node3D, radius: float, height: float, position: Vector3, material: Material) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	var mesh := CapsuleMesh.new()
+	mesh.radius = radius
+	mesh.height = height
+	instance.mesh = mesh
+	instance.position = position
+	instance.material_override = material
+	parent.add_child(instance)
+	return instance
+
+
+func _animate_character(delta: float) -> void:
+	if not is_instance_valid(character_root):
+		return
+	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
+	if horizontal_speed > 0.15:
+		walk_phase += delta * 8.5
+	var stride := sin(walk_phase) * minf(0.58, horizontal_speed * 0.16)
+	if is_instance_valid(left_leg_pivot):
+		left_leg_pivot.rotation.x = stride
+	if is_instance_valid(right_leg_pivot):
+		right_leg_pivot.rotation.x = -stride
+	if is_instance_valid(left_arm_pivot):
+		left_arm_pivot.rotation.x = -stride * 0.55
+	if is_instance_valid(right_arm_pivot):
+		right_arm_pivot.rotation.x = stride * 0.45
+	if is_instance_valid(head_pivot):
+		head_pivot.rotation.z = sin(walk_phase * 0.5) * 0.025
+	character_root.position.y = absf(sin(walk_phase)) * 0.025 if horizontal_speed > 0.15 else move_toward(character_root.position.y, 0.0, delta * 0.12)
 
 func _add_shotgun_box(size: Vector3, offset: Vector3, material: Material) -> void:
 	var part := MeshInstance3D.new()
