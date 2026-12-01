@@ -33,6 +33,22 @@ jobs:
           test -s quarantine_zone/project.godot
           test -s quarantine_zone/main.tscn
           test -s quarantine_zone/scripts/game.gd
+
+      - name: Enable Android texture compression and package Godot project
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("quarantine_zone/project.godot")
+          content = path.read_text(encoding="utf-8")
+          setting = "textures/vram_compression/import_etc2_astc=true"
+          if setting not in content:
+              if "[rendering]" in content:
+                  content = content.replace("[rendering]\n", "[rendering]\n" + setting + "\n", 1)
+              else:
+                  content += "\n[rendering]\n" + setting + "\n"
+          path.write_text(content, encoding="utf-8")
+          assert setting in path.read_text(encoding="utf-8")
+          PY
           mkdir -p build
           cd quarantine_zone && zip -qr ../build/QuarantineZone-Godot-Project.zip .
 
