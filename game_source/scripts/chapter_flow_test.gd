@@ -48,7 +48,24 @@ func _run_chapter_flow_test() -> void:
 		push_error("SURVIVOR_TEST_FAILED: animated sleeves and gloves were not attached")
 		quit(1)
 		return
-	print("SURVIVOR_GEAR_TEST_OK: skinned mesh, olive material, moving sleeves, gloves, walk/run")
+	var weapon_ik: Array = player.get("weapon_ik_nodes")
+	var weapon_targets: Array = player.get("weapon_ik_targets")
+	if weapon_ik.size() != 2 or weapon_targets.size() != 2:
+		push_error("SURVIVOR_TEST_FAILED: both weapon hand IK targets were not created")
+		quit(1)
+		return
+	await physics_frame
+	for ik_node in weapon_ik:
+		if not is_instance_valid(ik_node) or not (ik_node as SkeletonIK3D).is_running():
+			push_error("SURVIVOR_TEST_FAILED: weapon hand IK chain is not running")
+			quit(1)
+			return
+	for target_node in weapon_targets:
+		if not is_instance_valid(target_node) or not target_node.is_inside_tree():
+			push_error("SURVIVOR_TEST_FAILED: shotgun grip target is not in the scene tree")
+			quit(1)
+			return
+	print("SURVIVOR_GEAR_TEST_OK: skinned mesh, olive material, moving sleeves, gloves, walk/run, two-hand weapon IK")
 	print("CHAPTER_TEST_STAGE: survivor gear verified")
 
 	# Verify the same left-click path used by the browser build.
