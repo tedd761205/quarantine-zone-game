@@ -142,6 +142,13 @@ func _add_character_visuals() -> void:
 
 	model_skeleton = model_instance.find_child("Skeleton3D", true, false) as Skeleton3D
 	model_animation_player = model_instance.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	# The imported GLB marks both locomotion clips as one-shots. A character
+	# must keep cycling its gait for as long as movement input is held.
+	if is_instance_valid(model_animation_player):
+		for animation_name in ["walk", "run"]:
+			if model_animation_player.has_animation(animation_name):
+				var locomotion_clip := model_animation_player.get_animation(animation_name)
+				locomotion_clip.loop_mode = Animation.LOOP_LINEAR
 
 	# Re-dye the neutral shirt fabric into field olive without changing skin,
 	# face or hair, then add fitted gear that follows the imported bone rig.
