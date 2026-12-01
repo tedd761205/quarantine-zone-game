@@ -2,14 +2,15 @@ extends CharacterBody3D
 
 @export var move_speed: float = 4.2
 @export var health: int = 100
-@export var ammo: int = 12
-@export var reserve_ammo: int = 36
+@export var ammo: int = 6
+@export var reserve_ammo: int = 24
 
 var game_manager: Node
 var gravity: float = 9.8
 var fire_cooldown: float = 0.0
 var is_reloading: bool = false
-var gun_visual: MeshInstance3D
+var gun_visual: Node3D
+var pump_handle: MeshInstance3D
 var shot_sound_stream: AudioStreamWAV
 var hit_sound_stream: AudioStreamWAV
 
@@ -88,21 +89,82 @@ func _add_character_visuals() -> void:
 	head.material_override = skin
 	add_child(head)
 
-	gun_visual = MeshInstance3D.new()
-	var gun_mesh := BoxMesh.new()
-	gun_mesh.size = Vector3(0.14, 0.13, 0.52)
-	gun_visual.mesh = gun_mesh
+	# Pump-action shotgun assembled from simple meshes so it stays lightweight.
+	gun_visual = Node3D.new()
+	gun_visual.name = "PumpShotgun"
 	gun_visual.position = Vector3(0.28, 1.22, -0.34)
-	var gun_material := StandardMaterial3D.new()
-	gun_material.albedo_color = Color(0.055, 0.06, 0.065)
-	gun_visual.material_override = gun_material
 	add_child(gun_visual)
 
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color(0.055, 0.065, 0.068)
+	metal.metallic = 0.72
+	metal.roughness = 0.34
+	var dark_metal := StandardMaterial3D.new()
+	dark_metal.albedo_color = Color(0.025, 0.03, 0.032)
+	dark_metal.metallic = 0.62
+	dark_metal.roughness = 0.28
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.24, 0.105, 0.045)
+	wood.roughness = 0.76
+
+	_add_shotgun_box(Vector3(0.18, 0.18, 0.42), Vector3(0.0, 0.0, 0.0), metal)
+	_add_shotgun_box(Vector3(0.15, 0.16, 0.34), Vector3(0.0, -0.015, 0.34), wood)
+	_add_shotgun_box(Vector3(0.08, 0.12, 0.16), Vector3(0.0, -0.17, 0.08), dark_metal)
+
+	var barrel := MeshInstance3D.new()
+	var barrel_mesh := CylinderMesh.new()
+	barrel_mesh.top_radius = 0.038
+	barrel_mesh.bottom_radius = 0.038
+	barrel_mesh.height = 0.82
+	barrel_mesh.radial_segments = 12
+	barrel.mesh = barrel_mesh
+	barrel.rotation.x = -PI * 0.5
+	barrel.position = Vector3(0.0, 0.025, -0.58)
+	barrel.material_override = dark_metal
+	gun_visual.add_child(barrel)
+
+	var barrel_band := MeshInstance3D.new()
+	var band_mesh := CylinderMesh.new()
+	band_mesh.top_radius = 0.044
+	band_mesh.bottom_radius = 0.044
+	band_mesh.height = 0.055
+	band_mesh.radial_segments = 12
+	barrel_band.mesh = band_mesh
+	barrel_band.rotation.x = -PI * 0.5
+	barrel_band.position = Vector3(0.0, 0.025, -0.42)
+	barrel_band.material_override = metal
+	gun_visual.add_child(barrel_band)
+
+	pump_handle = MeshInstance3D.new()
+	var pump_mesh := BoxMesh.new()
+	pump_mesh.size = Vector3(0.205, 0.13, 0.24)
+	pump_handle.mesh = pump_mesh
+	pump_handle.position = Vector3(0.0, -0.065, -0.40)
+	pump_handle.material_override = wood
+	gun_visual.add_child(pump_handle)
+
+	var front_sight := MeshInstance3D.new()
+	var sight_mesh := BoxMesh.new()
+	sight_mesh.size = Vector3(0.035, 0.06, 0.045)
+	front_sight.mesh = sight_mesh
+	front_sight.position = Vector3(0.0, 0.085, -0.94)
+	front_sight.material_override = metal
+	gun_visual.add_child(front_sight)
+
+
+func _add_shotgun_box(size: Vector3, offset: Vector3, material: Material) -> void:
+	var part := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	part.mesh = mesh
+	part.position = offset
+	part.material_override = material
+	gun_visual.add_child(part)
+
 func _fire_weapon() -> void:
-	fire_cooldown = 0.32
+	fire_cooldown = 0.72
 	if ammo <= 0:
-		if game_manager and game_manager.has_method("on_player_status_changed"):
-			game_manager.call("on_player_status_changed")
+		_report_reload_result("NO SHELLS — PRESS R TO RELOAD")
 		return
 
 	ammo -= 1
@@ -110,36 +172,96 @@ func _fire_weapon() -> void:
 	if camera:
 		var screen_center := get_viewport().get_visible_rect().size * 0.5
 		var ray_origin := camera.project_ray_origin(screen_center)
-		var ray_direction := camera.project_ray_normal(screen_center)
-		var ray_end := ray_origin + ray_direction * 24.0
-		var query := PhysicsRayQueryParameters3D.create(ray_origin, ray_end)
-		query.exclude = [get_rid()]
-		query.collision_mask = 1
-		var hit := get_world_3d().direct_space_state.intersect_ray(query)
-		if not hit.is_empty():
-			ray_end = hit.get("position", ray_end)
-			var collider := hit.get("collider") as Node
-			if collider != null and collider.is_in_group("infected"):
-				collider.call("take_hit", 1)
-				_spawn_impact_flash(ray_end, true)
-				_play_3d_sound(hit_sound_stream, ray_end, -9.0, 20.0)
-			else:
-				_spawn_impact_flash(ray_end, false)
+		var aim_direction := camera.project_ray_normal(screen_center)
+		var muzzle_position := to_global(Vector3(0.28, 1.245, -1.00))
+		var center_impact := ray_origin + aim_direction * 15.0
+		var damage_by_enemy: Dictionary = {}
+		var enemy_targets: Dictionary = {}
+		var enemy_impact_positions: Array[Vector3] = []
+		var world_impact_positions: Array[Vector3] = []
+		var visible_tracer_ends: Array[Vector3] = []
 
-		var muzzle_position := to_global(Vector3(0.28, 1.22, -0.62))
-		_play_shot_effects(muzzle_position, ray_end)
-		_play_3d_sound(shot_sound_stream, muzzle_position, -5.0, 42.0)
+		# Nine pellets spread in a cone. Each enemy receives one combined hit
+		# call per shot, avoiding multiple overlapping death callbacks.
+		for pellet_index in range(9):
+			var pellet_direction := aim_direction
+			if pellet_index > 0:
+				var spread_x := randf_range(-0.075, 0.075)
+				var spread_y := randf_range(-0.075, 0.075)
+				pellet_direction = (aim_direction + camera.global_basis.x * spread_x + camera.global_basis.y * spread_y).normalized()
+
+			var pellet_end := ray_origin + pellet_direction * 15.0
+			var query := PhysicsRayQueryParameters3D.create(ray_origin, pellet_end)
+			query.exclude = [get_rid()]
+			query.collision_mask = 1
+			var hit := get_world_3d().direct_space_state.intersect_ray(query)
+			if not hit.is_empty():
+				pellet_end = hit.get("position", pellet_end)
+				var collider := hit.get("collider") as Node
+				if collider != null and collider.is_in_group("infected"):
+					var target_id := collider.get_instance_id()
+					damage_by_enemy[target_id] = int(damage_by_enemy.get(target_id, 0)) + 1
+					enemy_targets[target_id] = collider
+					if enemy_impact_positions.size() < 4:
+						enemy_impact_positions.append(pellet_end)
+				elif world_impact_positions.size() < 3:
+					world_impact_positions.append(pellet_end)
+
+			if pellet_index == 0:
+				center_impact = pellet_end
+			elif pellet_index in [2, 4, 6, 8]:
+				visible_tracer_ends.append(pellet_end)
+
+		for target_id in damage_by_enemy.keys():
+			var target := enemy_targets[target_id] as Node
+			if is_instance_valid(target):
+				target.call("take_hit", int(damage_by_enemy[target_id]))
+
+		for impact_position in enemy_impact_positions:
+			_spawn_impact_flash(impact_position, true)
+		for impact_position in world_impact_positions:
+			_spawn_impact_flash(impact_position, false)
+
+		_play_shot_effects(muzzle_position, center_impact)
+		for tracer_end in visible_tracer_ends:
+			_spawn_pellet_tracer(muzzle_position, tracer_end)
+		_play_3d_sound(shot_sound_stream, muzzle_position, -2.0, 55.0)
+
+		if not enemy_targets.is_empty() and not enemy_impact_positions.is_empty():
+			_play_3d_sound(hit_sound_stream, enemy_impact_positions[0], -8.0, 24.0)
 
 	if game_manager and game_manager.has_method("on_player_status_changed"):
 		game_manager.call("on_player_status_changed")
 
 
+func _spawn_pellet_tracer(start_position: Vector3, end_position: Vector3) -> void:
+	var distance := start_position.distance_to(end_position)
+	if distance < 0.2:
+		return
+	var tracer := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.012, 0.012, distance)
+	tracer.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color(1.0, 0.86, 0.46, 0.82)
+	material.emission_enabled = true
+	material.emission = Color(1.0, 0.58, 0.16)
+	material.emission_energy_multiplier = 2.6
+	tracer.material_override = material
+	get_tree().current_scene.add_child(tracer)
+	tracer.global_position = (start_position + end_position) * 0.5
+	tracer.look_at(end_position, Vector3.UP)
+	var tween := create_tween()
+	tween.tween_property(material, "albedo_color", Color(1.0, 0.86, 0.46, 0.0), 0.09)
+	tween.finished.connect(tracer.queue_free)
 
 func _make_procedural_sound(is_hit: bool) -> AudioStreamWAV:
 	# Original, lightweight PCM effects: a sharp report for firing and a soft
 	# low-frequency impact for confirmed hits. No external sound assets needed.
 	var sample_rate: int = 22050
-	var duration: float = 0.15 if is_hit else 0.24
+	var duration: float = 0.15 if is_hit else 0.38
 	var sample_count: int = int(float(sample_rate) * duration)
 	var pcm := PackedByteArray()
 	pcm.resize(sample_count * 2)
@@ -153,9 +275,9 @@ func _make_procedural_sound(is_hit: bool) -> AudioStreamWAV:
 			var hit_crack: float = noise * exp(-t * 72.0) * 0.28
 			sample = (hit_body + hit_crack) * exp(-t * 18.0)
 		else:
-			var low_body: float = (sin(TAU * 76.0 * t) * 0.58 + sin(TAU * 148.0 * t) * 0.22) * exp(-t * 17.0)
-			var sharp_crack: float = noise * exp(-t * 82.0) * 0.72
-			var tail: float = sin(TAU * 54.0 * t) * exp(-t * 12.0) * 0.12
+			var low_body: float = (sin(TAU * 52.0 * t) * 0.72 + sin(TAU * 104.0 * t) * 0.3) * exp(-t * 10.0)
+			var sharp_crack: float = noise * exp(-t * 92.0) * 0.88
+			var tail: float = sin(TAU * 38.0 * t) * exp(-t * 5.5) * 0.2
 			sample = low_body + sharp_crack + tail
 		sample = clampf(sample, -0.92, 0.92)
 		pcm.encode_s16(index * 2, roundi(sample * 32767.0))
@@ -236,8 +358,12 @@ func _play_shot_effects(muzzle_position: Vector3, impact_position: Vector3) -> v
 	# Small mechanical recoil on the visible weapon.
 	if is_instance_valid(gun_visual):
 		var recoil_tween := create_tween()
-		recoil_tween.tween_property(gun_visual, "position", Vector3(0.28, 1.22, -0.22), 0.045)
-		recoil_tween.tween_property(gun_visual, "position", Vector3(0.28, 1.22, -0.34), 0.11).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		recoil_tween.tween_property(gun_visual, "position", Vector3(0.28, 1.22, -0.16), 0.055)
+		recoil_tween.tween_property(gun_visual, "position", Vector3(0.28, 1.22, -0.34), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if is_instance_valid(pump_handle):
+		var pump_tween := create_tween()
+		pump_tween.tween_property(pump_handle, "position", Vector3(0.0, -0.065, -0.24), 0.075)
+		pump_tween.tween_property(pump_handle, "position", Vector3(0.0, -0.065, -0.40), 0.15)
 
 
 func _spawn_impact_flash(position: Vector3, hit_enemy: bool) -> void:
@@ -262,20 +388,33 @@ func _spawn_impact_flash(position: Vector3, hit_enemy: bool) -> void:
 func reload_weapon() -> void:
 	if is_reloading:
 		return
-	if ammo >= 12:
-		_report_reload_result("MAGAZINE FULL")
+	if ammo >= 6:
+		_report_reload_result("TUBE FULL")
 		return
 	if reserve_ammo <= 0:
-		_report_reload_result("NO RESERVE AMMO")
+		_report_reload_result("NO RESERVE SHELLS")
 		return
 
 	is_reloading = true
-	var needed := 12 - ammo
-	var loaded := mini(needed, reserve_ammo)
-	ammo += loaded
-	reserve_ammo -= loaded
+	var loaded := 0
+	while ammo < 6 and reserve_ammo > 0:
+		await get_tree().create_timer(0.38).timeout
+		if not is_inside_tree():
+			return
+		if Input.is_action_pressed("fire"):
+			break
+		ammo += 1
+		reserve_ammo -= 1
+		loaded += 1
+		_report_reload_result("SHELL LOADED  %d / 6" % ammo)
+
 	is_reloading = false
-	_report_reload_result("RELOADED +%d" % loaded)
+	if loaded > 0:
+		_report_reload_result("RELOADED +%d SHELLS" % loaded)
+	elif reserve_ammo <= 0:
+		_report_reload_result("NO RESERVE SHELLS")
+	if game_manager and game_manager.has_method("on_player_status_changed"):
+		game_manager.call("on_player_status_changed")
 
 func _report_reload_result(message: String) -> void:
 	if game_manager and game_manager.has_method("on_player_reload_feedback"):
@@ -293,10 +432,10 @@ func apply_supply(supply_type: String, amount: int) -> bool:
 		_report_reload_result("FIRST AID +%d HP" % recovered)
 		return true
 	if supply_type == "ammo":
-		if reserve_ammo >= 72:
+		if reserve_ammo >= 48:
 			_report_reload_result("AMMO RESERVE FULL")
 			return false
-		var added: int = mini(amount, 72 - reserve_ammo)
+		var added: int = mini(amount, 48 - reserve_ammo)
 		reserve_ammo += added
 		_report_reload_result("AMMO CACHE +%d" % added)
 		return true
