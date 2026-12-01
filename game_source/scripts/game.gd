@@ -57,10 +57,15 @@ func _process(_delta: float) -> void:
 			hud.call("set_interaction_prompt", next_prompt)
 
 func _input(event: InputEvent) -> void:
-	# Browser builds can miss the first mouse click while the canvas gains focus.
-	# Handle the physical mouse event directly as well as the InputMap action.
+	# Browser builds can miss the first canvas click; the player also listens
+	# independently, and Space provides a keyboard fallback.
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		request_player_fire()
+	elif event is InputEventKey and event.pressed and not event.echo:
+		var fire_key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+		if fire_key == KEY_SPACE:
+			request_player_fire()
+			get_viewport().set_input_as_handled()
 	if event is InputEventKey:
 		var key_code: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
 		if key_code in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
