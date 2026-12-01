@@ -30,30 +30,16 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y = 0.0
 
-	# Read both axes independently. This keeps diagonal WASD input reliable
-	# in browsers, while still supporting the virtual joystick action strengths.
+	# Virtual controls continue to use InputMap. Desktop WASD is tracked
+	# from individual key-down/key-up events by the game manager so two keys
+	# pressed together are never collapsed into a single axis by the browser.
 	var horizontal := Input.get_action_strength("move_right") - Input.get_action_strength("move_left")
 	var vertical := Input.get_action_strength("move_back") - Input.get_action_strength("move_forward")
-
-	# Explicit physical-key fallback for desktop browsers that report key
-	# presses before their mapped InputEvent reaches the action system.
-	var keyboard_x := 0.0
-	if Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_A):
-		keyboard_x -= 1.0
-	if Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_D):
-		keyboard_x += 1.0
-	if keyboard_x != 0.0:
-		horizontal = keyboard_x
-
-	var keyboard_y := 0.0
-	if Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_W):
-		keyboard_y -= 1.0
-	if Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_S):
-		keyboard_y += 1.0
-	if keyboard_y != 0.0:
-		vertical = keyboard_y
-
 	var input_vector := Vector2(horizontal, vertical)
+	if game_manager and game_manager.has_method("get_keyboard_move_vector"):
+		var keyboard_vector: Vector2 = game_manager.call("get_keyboard_move_vector")
+		if keyboard_vector.length_squared() > 0.0:
+			input_vector = keyboard_vector
 	if input_vector.length() > 1.0:
 		input_vector = input_vector.normalized()
 	var direction := Vector3(input_vector.x, 0.0, input_vector.y)
