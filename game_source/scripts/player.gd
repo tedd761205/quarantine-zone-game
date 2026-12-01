@@ -8,6 +8,7 @@ extends CharacterBody3D
 var game_manager: Node
 var gravity: float = 9.8
 var fire_cooldown: float = 0.0
+var shots_fired: int = 0
 var is_reloading: bool = false
 var gun_visual: Node3D
 var pump_handle: MeshInstance3D
@@ -44,6 +45,17 @@ func _ready() -> void:
 	add_child(collision)
 	collision_layer = 1
 	collision_mask = 1
+
+func _input(event: InputEvent) -> void:
+	# Independent player-side fallback: do not rely solely on the game root
+	# receiving browser mouse events.
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		request_fire()
+	elif event is InputEventKey and event.pressed and not event.echo:
+		var key_code: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+		if key_code == KEY_SPACE:
+			request_fire()
+
 
 func _physics_process(delta: float) -> void:
 	fire_cooldown = maxf(0.0, fire_cooldown - delta)
@@ -468,6 +480,7 @@ func _fire_weapon() -> void:
 		return
 
 	ammo -= 1
+	shots_fired += 1
 	var camera := get_viewport().get_camera_3d()
 	if camera:
 		var screen_center := get_viewport().get_visible_rect().size * 0.5
@@ -534,6 +547,14 @@ func _fire_weapon() -> void:
 		game_manager.call("on_player_status_changed")
 
 
+func _get_effect_parent() -> Node:
+	# current_scene can be unset in embedded/test/browser startup paths.
+	var scene := get_tree().current_scene
+	if is_instance_valid(scene):
+		return scene
+	return get_tree().root
+
+
 func _spawn_pellet_tracer(start_position: Vector3, end_position: Vector3) -> void:
 	var distance := start_position.distance_to(end_position)
 	if distance < 0.2:
@@ -550,7 +571,7 @@ func _spawn_pellet_tracer(start_position: Vector3, end_position: Vector3) -> voi
 	material.emission = Color(1.0, 0.58, 0.16)
 	material.emission_energy_multiplier = 2.6
 	tracer.material_override = material
-	get_tree().current_scene.add_child(tracer)
+	_get_effect_parent().add_child(tracer)
 	tracer.global_position = (start_position + end_position) * 0.5
 	tracer.look_at(end_position, Vector3.UP)
 	var tween := create_tween()
@@ -606,8 +627,9 @@ func _play_shot_effects(muzzle_position: Vector3, impact_position: Vector3) -> v
 	# Brief warm muzzle flash and a light pulse make each shot visible.
 	var flash := MeshInstance3D.new()
 	var flash_mesh := SphereMesh.new()
-	flash_mesh.radius = 0.105
-	flash_mesh.height = 0.21
+	flash_mesh.radius = 0.16
+	flash_mesh.height = 0.32
+	flash.name = "ShotMuzzleFlash"
 	flash.mesh = flash_mesh
 	var flash_material := StandardMaterial3D.new()
 	flash_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -620,7 +642,7 @@ func _play_shot_effects(muzzle_position: Vector3, impact_position: Vector3) -> v
 	flash.global_position = muzzle_position
 	flash.scale = Vector3(1.0, 0.75, 1.45)
 	var flash_tween := create_tween()
-	flash_tween.tween_property(flash, "scale", Vector3.ZERO, 0.075)
+	flash_tween.tween_property(flash, "scale", Vector3.ZERO, 0.14)
 	flash_tween.finished.connect(flash.queue_free)
 
 	var muzzle_light := OmniLight3D.new()
@@ -630,7 +652,7 @@ func _play_shot_effects(muzzle_position: Vector3, impact_position: Vector3) -> v
 	get_tree().current_scene.add_child(muzzle_light)
 	muzzle_light.global_position = muzzle_position
 	var light_tween := create_tween()
-	light_tween.tween_property(muzzle_light, "light_energy", 0.0, 0.09)
+	light_tween.tween_property(muzzle_light, "light_energy", 0.0, 0.14)
 	light_tween.finished.connect(muzzle_light.queue_free)
 
 	# A short emissive streak connects the muzzle to the raycast impact.
@@ -652,7 +674,7 @@ func _play_shot_effects(muzzle_position: Vector3, impact_position: Vector3) -> v
 		tracer.global_position = (muzzle_position + impact_position) * 0.5
 		tracer.look_at(impact_position, Vector3.UP)
 		var tracer_tween := create_tween()
-		tracer_tween.tween_property(tracer_material, "albedo_color", Color(1.0, 0.88, 0.48, 0.0), 0.085)
+		tracer_tween.tween_property(tracer_material, "albedo_color", Color(1.0, 0.88, 0.48, 0.0), 0.18)
 		tracer_tween.finished.connect(tracer.queue_free)
 
 	# Small mechanical recoil on the visible weapon.
