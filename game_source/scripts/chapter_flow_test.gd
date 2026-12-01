@@ -68,6 +68,43 @@ func _run_chapter_flow_test() -> void:
 	print("SURVIVOR_GEAR_TEST_OK: skinned mesh, olive material, moving sleeves, gloves, walk/run, two-hand weapon IK")
 	print("CHAPTER_TEST_STAGE: survivor gear verified")
 
+	# Verify natural acceleration, walk/run animation selection and stopping.
+	player.velocity = Vector3.ZERO
+	game.set("keyboard_move_vector", Vector2(0.0, -1.0))
+	game.set("sprint_pressed", false)
+	for frame in range(18):
+		await physics_frame
+	var walk_speed := Vector2(player.velocity.x, player.velocity.z).length()
+	if walk_speed < 2.5 or walk_speed > 3.1 or model_animation_player.current_animation != "walk":
+		push_error("MOVEMENT TEST FAILED: walk speed or animation mismatch. speed=%.2f animation=%s" % [walk_speed, model_animation_player.current_animation])
+		quit(1)
+		return
+
+	game.set("sprint_pressed", true)
+	for frame in range(18):
+		await physics_frame
+	var run_speed := Vector2(player.velocity.x, player.velocity.z).length()
+	if run_speed < 3.8 or model_animation_player.current_animation != "run":
+		push_error("MOVEMENT TEST FAILED: sprint speed or animation mismatch. speed=%.2f animation=%s" % [run_speed, model_animation_player.current_animation])
+		quit(1)
+		return
+
+	game.set("keyboard_move_vector", Vector2.ZERO)
+	game.set("sprint_pressed", false)
+	for frame in range(24):
+		await physics_frame
+	var stopped_speed := Vector2(player.velocity.x, player.velocity.z).length()
+	if stopped_speed > 0.25 or model_animation_player.is_playing():
+		push_error("MOVEMENT TEST FAILED: survivor did not settle into a stable idle pose. speed=%.2f playing=%s" % [stopped_speed, str(model_animation_player.is_playing())])
+		quit(1)
+		return
+
+	player.global_position = Vector3(0.0, 0.05, 14.6)
+	player.velocity = Vector3.ZERO
+	game.set("keyboard_move_vector", Vector2.ZERO)
+	await process_frame
+	print("MOVEMENT_TEST_OK: smooth walk %.2fm/s -> sprint %.2fm/s -> idle %.2fm/s; correct walk/run clips" % [walk_speed, run_speed, stopped_speed])
+
 	# Verify browser input paths, then prove a shot actually damages a visible enemy.
 	var initial_ammo := int(player.get("ammo"))
 	var initial_shots := int(player.get("shots_fired"))
