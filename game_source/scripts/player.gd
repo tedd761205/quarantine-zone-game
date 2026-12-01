@@ -1,6 +1,6 @@
 extends CharacterBody3D
 
-@export var move_speed: float = 4.2
+@export var move_speed: float = 2.8
 @export var health: int = 100
 @export var ammo: int = 6
 @export var reserve_ammo: int = 24
@@ -33,6 +33,9 @@ var right_arm_pivot: Node3D
 var left_leg_pivot: Node3D
 var right_leg_pivot: Node3D
 var walk_phase: float = 0.0
+var is_sprinting: bool = false
+var movement_acceleration: float = 14.0
+var movement_deceleration: float = 18.0
 
 func _ready() -> void:
 	add_to_group("player")
@@ -77,20 +80,32 @@ func _physics_process(delta: float) -> void:
 		var keyboard_vector: Vector2 = game_manager.call("get_keyboard_move_vector")
 		if keyboard_vector.length_squared() > 0.0:
 			input_vector = keyboard_vector
+	var input_strength := minf(input_vector.length(), 1.0)
 	if input_vector.length() > 1.0:
 		input_vector = input_vector.normalized()
+
 	var direction := Vector3(input_vector.x, 0.0, input_vector.y)
 	if game_manager and game_manager.has_method("get"):
 		direction = direction.rotated(Vector3.UP, float(game_manager.get("camera_yaw")))
-	if direction.length() > 1.0:
+	if direction.length_squared() > 1.0:
 		direction = direction.normalized()
-	if direction.length() > 0.08:
-		rotation.y = lerp_angle(rotation.y, atan2(direction.x, -direction.z), 12.0 * delta)
-		velocity.x = direction.x * move_speed
-		velocity.z = direction.z * move_speed
-	else:
-		velocity.x = move_toward(velocity.x, 0.0, move_speed * 7.0 * delta)
-		velocity.z = move_toward(velocity.z, 0.0, move_speed * 7.0 * delta)
+
+	var sprint_requested := false
+	if is_instance_valid(game_manager) and game_manager.has_method("is_sprint_pressed"):
+		sprint_requested = bool(game_manager.call("is_sprint_pressed"))
+	is_sprinting = sprint_requested and input_strength > 0.08
+	var target_speed := move_speed * (1.5 if is_sprinting else 1.0)
+	var target_horizontal := Vector2(direction.x, direction.z) * target_speed * input_strength
+	var current_horizontal := Vector2(velocity.x, velocity.z)
+	var movement_rate := movement_acceleration if input_strength > 0.08 else movement_deceleration
+	current_horizontal = current_horizontal.move_toward(target_horizontal, movement_rate * delta)
+	velocity.x = current_horizontal.x
+	velocity.z = current_horizontal.y
+
+	if input_strength > 0.08 and direction.length_squared() > 0.01:
+		var target_yaw := atan2(direction.x, -direction.z)
+		var turn_weight := 1.0 - exp(-10.0 * delta)
+		rotation.y = lerp_angle(rotation.y, target_yaw, turn_weight)
 	move_and_slide()
 	_animate_character(delta)
 	_check_nearby_supplies()
@@ -437,28 +452,32 @@ func _animate_character(delta: float) -> void:
 		return
 
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
-	# The source rig has no idle clip. Keep a very slow walk pose at rest
-	# rather than returning to the obvious outstretched bind-pose arms.
-	var desired_animation := "walk"
-	if horizontal_speed > 0.15:
-		desired_animation = "run" if horizontal_speed >= 3.45 else "walk"
+	var is_moving := horizontal_speed > 0.12
+	var desired_animation := "run" if is_sprinting and is_moving else "walk"
 
 	if is_instance_valid(model_animation_player):
-		if desired_animation != active_model_animation:
-			if desired_animation.is_empty():
-				model_animation_player.stop(true)
-			elif model_animation_player.has_animation(desired_animation):
-				model_animation_player.play(desired_animation, 0.16)
-			active_model_animation = desired_animation
-		if horizontal_speed <= 0.15:
-			model_animation_player.speed_scale = 0.10
+		if not is_moving:
+			# Stop the old slow shuffle at rest. Hold a single supported walk pose
+			# instead of endlessly cycling a walking animation while standing still.
+			if active_model_animation != "idle_pose":
+				if model_animation_player.has_animation("walk"):
+					model_animation_player.play("walk")
+					var walk_clip := model_animation_player.get_animation("walk")
+					model_animation_player.seek(walk_clip.length * 0.25, true)
+					model_animation_player.pause()
+				active_model_animation = "idle_pose"
 		else:
-			model_animation_player.speed_scale = clampf(horizontal_speed / (4.2 if desired_animation == "run" else 2.8), 0.82, 1.25)
+			if desired_animation != active_model_animation:
+				if model_animation_player.has_animation(desired_animation):
+					model_animation_player.play(desired_animation, 0.22)
+				active_model_animation = desired_animation
+			var reference_speed := move_speed * (1.5 if desired_animation == "run" else 1.0)
+			model_animation_player.speed_scale = clampf(horizontal_speed / maxf(reference_speed, 0.1), 0.78, 1.18)
 
-	if horizontal_speed > 0.15:
-		walk_phase += delta * 8.0
-	if is_instance_valid(model_instance):
-		model_instance.position.y = absf(sin(walk_phase)) * 0.012 if horizontal_speed > 0.15 else move_toward(model_instance.position.y, 0.0, delta * 0.04)
+	# Do not add a second artificial vertical bob on top of the imported gait.
+	# The skeleton animation already supplies the body's natural movement.
+	model_instance.position.y = 0.0 if is_instance_valid(model_instance) else 0.0
+
 
 func _add_shotgun_box(size: Vector3, offset: Vector3, material: Material) -> void:
 	var part := MeshInstance3D.new()
