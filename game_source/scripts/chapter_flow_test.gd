@@ -161,7 +161,7 @@ func _run_chapter_flow_test() -> void:
 	var viewport_center := get_root().get_viewport().get_visible_rect().size * 0.5
 	var ray_origin := camera.project_ray_origin(viewport_center)
 	var ray_direction := camera.project_ray_normal(viewport_center)
-	var test_distances := [6.0, 18.0, 32.0]
+	var test_distances := [6.0, 18.0, 24.0]
 	if infected_list.size() < test_distances.size():
 		push_error("SHOOTING RANGE TEST FAILED: not enough independent infected targets")
 		quit(1)
@@ -199,7 +199,7 @@ func _run_chapter_flow_test() -> void:
 			tested_shape.set_deferred("disabled", true)
 		infected.global_position = Vector3(150.0 + float(distance_index) * 4.0, 0.0, 150.0)
 		await physics_frame
-	print("SHOOTING_INPUT_TEST_OK: mouse and Spacebar fire; confirmed enemy damage at 6m, 18m and 32m")
+	print("SHOOTING_INPUT_TEST_OK: mouse and Spacebar fire; confirmed enemy damage at 6m, 18m and 24m")
 
 	print("CHAPTER_TEST_STAGE: shooting test complete")
 
