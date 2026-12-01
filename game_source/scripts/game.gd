@@ -195,9 +195,6 @@ func _create_pickup(item_name: String, supply_type: String, amount: int, spawn_p
 	pickup.position = spawn_position
 	add_child(pickup)
 
-func on_player_reload_feedback(message: String) -> void:
-	if is_instance_valid(hud):
-		hud.call("set_reload_feedback", message)
 
 func _spawn_exit() -> void:
 	var frame := _make_box("Exit frame", Vector3(3.6, 3.2, 0.45), Vector3(0.0, 1.6, -16.0), Color(0.16, 0.18, 0.18), false)
