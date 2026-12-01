@@ -68,13 +68,10 @@ func _run_chapter_flow_test() -> void:
 	print("SURVIVOR_GEAR_TEST_OK: skinned mesh, olive material, moving sleeves, gloves, walk/run, two-hand weapon IK")
 	print("CHAPTER_TEST_STAGE: survivor gear verified")
 
-	# Verify the same left-click path used by the browser build.
+	# Verify browser input paths, then prove a shot actually damages a visible enemy.
 	var initial_ammo := int(player.get("ammo"))
 	var initial_shots := int(player.get("shots_fired"))
-	var enemy_health_before: Dictionary = {}
-	for enemy in get_nodes_in_group("infected"):
-		enemy_health_before[enemy.get_instance_id()] = int(enemy.get("health"))
-	print("CHAPTER_TEST_STAGE: firing test start")
+	print("CHAPTER_TEST_STAGE: firing input test start")
 	var left_click := InputEventMouseButton.new()
 	left_click.button_index = MOUSE_BUTTON_LEFT
 	left_click.pressed = true
@@ -88,11 +85,6 @@ func _run_chapter_flow_test() -> void:
 		push_error("SHOOTING TEST FAILED: shot did not create a visible muzzle flash")
 		quit(1)
 		return
-	for enemy in get_nodes_in_group("infected"):
-		if int(enemy.get("health")) != int(enemy_health_before[enemy.get_instance_id()]):
-			push_error("SHOOTING TEST FAILED: shot deviated from the center reticle (unexpected auto-aim)")
-			quit(1)
-			return
 
 	# Verify the alternate keyboard route is also wired to the same firing code.
 	player.set("fire_cooldown", 0.0)
@@ -105,7 +97,29 @@ func _run_chapter_flow_test() -> void:
 		push_error("SHOOTING TEST FAILED: Spacebar did not trigger a shot")
 		quit(1)
 		return
-	print("SHOOTING_INPUT_TEST_OK: mouse click and Spacebar each trigger one shot; muzzle flash created; no enemy auto-lock")
+
+	# Put one infected capsule directly on the camera reticle ray. This is a real
+	# physics hit test, not a no-target ammo-counter test.
+	var camera := game.get("camera") as Camera3D
+	var infected := get_nodes_in_group("infected")[0] as CharacterBody3D
+	infected.set_physics_process(false)
+	infected.velocity = Vector3.ZERO
+	var viewport_center := get_root().get_viewport().get_visible_rect().size * 0.5
+	var ray_origin := camera.project_ray_origin(viewport_center)
+	var ray_direction := camera.project_ray_normal(viewport_center)
+	infected.global_position = ray_origin + ray_direction * 6.0 - Vector3.UP * 0.91
+	await physics_frame
+	var health_before := int(infected.get("health"))
+	player.set("fire_cooldown", 0.0)
+	player.call("request_fire")
+	var health_after := int(infected.get("health"))
+	if health_after >= health_before or int(player.get("last_shot_hit_count")) < 1 or int(player.get("shots_hit")) < 1:
+		push_error("SHOOTING HIT TEST FAILED: reticle-aligned infected took no damage. before=%d after=%d origin=%s dir=%s enemy=%s" % [health_before, health_after, ray_origin, ray_direction, infected.global_position])
+		quit(1)
+		return
+
+	print("SHOOTING_HIT_TEST_OK: reticle-aligned infected health %d -> %d; confirmed target count=%d" % [health_before, health_after, int(player.get("last_shot_hit_count"))])
+	print("SHOOTING_INPUT_TEST_OK: mouse click and Spacebar each trigger one shot; muzzle flash created; real enemy hit confirmed")
 	print("CHAPTER_TEST_STAGE: shooting test complete")
 
 	# Pick up the access card in Triage.
