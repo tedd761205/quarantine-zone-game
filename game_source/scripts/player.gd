@@ -9,6 +9,7 @@ var game_manager: Node
 var gravity: float = 9.8
 var fire_cooldown: float = 0.0
 var is_reloading: bool = false
+var gun_visual: MeshInstance3D
 
 func _ready() -> void:
 	add_to_group("player")
@@ -83,15 +84,15 @@ func _add_character_visuals() -> void:
 	head.material_override = skin
 	add_child(head)
 
-	var gun := MeshInstance3D.new()
+	gun_visual = MeshInstance3D.new()
 	var gun_mesh := BoxMesh.new()
 	gun_mesh.size = Vector3(0.14, 0.13, 0.52)
-	gun.mesh = gun_mesh
-	gun.position = Vector3(0.28, 1.22, -0.34)
+	gun_visual.mesh = gun_mesh
+	gun_visual.position = Vector3(0.28, 1.22, -0.34)
 	var gun_material := StandardMaterial3D.new()
 	gun_material.albedo_color = Color(0.055, 0.06, 0.065)
-	gun.material_override = gun_material
-	add_child(gun)
+	gun_visual.material_override = gun_material
+	add_child(gun_visual)
 
 func _fire_weapon() -> void:
 	fire_cooldown = 0.32
@@ -99,22 +100,112 @@ func _fire_weapon() -> void:
 		if game_manager and game_manager.has_method("on_player_status_changed"):
 			game_manager.call("on_player_status_changed")
 		return
+
 	ammo -= 1
 	var camera := get_viewport().get_camera_3d()
 	if camera:
 		var screen_center := get_viewport().get_visible_rect().size * 0.5
 		var ray_origin := camera.project_ray_origin(screen_center)
 		var ray_direction := camera.project_ray_normal(screen_center)
-		var query := PhysicsRayQueryParameters3D.create(ray_origin, ray_origin + ray_direction * 24.0)
+		var ray_end := ray_origin + ray_direction * 24.0
+		var query := PhysicsRayQueryParameters3D.create(ray_origin, ray_end)
 		query.exclude = [get_rid()]
 		query.collision_mask = 1
 		var hit := get_world_3d().direct_space_state.intersect_ray(query)
 		if not hit.is_empty():
+			ray_end = hit.get("position", ray_end)
 			var collider := hit.get("collider") as Node
 			if collider != null and collider.is_in_group("infected"):
 				collider.call("take_hit", 1)
+				_spawn_impact_flash(ray_end, true)
+			else:
+				_spawn_impact_flash(ray_end, false)
+
+		var muzzle_position := to_global(Vector3(0.28, 1.22, -0.62))
+		_play_shot_effects(muzzle_position, ray_end)
+
 	if game_manager and game_manager.has_method("on_player_status_changed"):
 		game_manager.call("on_player_status_changed")
+
+
+func _play_shot_effects(muzzle_position: Vector3, impact_position: Vector3) -> void:
+	# Brief warm muzzle flash and a light pulse make each shot visible.
+	var flash := MeshInstance3D.new()
+	var flash_mesh := SphereMesh.new()
+	flash_mesh.radius = 0.105
+	flash_mesh.height = 0.21
+	flash.mesh = flash_mesh
+	var flash_material := StandardMaterial3D.new()
+	flash_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flash_material.albedo_color = Color(1.0, 0.78, 0.32)
+	flash_material.emission_enabled = true
+	flash_material.emission = Color(1.0, 0.48, 0.08)
+	flash_material.emission_energy_multiplier = 3.0
+	flash.material_override = flash_material
+	get_tree().current_scene.add_child(flash)
+	flash.global_position = muzzle_position
+	flash.scale = Vector3(1.0, 0.75, 1.45)
+	var flash_tween := create_tween()
+	flash_tween.tween_property(flash, "scale", Vector3.ZERO, 0.075)
+	flash_tween.finished.connect(flash.queue_free)
+
+	var muzzle_light := OmniLight3D.new()
+	muzzle_light.light_color = Color(1.0, 0.56, 0.22)
+	muzzle_light.light_energy = 2.6
+	muzzle_light.omni_range = 2.8
+	get_tree().current_scene.add_child(muzzle_light)
+	muzzle_light.global_position = muzzle_position
+	var light_tween := create_tween()
+	light_tween.tween_property(muzzle_light, "light_energy", 0.0, 0.09)
+	light_tween.finished.connect(muzzle_light.queue_free)
+
+	# A short emissive streak connects the muzzle to the raycast impact.
+	var shot_distance := muzzle_position.distance_to(impact_position)
+	if shot_distance > 0.15:
+		var tracer := MeshInstance3D.new()
+		var tracer_mesh := BoxMesh.new()
+		tracer_mesh.size = Vector3(0.018, 0.018, shot_distance)
+		tracer.mesh = tracer_mesh
+		var tracer_material := StandardMaterial3D.new()
+		tracer_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		tracer_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		tracer_material.albedo_color = Color(1.0, 0.88, 0.48, 0.9)
+		tracer_material.emission_enabled = true
+		tracer_material.emission = Color(1.0, 0.63, 0.19)
+		tracer_material.emission_energy_multiplier = 2.2
+		tracer.material_override = tracer_material
+		get_tree().current_scene.add_child(tracer)
+		tracer.global_position = (muzzle_position + impact_position) * 0.5
+		tracer.look_at(impact_position, Vector3.UP)
+		var tracer_tween := create_tween()
+		tracer_tween.tween_property(tracer_material, "albedo_color", Color(1.0, 0.88, 0.48, 0.0), 0.085)
+		tracer_tween.finished.connect(tracer.queue_free)
+
+	# Small mechanical recoil on the visible weapon.
+	if is_instance_valid(gun_visual):
+		var recoil_tween := create_tween()
+		recoil_tween.tween_property(gun_visual, "position", Vector3(0.28, 1.22, -0.22), 0.045)
+		recoil_tween.tween_property(gun_visual, "position", Vector3(0.28, 1.22, -0.34), 0.11).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _spawn_impact_flash(position: Vector3, hit_enemy: bool) -> void:
+	var impact := MeshInstance3D.new()
+	var impact_mesh := SphereMesh.new()
+	impact_mesh.radius = 0.075 if hit_enemy else 0.045
+	impact_mesh.height = impact_mesh.radius * 2.0
+	impact.mesh = impact_mesh
+	var impact_material := StandardMaterial3D.new()
+	impact_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	impact_material.albedo_color = Color(1.0, 0.24, 0.12) if hit_enemy else Color(1.0, 0.78, 0.3)
+	impact_material.emission_enabled = true
+	impact_material.emission = impact_material.albedo_color
+	impact_material.emission_energy_multiplier = 2.5
+	impact.material_override = impact_material
+	get_tree().current_scene.add_child(impact)
+	impact.global_position = position
+	var impact_tween := create_tween()
+	impact_tween.tween_property(impact, "scale", Vector3.ZERO, 0.12)
+	impact_tween.finished.connect(impact.queue_free)
 
 func reload_weapon() -> void:
 	if is_reloading:
