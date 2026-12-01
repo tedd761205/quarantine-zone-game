@@ -94,18 +94,31 @@ func _physics_process(delta: float) -> void:
 	if is_instance_valid(game_manager) and game_manager.has_method("is_sprint_pressed"):
 		sprint_requested = bool(game_manager.call("is_sprint_pressed"))
 	is_sprinting = sprint_requested and input_strength > 0.08
-	var target_speed := move_speed * (1.5 if is_sprinting else 1.0)
-	var target_horizontal := Vector2(direction.x, direction.z) * target_speed * input_strength
+	var target_speed := move_speed * (1.5 if is_sprinting else 1.0) * input_strength
 	var current_horizontal := Vector2(velocity.x, velocity.z)
-	var movement_rate := movement_acceleration if input_strength > 0.08 else movement_deceleration
-	current_horizontal = current_horizontal.move_toward(target_horizontal, movement_rate * delta)
-	velocity.x = current_horizontal.x
-	velocity.z = current_horizontal.y
+	var current_speed := current_horizontal.length()
 
 	if input_strength > 0.08 and direction.length_squared() > 0.01:
 		var target_yaw := atan2(direction.x, -direction.z)
-		var turn_weight := 1.0 - exp(-10.0 * delta)
-		rotation.y = lerp_angle(rotation.y, target_yaw, turn_weight)
+		# Steer the body and movement vector together. This prevents the old
+		# behavior where velocity snapped sideways while the character turned
+		# slowly, which looked like skating or walking sideways.
+		var current_yaw := rotation.y
+		if current_speed > 0.12:
+			current_yaw = atan2(current_horizontal.x, -current_horizontal.y)
+		var turn_rate := 6.5 if is_sprinting else 9.0
+		if current_speed <= 0.12:
+			turn_rate = 11.0
+		var steered_yaw := rotate_toward(current_yaw, target_yaw, turn_rate * delta)
+		rotation.y = steered_yaw
+		var steered_direction := Vector2(sin(steered_yaw), -cos(steered_yaw))
+		var next_speed := move_toward(current_speed, target_speed, movement_acceleration * delta)
+		current_horizontal = steered_direction * next_speed
+	else:
+		current_horizontal = current_horizontal.move_toward(Vector2.ZERO, movement_deceleration * delta)
+
+	velocity.x = current_horizontal.x
+	velocity.z = current_horizontal.y
 	move_and_slide()
 	_animate_character(delta)
 	_check_nearby_supplies()
