@@ -138,7 +138,7 @@ func request_interact() -> void:
 				_remove_story_prop(point)
 				_restore_emergency_power()
 				_set_feedback("發電機啟動！隔離病房緊急照明恢復", 3.2)
-		_update_hud()
+	_update_hud()
 
 func _nearest_interaction_index(max_distance: float) -> int:
 	if not is_instance_valid(player):
