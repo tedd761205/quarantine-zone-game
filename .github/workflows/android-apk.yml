@@ -11,6 +11,8 @@ on:
 
 permissions:
   contents: read
+  pages: write
+  id-token: write
 
 concurrency:
   group: android-apk-${{ github.ref }}
@@ -136,3 +138,88 @@ jobs:
           path: build/QuarantineZone-Godot-Project.zip
           if-no-files-found: error
           retention-days: 7
+
+  build-and-deploy-web:
+    name: Export and publish browser game
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Rebuild and unpack Godot source
+        run: |
+          cat source_parts/part*.b64 | base64 --decode > quarantine-zone-source.tar.gz
+          echo "44b5e4010923bd3d95a639636ad9455537d5c8286e3c693a1e1fac30aa1fc144  quarantine-zone-source.tar.gz" | sha256sum --check -
+          tar -xzf quarantine-zone-source.tar.gz
+          test -s quarantine_zone/project.godot
+          test -s quarantine_zone/main.tscn
+          test -s quarantine_zone/scripts/game.gd
+
+      - name: Set up Godot and export templates
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.3.0
+          use-dotnet: false
+          include-templates: true
+
+      - name: Configure Web export preset
+        working-directory: quarantine_zone
+        run: |
+          cat > export_presets.cfg <<'EOF'
+          [preset.0]
+          name="Web"
+          platform="Web"
+          runnable=true
+          dedicated_server=false
+          custom_features=""
+          export_filter="all_resources"
+          include_filter=""
+          exclude_filter=""
+          export_path="build/web/index.html"
+          encryption_include_filters=""
+          encryption_exclude_filters=""
+          encrypt_pck=false
+          encrypt_directory=false
+
+          [preset.0.options]
+          custom_template/debug=""
+          custom_template/release=""
+          variant/extensions_support=false
+          vram_texture_compression/for_desktop=true
+          vram_texture_compression/for_mobile=false
+          html/export_icon=true
+          html/custom_html_shell=""
+          html/head_include=""
+          html/canvas_resize_policy=2
+          html/focus_canvas_on_start=true
+          html/experimental_virtual_keyboard=false
+          progressive_web_app/enabled=false
+          EOF
+          mkdir -p build/web
+
+      - name: Import and validate Godot project
+        working-directory: quarantine_zone
+        run: godot --headless --editor --path . --quit
+
+      - name: Export Web build
+        working-directory: quarantine_zone
+        run: |
+          godot --headless --verbose --path . --export-release "Web" build/web/index.html
+          test -s build/web/index.html
+          find build/web -maxdepth 1 -type f -printf '%f %s bytes\\n'
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: quarantine_zone/build/web
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
