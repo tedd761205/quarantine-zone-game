@@ -380,7 +380,7 @@ func _animate_character(delta: float) -> void:
 	# rather than returning to the obvious outstretched bind-pose arms.
 	var desired_animation := "walk"
 	if horizontal_speed > 0.15:
-		desired_animation = "run" if horizontal_speed >= 3.45
+		desired_animation = "run" if horizontal_speed >= 3.45 else "walk"
 
 	if is_instance_valid(model_animation_player):
 		if desired_animation != active_model_animation:
