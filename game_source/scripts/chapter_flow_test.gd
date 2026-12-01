@@ -79,6 +79,16 @@ func _run_chapter_flow_test() -> void:
 		push_error("MOVEMENT TEST FAILED: walk speed or animation mismatch. speed=%.2f animation=%s" % [walk_speed, model_animation_player.current_animation])
 		quit(1)
 		return
+	if model_animation_player.get_animation("walk").loop_mode != Animation.LOOP_LINEAR:
+		push_error("MOVEMENT TEST FAILED: walk clip is not configured to loop")
+		quit(1)
+		return
+	for frame in range(48):
+		await physics_frame
+	if not model_animation_player.is_playing():
+		push_error("MOVEMENT TEST FAILED: walk animation stopped after its original 1-second clip")
+		quit(1)
+		return
 
 	game.set("sprint_pressed", true)
 	for frame in range(18):
@@ -86,6 +96,16 @@ func _run_chapter_flow_test() -> void:
 	var run_speed := Vector2(player.velocity.x, player.velocity.z).length()
 	if run_speed < 3.8 or model_animation_player.current_animation != "run":
 		push_error("MOVEMENT TEST FAILED: sprint speed or animation mismatch. speed=%.2f animation=%s" % [run_speed, model_animation_player.current_animation])
+		quit(1)
+		return
+	if model_animation_player.get_animation("run").loop_mode != Animation.LOOP_LINEAR:
+		push_error("MOVEMENT TEST FAILED: run clip is not configured to loop")
+		quit(1)
+		return
+	for frame in range(42):
+		await physics_frame
+	if not model_animation_player.is_playing():
+		push_error("MOVEMENT TEST FAILED: run animation stopped after its original 0.625-second clip")
 		quit(1)
 		return
 
