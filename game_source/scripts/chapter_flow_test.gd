@@ -244,9 +244,13 @@ func _run_chapter_flow_test() -> void:
 	var health_before_backpack := int(player.get("health"))
 	player.set("health", 55)
 	player.global_position = Vector3(-11.4, 0.05, 6.0)
-	var medkit_pickup := game.get_node_or_null("TriageMedicalKit")
+	# The ordinary pickup may already have been collected during the movement
+	# scenario. Spawn a dedicated deterministic test pickup beside the player.
+	game.call("_create_pickup", "BackpackTestMedicalKit", "medkit", 35, player.global_position)
+	await process_frame
+	var medkit_pickup := game.get_node_or_null("BackpackTestMedicalKit")
 	if not is_instance_valid(medkit_pickup):
-		push_error("BACKPACK TEST FAILED: medical kit pickup is missing")
+		push_error("BACKPACK TEST FAILED: isolated medical kit could not be spawned")
 		quit(1)
 		return
 	medkit_pickup.call("try_collect_from_player", player)
