@@ -15,6 +15,8 @@ var game_manager: Node
 var joystick_vector: Vector2 = Vector2.ZERO
 var ended: bool = false
 var feedback_timer: float = 0.0
+var backpack_panel: PanelContainer
+var backpack_slots: Array[Button] = []
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -27,7 +29,7 @@ func _ready() -> void:
 	# virtual joystick and action buttons instead.
 	if not DisplayServer.is_touchscreen_available():
 		control_hint_label = _make_label(Vector2.ZERO, 14, Color(0.78, 0.84, 0.80))
-		control_hint_label.text = "WASD 移動  ·  右鍵拖曳視角  ·  左鍵／空白鍵／FIRE 按鈕射擊  ·  R 換彈  ·  E 互動"
+		control_hint_label.text = "WASD 移動  ·  Shift 跑步  ·  右鍵視角  ·  左鍵射擊  ·  R 換彈  ·  E 互動  ·  TAB 背包 / H 醫療包"
 		control_hint_label.anchor_left = 1.0
 		control_hint_label.anchor_right = 1.0
 		control_hint_label.offset_left = -650.0
@@ -83,7 +85,103 @@ func _ready() -> void:
 	end_label.add_theme_constant_override("shadow_offset_y", 3)
 	end_label.visible = false
 	add_child(end_label)
+
+	var backpack_button := Button.new()
+	backpack_button.name = "BackpackButton"
+	backpack_button.text = "背包  TAB"
+	backpack_button.anchor_left = 1.0
+	backpack_button.anchor_right = 1.0
+	backpack_button.offset_left = -154.0
+	backpack_button.offset_right = -22.0
+	backpack_button.offset_top = 48.0
+	backpack_button.offset_bottom = 88.0
+	backpack_button.focus_mode = Control.FOCUS_NONE
+	backpack_button.pressed.connect(_toggle_backpack)
+	add_child(backpack_button)
+	_build_backpack_panel()
 	set_process(true)
+
+func _toggle_backpack() -> void:
+	if is_instance_valid(game_manager) and game_manager.has_method("toggle_backpack"):
+		game_manager.call("toggle_backpack")
+
+func _build_backpack_panel() -> void:
+	backpack_panel = PanelContainer.new()
+	backpack_panel.name = "BackpackPanel"
+	backpack_panel.set_anchors_preset(Control.PRESET_CENTER)
+	backpack_panel.position = Vector2(-250.0, -205.0)
+	backpack_panel.size = Vector2(500.0, 410.0)
+	backpack_panel.custom_minimum_size = Vector2(500.0, 410.0)
+	backpack_panel.visible = false
+	backpack_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.035, 0.055, 0.052, 0.96)
+	panel_style.border_color = Color(0.62, 0.52, 0.30, 0.95)
+	panel_style.set_border_width_all(2)
+	panel_style.set_corner_radius_all(12)
+	panel_style.content_margin_left = 18.0
+	panel_style.content_margin_right = 18.0
+	panel_style.content_margin_top = 14.0
+	panel_style.content_margin_bottom = 14.0
+	backpack_panel.add_theme_stylebox_override("panel", panel_style)
+	add_child(backpack_panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 10)
+	backpack_panel.add_child(column)
+	var heading := Label.new()
+	heading.text = "生存者背包  /  FIELD PACK"
+	heading.add_theme_font_size_override("font_size", 22)
+	heading.add_theme_color_override("font_color", Color(0.91, 0.82, 0.59))
+	column.add_child(heading)
+	var summary := Label.new()
+	summary.name = "BackpackSummary"
+	summary.text = "容量 0 / 12    ·    H 使用醫療包"
+	summary.add_theme_font_size_override("font_size", 14)
+	summary.add_theme_color_override("font_color", Color(0.76, 0.82, 0.75))
+	column.add_child(summary)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	column.add_child(grid)
+	for index in range(12):
+		var slot := Button.new()
+		slot.custom_minimum_size = Vector2(104.0, 76.0)
+		slot.focus_mode = Control.FOCUS_NONE
+		slot.add_theme_font_size_override("font_size", 14)
+		if index == 0:
+			slot.text = "醫療包 ×0\n點擊使用 [H]"
+			slot.pressed.connect(_use_medkit)
+		elif index == 1:
+			slot.text = "彈藥\n散彈槍"
+		else:
+			slot.text = "空置\n—"
+		grid.add_child(slot)
+		backpack_slots.append(slot)
+	var footer := Label.new()
+	footer.text = "點擊醫療包使用  ·  TAB 關閉"
+	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	footer.add_theme_color_override("font_color", Color(0.69, 0.74, 0.68))
+	column.add_child(footer)
+
+func _use_medkit() -> void:
+	if is_instance_valid(game_manager) and game_manager.has_method("use_inventory_item"):
+		game_manager.call("use_inventory_item", "medkit")
+
+func set_backpack_open(value: bool) -> void:
+	if is_instance_valid(backpack_panel):
+		backpack_panel.visible = value
+
+func set_backpack_data(medkits: int, capacity: int, reserve: int) -> void:
+	if not is_instance_valid(backpack_panel):
+		return
+	var summary := backpack_panel.find_child("BackpackSummary", true, false) as Label
+	if is_instance_valid(summary):
+		var used := 1 if medkits > 0 else 0
+		summary.text = "容量 %d / %d    ·    醫療包 %d    ·    備用彈藥 %d" % [used, capacity, medkits, reserve]
+	if backpack_slots.size() >= 1:
+		backpack_slots[0].text = "醫療包 ×%d\n點擊使用 [H]" % medkits if medkits > 0 else "醫療包\n目前沒有"
+		backpack_slots[0].disabled = medkits <= 0
 
 func _make_label(position: Vector2, font_size: int, color: Color) -> Label:
 	var label := Label.new()
