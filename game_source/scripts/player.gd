@@ -551,56 +551,6 @@ func _build_skeletal_uniform_layers() -> void:
 
 
 func _update_skeletal_uniform_layers() -> void:
-	if not is_instance_valid(model_skeleton):
-		return
-	if model_skeleton.find_bone("Spine02") < 0:
-		push_warning("TACTICAL_UNIFORM_DETAILS_SKIPPED: Spine02 bone is unavailable")
-		return
-
-	var chest := _create_bone_attachment("Spine02")
-	chest.name = "TacticalShirtDetails"
-	arm_gear_nodes.append(chest)
-
-	var panel_material := _character_material(Color(0.018, 0.034, 0.072), 0.88)
-	var panel_edge := _character_material(Color(0.080, 0.155, 0.255), 0.72, 0.12)
-	var zipper_material := _character_material(Color(0.42, 0.52, 0.66), 0.38, 0.58)
-	var badge_material := _character_material(Color(0.72, 0.60, 0.34), 0.36, 0.62)
-
-	# Fitted shirt-front details: flat panels, a narrow zip and a clean collar.
-	var zip_track := _add_character_box(chest, Vector3(0.85, 25.0, 0.55), Vector3(0.0, -2.0, 13.0), panel_material)
-	zip_track.name = "TacticalChestZipTrack"
-	var zip_teeth := _add_character_box(chest, Vector3(0.28, 23.0, 0.30), Vector3(0.0, -2.0, 13.38), zipper_material)
-	zip_teeth.name = "TacticalChestZipTeeth"
-	var zip_pull := _add_character_box(chest, Vector3(1.5, 2.4, 0.45), Vector3(0.0, -12.8, 13.55), zipper_material)
-	zip_pull.name = "TacticalChestZipPull"
-
-	for side in [-1.0, 1.0]:
-		var pocket_name := "Left" if side < 0.0 else "Right"
-		var pocket := _add_character_box(chest, Vector3(8.6, 8.8, 0.72), Vector3(side * 7.8, -2.4, 12.6), panel_material)
-		pocket.name = "TacticalChestPocket" + pocket_name
-		var pocket_flap := _add_character_box(chest, Vector3(8.9, 2.0, 0.75), Vector3(side * 7.8, 1.9, 13.05), panel_edge)
-		pocket_flap.name = "TacticalChestPocketFlap" + pocket_name
-		var pocket_button := _add_character_sphere(chest, Vector3(side * 7.8, 1.8, 13.48), Vector3(1.0, 1.0, 0.45), zipper_material)
-		pocket_button.name = "TacticalChestPocketButton" + pocket_name
-		var pocket_stitch := _add_character_box(chest, Vector3(0.45, 6.2, 0.25), Vector3(side * 11.1, -2.8, 13.02), panel_edge)
-		pocket_stitch.name = "TacticalChestPocketStitch" + pocket_name
-
-	var left_collar := _add_character_box(chest, Vector3(7.6, 3.2, 1.1), Vector3(-4.0, 10.6, 10.8), panel_material)
-	left_collar.name = "TacticalCollarLeft"
-	left_collar.rotation.z = -0.28
-	var right_collar := _add_character_box(chest, Vector3(7.6, 3.2, 1.1), Vector3(4.0, 10.6, 10.8), panel_material)
-	right_collar.name = "TacticalCollarRight"
-	right_collar.rotation.z = 0.28
-
-	var chest_yoke := _add_character_box(chest, Vector3(19.0, 0.8, 0.42), Vector3(0.0, 6.0, 11.6), panel_edge)
-	chest_yoke.name = "TacticalChestYokeSeam"
-	var service_badge := _add_character_sphere(chest, Vector3(-12.0, 5.6, 12.9), Vector3(3.2, 3.8, 0.7), badge_material)
-	service_badge.name = "TacticalServiceBadge"
-	var name_strip := _add_character_box(chest, Vector3(7.4, 2.0, 0.65), Vector3(8.3, 5.6, 12.7), panel_edge)
-	name_strip.name = "TacticalNameStrip"
-
-
-func _update_skeletal_uniform_layers() -> void:
 	if not is_instance_valid(character_root) or not is_instance_valid(model_skeleton):
 		return
 	if skeletal_uniform_bindings.is_empty():
