@@ -10,6 +10,7 @@ var camera: Camera3D
 var hud: Control
 var remaining_infected: int = 0
 var game_finished: bool = false
+var game_paused: bool = false
 var camera_yaw: float = 0.0
 var camera_pitch: float = 0.0
 var keyboard_move_vector: Vector2 = Vector2.ZERO
@@ -145,22 +146,52 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_tree().reload_current_scene()
 
 func request_player_fire() -> void:
-	if not game_finished and is_instance_valid(player) and player.has_method("request_fire"):
+	if not game_finished and not game_paused and is_instance_valid(player) and player.has_method("request_fire"):
 		player.call("request_fire")
 
 
 func request_player_reload() -> void:
-	if not game_finished and is_instance_valid(player):
+	if not game_finished and not game_paused and is_instance_valid(player):
 		player.call("reload_weapon")
 
 func request_weapon_switch(weapon_id: String) -> void:
-	if game_finished or not is_instance_valid(player) or not player.has_method("switch_weapon"):
+	if game_finished or game_paused or not is_instance_valid(player) or not player.has_method("switch_weapon"):
 		return
 	player.call("switch_weapon", weapon_id)
 	if backpack_open:
 		toggle_backpack()
 
+
+func toggle_pause() -> void:
+	if game_finished:
+		return
+	set_game_paused(not game_paused)
+
+func set_game_paused(value: bool) -> void:
+	if value and game_finished:
+		return
+	if game_paused == value:
+		return
+	game_paused = value
+	if value:
+		pressed_move_keys.clear()
+		keyboard_move_vector = Vector2.ZERO
+		sprint_pressed = false
+		for action in ["move_left", "move_right", "move_forward", "move_back", "fire", "reload"]:
+			Input.action_release(action)
+	get_tree().paused = value
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if is_instance_valid(hud):
+		hud.call("set_pause_menu_visible", value)
+
+func restart_chapter() -> void:
+	game_paused = false
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
 func toggle_backpack() -> void:
+	if game_paused:
+		return
 	backpack_open = not backpack_open
 	if is_instance_valid(hud):
 		hud.call("set_backpack_open", backpack_open)
@@ -180,7 +211,7 @@ func on_supply_collected(supply_type: String, amount: int) -> bool:
 	return false
 
 func use_inventory_item(item_id: String) -> void:
-	if item_id != "medkit":
+	if game_paused or item_id != "medkit":
 		return
 	if inventory_medkits <= 0:
 		_set_feedback("背包裡沒有醫療包", 1.5)
@@ -207,7 +238,7 @@ func _update_backpack_hud() -> void:
 	hud.call("set_backpack_data", inventory_medkits, inventory_capacity, shotgun_reserve, active_name, shotgun_ammo, pistol_ammo, pistol_reserve, active_id, has_access_card, has_emergency_fuse)
 
 func request_interact() -> void:
-	if game_finished:
+	if game_finished or game_paused:
 		return
 	var nearest_index := _nearest_interaction_index(3.1)
 	if nearest_index < 0:
@@ -634,6 +665,7 @@ func _spawn_hud() -> void:
 	hud = Control.new()
 	hud.name = "MobileHUD"
 	hud.set_script(HUD_SCRIPT)
+	hud.process_mode = Node.PROCESS_MODE_ALWAYS
 	hud.set("game_manager", self)
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(hud)
@@ -669,6 +701,8 @@ func on_player_died() -> void:
 func _finish_game(victory: bool) -> void:
 	if game_finished:
 		return
+	if game_paused:
+		set_game_paused(false)
 	game_finished = true
 	if is_instance_valid(player):
 		player.set_physics_process(false)
