@@ -181,24 +181,46 @@ func _run_chapter_flow_test() -> void:
 		push_error("SURVIVOR_TEST_FAILED: expected arm bones are missing")
 		quit(1)
 		return
-	var left_upper_gear := model_skeleton.get_node_or_null("LeftUpLegGear") as BoneAttachment3D
-	var left_lower_gear := model_skeleton.get_node_or_null("LeftLegGear") as BoneAttachment3D
-	if not is_instance_valid(left_upper_gear) or not is_instance_valid(left_lower_gear):
-		push_error("POLICE_UNIFORM_TEST_FAILED: animated upper/lower trouser attachments are missing")
-		quit(1)
-		return
-	var upper_trouser := left_upper_gear.get_node_or_null("LeftFullLengthTrouserUpper") as MeshInstance3D
-	var lower_trouser := left_lower_gear.get_node_or_null("LeftFullLengthTrouserLower") as MeshInstance3D
-	if not is_instance_valid(upper_trouser) or not is_instance_valid(lower_trouser):
-		push_error("POLICE_UNIFORM_TEST_FAILED: full-length trouser panels are missing")
-		quit(1)
-		return
-	var upper_trouser_shape := upper_trouser.mesh as CapsuleMesh
-	var lower_trouser_shape := lower_trouser.mesh as CapsuleMesh
-	if upper_trouser_shape == null or lower_trouser_shape == null or upper_trouser_shape.height < 58.0 or lower_trouser_shape.height < 60.0 or upper_trouser_shape.radius < 9.0 or lower_trouser_shape.radius < 8.5:
-		push_error("POLICE_UNIFORM_TEST_FAILED: trouser panels do not have the required overlapping full-leg coverage")
-		quit(1)
-		return
+	# Check both leg rigs separately. In this GLB the thigh's local +Y points
+	# downward, but the shin's local +Y points upward. A positive shin offset
+	# silently puts the lower trouser back above the knee and exposes the calf.
+	for side in ["Left", "Right"]:
+		var upper_bone_name: String = side + "UpLeg"
+		var lower_bone_name: String = side + "Leg"
+		var upper_bone_index: int = model_skeleton.find_bone(upper_bone_name)
+		var lower_bone_index: int = model_skeleton.find_bone(lower_bone_name)
+		if upper_bone_index < 0 or lower_bone_index < 0:
+			push_error("POLICE_UNIFORM_TEST_FAILED: %s thigh/shin bones are missing" % side)
+			quit(1)
+			return
+		var upper_bone_rest := model_skeleton.get_bone_rest(upper_bone_index)
+		var lower_bone_rest := model_skeleton.get_bone_rest(lower_bone_index)
+		if upper_bone_rest.basis.y.y > -0.85 or lower_bone_rest.basis.y.y < 0.85:
+			push_error("POLICE_UNIFORM_TEST_FAILED: %s thigh/shin local Y axes changed; garment offsets must be recalibrated" % side)
+			quit(1)
+			return
+		var upper_gear := model_skeleton.get_node_or_null(upper_bone_name + "Gear") as BoneAttachment3D
+		var lower_gear := model_skeleton.get_node_or_null(lower_bone_name + "Gear") as BoneAttachment3D
+		if not is_instance_valid(upper_gear) or not is_instance_valid(lower_gear):
+			push_error("POLICE_UNIFORM_TEST_FAILED: %s animated upper/lower trouser attachments are missing" % side)
+			quit(1)
+			return
+		var upper_trouser := upper_gear.get_node_or_null(side + "FullLengthTrouserUpper") as MeshInstance3D
+		var lower_trouser := lower_gear.get_node_or_null(side + "FullLengthTrouserLower") as MeshInstance3D
+		if not is_instance_valid(upper_trouser) or not is_instance_valid(lower_trouser):
+			push_error("POLICE_UNIFORM_TEST_FAILED: %s full-length trouser panels are missing" % side)
+			quit(1)
+			return
+		var upper_trouser_shape := upper_trouser.mesh as CapsuleMesh
+		var lower_trouser_shape := lower_trouser.mesh as CapsuleMesh
+		if upper_trouser_shape == null or lower_trouser_shape == null or upper_trouser_shape.height < 58.0 or lower_trouser_shape.height < 68.0 or upper_trouser_shape.radius < 9.0 or lower_trouser_shape.radius < 9.5:
+			push_error("POLICE_UNIFORM_TEST_FAILED: %s trouser panels do not have the required overlap and calf width" % side)
+			quit(1)
+			return
+		if lower_trouser.position.y > -25.0:
+			push_error("POLICE_UNIFORM_TEST_FAILED: %s shin trouser is positioned above the knee instead of down the calf (local Y %.1f)" % [side, lower_trouser.position.y])
+			quit(1)
+			return
 	if not is_instance_valid(model_skeleton.get_node_or_null("HeadGear/PolicePatrolCap")):
 		push_error("POLICE_UNIFORM_TEST_FAILED: police patrol cap is missing from the animated head")
 		quit(1)
@@ -230,7 +252,7 @@ func _run_chapter_flow_test() -> void:
 			push_error("SURVIVOR_TEST_FAILED: shotgun grip target is not in the scene tree")
 			quit(1)
 			return
-	print("POLICE_UNIFORM_TEST_OK: navy uniform, POLICE vest marking, animated patrol cap, overlapping full-length trousers, black boots")
+	print("POLICE_UNIFORM_TEST_OK: navy uniform, POLICE vest marking, animated patrol cap, both shin offsets follow actual opposite bone axes, full calf coverage, black boots")
 	print("SURVIVOR_GEAR_TEST_OK: skinned mesh, moving sleeves, duty gloves, walk/run, two-hand weapon IK")
 	print("CHAPTER_TEST_STAGE: survivor gear verified")
 
