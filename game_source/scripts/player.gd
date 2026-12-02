@@ -92,7 +92,10 @@ func _physics_process(delta: float) -> void:
 
 	var direction := Vector3(input_vector.x, 0.0, input_vector.y)
 	if game_manager and game_manager.has_method("get"):
-		direction = direction.rotated(Vector3.UP, float(game_manager.get("camera_yaw")))
+		# camera_yaw is positive when the view turns right. Godot's positive
+		# Y rotation turns a forward (-Z) vector left, so invert the yaw here
+		# to keep movement aligned with the camera's camera_forward basis.
+		direction = direction.rotated(Vector3.UP, -float(game_manager.get("camera_yaw")))
 	if direction.length_squared() > 0.0001:
 		direction = direction.normalized()
 
