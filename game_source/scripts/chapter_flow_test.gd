@@ -235,8 +235,7 @@ func _run_chapter_flow_test() -> void:
 	for frame in range(24):
 		await process_frame
 	print("PISTOL_TEST_OK: one round consumed; target health %d -> %d" % [pistol_health_before, pistol_health_after])
-	var viewport_center
- := get_root().get_viewport().get_visible_rect().size * 0.5
+	var viewport_center := get_root().get_viewport().get_visible_rect().size * 0.5
 	var ray_origin := camera.project_ray_origin(viewport_center)
 	var ray_direction := camera.project_ray_normal(viewport_center)
 	var test_distances := [6.0, 18.0, 24.0]
