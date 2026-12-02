@@ -209,11 +209,8 @@ func _add_character_visuals() -> void:
 		mag_pouch.rotation.z = -pouch_x * 0.35
 		_add_character_box(character_root, Vector3(0.045, 0.018, 0.012), Vector3(pouch_x, 1.18, -0.285), metal_material)
 
-	for strap_x in [-0.145, 0.145]:
-		var shoulder_strap := _add_character_capsule(character_root, 0.035, 0.55, Vector3(strap_x, 1.34, -0.195), strap_material)
-		shoulder_strap.scale.z = 0.62
-		var side_pouch := _add_character_capsule(character_root, 0.052, 0.16, Vector3(strap_x * 1.28, 1.02, -0.20), pouch_material)
-		side_pouch.scale.z = 0.72
+	# Keep the shoulder line clean: no bulky vertical strap tubes or rounded
+	# side pouches protruding over the uniform sleeves.
 
 	var belt := MeshInstance3D.new()
 	var belt_mesh := TorusMesh.new()
@@ -232,16 +229,11 @@ func _add_character_visuals() -> void:
 	var flashlight_case := _add_character_box(character_root, Vector3(0.065, 0.16, 0.07), Vector3(0.16, 0.88, 0.04), pouch_material)
 	flashlight_case.name = "PoliceFlashlightCase"
 
-	var field_pack := _add_character_capsule(character_root, 0.18, 0.54, Vector3(0.0, 1.22, 0.205), strap_material)
-	field_pack.scale = Vector3(1.08, 1.0, 0.76)
-	var pack_top := _add_character_sphere(character_root, Vector3(0.0, 1.49, 0.205), Vector3(0.245, 0.12, 0.14), vest_edge)
-	pack_top.scale.z = 0.82
-	_add_character_box(character_root, Vector3(0.25, 0.035, 0.035), Vector3(0.0, 1.34, 0.275), metal_material)
-
-	var radio := _add_character_box(character_root, Vector3(0.075, 0.13, 0.045), Vector3(-0.22, 1.49, -0.105), pouch_material)
-	radio.rotation.z = -0.16
-	radio.name = "PoliceShoulderRadio"
-	_add_character_box(character_root, Vector3(0.012, 0.085, 0.012), Vector3(-0.22, 1.60, -0.105), metal_material)
+	# The survivor carries no backpack. Keep the silhouette close to the body;
+	# radio and utility equipment stay on the waist belt instead of the shoulders.
+	var belt_radio := _add_character_box(character_root, Vector3(0.075, 0.12, 0.055), Vector3(-0.245, 0.91, 0.11), pouch_material)
+	belt_radio.name = "PoliceBeltRadio"
+	_add_character_box(character_root, Vector3(0.012, 0.065, 0.012), Vector3(-0.245, 1.00, 0.11), metal_material)
 	var police_marking := Label3D.new()
 	police_marking.name = "PoliceVestMarking"
 	police_marking.text = "POLICE"
@@ -467,9 +459,11 @@ func _build_skeletal_uniform_layers() -> void:
 
 	# Shoulder tabs and restrained silver rank bars make the uniform read as police.
 	for side_x in [-0.245, 0.245]:
-		var shoulder_tab := _add_character_sphere(character_root, Vector3(side_x, 1.405, -0.01), Vector3(0.17, 0.12, 0.15), uniform_material)
+		# Flat, short epaulettes sit on top of the shoulder without a rounded
+		# backpack-like bulge. Keep the silver rank detail very subtle.
+		var shoulder_tab := _add_character_box(character_root, Vector3(0.17, 0.035, 0.105), Vector3(side_x, 1.405, -0.015), uniform_material)
 		shoulder_tab.name = "PoliceShoulderTab"
-		var rank_bar := _add_character_box(character_root, Vector3(0.075, 0.014, 0.014), Vector3(side_x, 1.435, -0.105), metal_material)
+		var rank_bar := _add_character_box(character_root, Vector3(0.055, 0.009, 0.009), Vector3(side_x, 1.429, -0.045), metal_material)
 		rank_bar.name = "PoliceShoulderRank"
 
 	# Build police trousers and combat boots as explicit bone-pose followers.
