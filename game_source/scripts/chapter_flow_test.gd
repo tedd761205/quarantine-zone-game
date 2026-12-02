@@ -197,8 +197,8 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 
-	# Verify a 90-degree steering input does not snap velocity sideways ahead
-	# of the character body; the body and travel heading must rotate together.
+	# Verify D turns the visible survivor to the right (+X), and that the
+	# animated body faces the actual travel direction rather than its opposite.
 	game.set("keyboard_move_vector", Vector2(0.0, -1.0))
 	game.set("sprint_pressed", false)
 	for frame in range(15):
@@ -209,17 +209,35 @@ func _run_chapter_flow_test() -> void:
 		await physics_frame
 	var yaw_after_short_turn := player.rotation.y
 	var early_turn_amount := absf(wrapf(yaw_after_short_turn - yaw_before_turn, -PI, PI))
-	var velocity_yaw := atan2(player.velocity.x, -player.velocity.z)
-	var heading_mismatch := absf(wrapf(player.rotation.y - velocity_yaw, -PI, PI))
-	if early_turn_amount < 0.05 or early_turn_amount > 0.65 or heading_mismatch > 0.08:
-		push_error("TURN TEST FAILED: body/velocity did not steer together. early_turn=%.3f heading_mismatch=%.3f" % [early_turn_amount, heading_mismatch])
+	var visual_forward := Vector3(0.0, 0.0, -1.0).rotated(Vector3.UP, player.rotation.y)
+	var travel_direction := Vector3(player.velocity.x, 0.0, player.velocity.z).normalized()
+	var facing_dot := visual_forward.dot(travel_direction)
+	if early_turn_amount < 0.05 or early_turn_amount > 0.65 or facing_dot < 0.995:
+		push_error("TURN TEST FAILED: D did not turn the visible body right with travel. early_turn=%.3f facing_dot=%.3f yaw=%.3f velocity=%s" % [early_turn_amount, facing_dot, player.rotation.y, str(travel_direction)])
 		quit(1)
 		return
 	for frame in range(30):
 		await physics_frame
-	var final_turn_error := absf(wrapf(player.rotation.y - PI * 0.5, -PI, PI))
+	var final_turn_error := absf(wrapf(player.rotation.y + PI * 0.5, -PI, PI))
 	if final_turn_error > 0.08:
-		push_error("TURN TEST FAILED: 90-degree turn did not settle. error=%.3f" % final_turn_error)
+		push_error("TURN TEST FAILED: D did not settle facing right. error=%.3f yaw=%.3f" % [final_turn_error, player.rotation.y])
+		quit(1)
+		return
+
+	game.set("keyboard_move_vector", Vector2.ZERO)
+	for frame in range(24):
+		await physics_frame
+	player.global_position = Vector3(0.0, 0.05, 14.6)
+	player.velocity = Vector3.ZERO
+	player.rotation.y = 0.0
+	game.set("keyboard_move_vector", Vector2(-1.0, 0.0))
+	for frame in range(48):
+		await physics_frame
+	var left_turn_forward := Vector3(0.0, 0.0, -1.0).rotated(Vector3.UP, player.rotation.y)
+	var left_turn_travel := Vector3(player.velocity.x, 0.0, player.velocity.z).normalized()
+	var left_turn_error := absf(wrapf(player.rotation.y - PI * 0.5, -PI, PI))
+	if left_turn_error > 0.08 or left_turn_forward.dot(left_turn_travel) < 0.995:
+		push_error("TURN TEST FAILED: A did not turn the visible body left. error=%.3f facing_dot=%.3f yaw=%.3f" % [left_turn_error, left_turn_forward.dot(left_turn_travel), player.rotation.y])
 		quit(1)
 		return
 
@@ -232,7 +250,7 @@ func _run_chapter_flow_test() -> void:
 	player.rotation.y = 0.0
 	game.set("keyboard_move_vector", Vector2.ZERO)
 	await process_frame
-	print("TURN_TEST_OK: 90-degree turn eased over time; movement and facing stayed aligned")
+	print("TURN_TEST_OK: A turns left, D turns right; visible body faces the direction of travel")
 	# Verify both weapon meshes and their animated transition.
 	player.call("switch_weapon", "pistol")
 	for frame in range(60):
