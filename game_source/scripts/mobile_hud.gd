@@ -18,9 +18,18 @@ var feedback_timer: float = 0.0
 var ui_font: FontFile
 var backpack_panel: PanelContainer
 var backpack_slots: Array[Button] = []
+var pause_button: Button
+var pause_overlay: ColorRect
+var pause_title: Label
+var pause_subtitle: Label
+var pause_controls_label: Label
+var pause_action_buttons: Array[Button] = []
+var title_action_buttons: Array[Button] = []
+var controls_back_button: Button
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_apply_ui_font()
 
 	chapter_label = _make_label(Vector2(24.0, 14.0), 15, Color(0.72, 0.77, 0.68))
@@ -95,7 +104,23 @@ func _ready() -> void:
 	backpack_button.focus_mode = Control.FOCUS_NONE
 	backpack_button.pressed.connect(_toggle_backpack)
 	add_child(backpack_button)
+
+	pause_button = Button.new()
+	_apply_control_font(pause_button)
+	pause_button.name = "PauseButton"
+	pause_button.text = "暫停  ESC"
+	pause_button.anchor_left = 1.0
+	pause_button.anchor_right = 1.0
+	pause_button.offset_left = -154.0
+	pause_button.offset_right = -22.0
+	pause_button.offset_top = 96.0
+	pause_button.offset_bottom = 136.0
+	pause_button.focus_mode = Control.FOCUS_NONE
+	pause_button.pressed.connect(_request_pause)
+	add_child(pause_button)
+
 	_build_backpack_panel()
+	_build_pause_overlay()
 	set_process(true)
 
 func _apply_ui_font() -> void:
@@ -223,6 +248,166 @@ func _build_backpack_panel() -> void:
 	footer.add_theme_color_override("font_color", Color(0.69, 0.74, 0.68))
 	column.add_child(footer)
 
+
+func _build_pause_overlay() -> void:
+	pause_overlay = ColorRect.new()
+	pause_overlay.name = "PauseMenuOverlay"
+	pause_overlay.color = Color(0.008, 0.014, 0.016, 0.86)
+	pause_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	pause_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pause_overlay.visible = false
+	pause_overlay.z_index = 50
+	add_child(pause_overlay)
+
+	var panel := PanelContainer.new()
+	panel.name = "PauseMenuPanel"
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	var panel_width := minf(440.0, maxf(300.0, get_viewport_rect().size.x - 28.0))
+	panel.position = Vector2(-panel_width * 0.5, -242.0)
+	panel.size = Vector2(panel_width, 484.0)
+	panel.custom_minimum_size = Vector2(panel_width, 484.0)
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.035, 0.055, 0.052, 0.99)
+	panel_style.border_color = Color(0.68, 0.56, 0.32, 0.96)
+	panel_style.set_border_width_all(2)
+	panel_style.set_corner_radius_all(14)
+	panel_style.content_margin_left = 20.0
+	panel_style.content_margin_right = 20.0
+	panel_style.content_margin_top = 20.0
+	panel_style.content_margin_bottom = 20.0
+	panel.add_theme_stylebox_override("panel", panel_style)
+	pause_overlay.add_child(panel)
+
+	var column := VBoxContainer.new()
+	column.name = "PauseMenuContent"
+	column.add_theme_constant_override("separation", 11)
+	panel.add_child(column)
+
+	pause_title = _make_label(Vector2.ZERO, 27, Color(0.94, 0.84, 0.62))
+	pause_title.name = "PauseMenuTitle"
+	pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pause_title.text = "遊戲暫停"
+	column.add_child(pause_title)
+
+	pause_subtitle = _make_label(Vector2.ZERO, 12, Color(0.64, 0.73, 0.68))
+	pause_subtitle.name = "PauseMenuSubtitle"
+	pause_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pause_subtitle.text = "PAUSED  /  ZERO WARD"
+	column.add_child(pause_subtitle)
+
+	var divider_line := ColorRect.new()
+	divider_line.color = Color(0.52, 0.44, 0.27, 0.8)
+	divider_line.custom_minimum_size = Vector2(0.0, 1.0)
+	column.add_child(divider_line)
+
+	var continue_button := _make_pause_button("繼續遊戲  /  RESUME", _resume_game)
+	column.add_child(continue_button)
+	pause_action_buttons.append(continue_button)
+
+	var restart_button := _make_pause_button("重新開始本章  /  RESTART", _restart_chapter)
+	column.add_child(restart_button)
+	pause_action_buttons.append(restart_button)
+
+	var controls_button := _make_pause_button("操作說明  /  CONTROLS", _show_pause_controls)
+	column.add_child(controls_button)
+	pause_action_buttons.append(controls_button)
+
+	var title_button := _make_pause_button("返回標題畫面  /  TITLE", _show_title_screen)
+	column.add_child(title_button)
+	pause_action_buttons.append(title_button)
+
+	pause_controls_label = _make_label(Vector2.ZERO, 15, Color(0.84, 0.89, 0.82))
+	pause_controls_label.name = "PauseControlsText"
+	pause_controls_label.text = "WASD：移動　Shift：奔跑\n滑鼠右鍵拖曳：轉動視角\n滑鼠左鍵／Space：射擊\nR：裝填　E：互動\n1／2 或 Q：切換武器\nTab：背包　H：使用醫療包\nEsc／P：暫停或繼續"
+	pause_controls_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	pause_controls_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pause_controls_label.custom_minimum_size = Vector2(0.0, 190.0)
+	pause_controls_label.visible = false
+	column.add_child(pause_controls_label)
+
+	controls_back_button = _make_pause_button("返回暫停選單  /  BACK", _show_pause_menu)
+	controls_back_button.visible = false
+	column.add_child(controls_back_button)
+
+	var title_continue := _make_pause_button("繼續遊戲  /  CONTINUE", _resume_game)
+	title_continue.name = "TitleContinueButton"
+	title_continue.visible = false
+	column.add_child(title_continue)
+	title_action_buttons.append(title_continue)
+
+	var title_restart := _make_pause_button("重新開始本章  /  RESTART", _restart_chapter)
+	title_restart.name = "TitleRestartButton"
+	title_restart.visible = false
+	column.add_child(title_restart)
+	title_action_buttons.append(title_restart)
+
+	var title_back := _make_pause_button("返回暫停選單  /  BACK", _show_pause_menu)
+	title_back.name = "TitleBackButton"
+	title_back.visible = false
+	column.add_child(title_back)
+	title_action_buttons.append(title_back)
+
+func _make_pause_button(button_text: String, callback: Callable) -> Button:
+	var button := Button.new()
+	_apply_control_font(button)
+	button.text = button_text
+	button.custom_minimum_size = Vector2(0.0, 48.0)
+	button.add_theme_font_size_override("font_size", 16)
+	button.add_theme_color_override("font_color", Color(0.92, 0.93, 0.86))
+	button.add_theme_color_override("font_hover_color", Color(1.0, 0.88, 0.58))
+	button.focus_mode = Control.FOCUS_NONE
+	button.pressed.connect(callback)
+	return button
+
+func _request_pause() -> void:
+	if is_instance_valid(game_manager) and game_manager.has_method("toggle_pause"):
+		game_manager.call("toggle_pause")
+
+func _resume_game() -> void:
+	if is_instance_valid(game_manager) and game_manager.has_method("set_game_paused"):
+		game_manager.call("set_game_paused", false)
+
+func _restart_chapter() -> void:
+	if is_instance_valid(game_manager) and game_manager.has_method("restart_chapter"):
+		game_manager.call("restart_chapter")
+
+func _set_pause_page(title_text: String, subtitle_text: String, show_pause_actions: bool, show_title_actions: bool, show_controls: bool) -> void:
+	if is_instance_valid(pause_title):
+		pause_title.text = title_text
+	if is_instance_valid(pause_subtitle):
+		pause_subtitle.text = subtitle_text
+	for button in pause_action_buttons:
+		button.visible = show_pause_actions
+	for button in title_action_buttons:
+		button.visible = show_title_actions
+	if is_instance_valid(pause_controls_label):
+		pause_controls_label.visible = show_controls
+	if is_instance_valid(controls_back_button):
+		controls_back_button.visible = show_controls
+
+func _show_pause_menu() -> void:
+	_set_pause_page("遊戲暫停", "PAUSED  /  ZERO WARD", true, false, false)
+
+func _show_pause_controls() -> void:
+	_set_pause_page("操作說明", "HOW TO SURVIVE", false, false, true)
+
+func _show_title_screen() -> void:
+	_set_pause_page("封鎖區：零號病房", "QUARANTINE ZONE  /  ZERO WARD", false, true, false)
+
+func set_pause_menu_visible(value: bool) -> void:
+	if is_instance_valid(pause_overlay):
+		pause_overlay.visible = value
+	if is_instance_valid(pause_button):
+		pause_button.visible = not value and not ended
+	if value:
+		joystick_vector = Vector2.ZERO
+		joystick_touch = -1
+		fire_touch = -1
+		look_touch = -1
+		for action in ["move_left", "move_right", "move_forward", "move_back"]:
+			Input.action_release(action)
+		_show_pause_menu()
+
 func _select_shotgun() -> void:
 	if is_instance_valid(game_manager) and game_manager.has_method("request_weapon_switch"):
 		game_manager.call("request_weapon_switch", "shotgun")
@@ -266,6 +451,8 @@ func _make_label(position: Vector2, font_size: int, color: Color) -> Label:
 	return label
 
 func _process(delta: float) -> void:
+	if is_instance_valid(game_manager) and bool(game_manager.get("game_paused")):
+		return
 	_update_mobile_actions()
 	if feedback_timer > 0.0:
 		feedback_timer = maxf(0.0, feedback_timer - delta)
@@ -274,6 +461,15 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		var key_code: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+		if key_code == KEY_ESCAPE or key_code == KEY_P:
+			_request_pause()
+			get_viewport().set_input_as_handled()
+			return
+	if is_instance_valid(game_manager) and bool(game_manager.get("game_paused")):
+		return
+
 	var viewport_size := get_viewport_rect().size
 	var fire_center := Vector2(viewport_size.x - 105.0, viewport_size.y - 112.0)
 	var reload_center := Vector2(viewport_size.x - 232.0, viewport_size.y - 91.0)
