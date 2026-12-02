@@ -244,7 +244,7 @@ func _add_character_visuals() -> void:
 	var chest_badge := _add_character_sphere(character_root, Vector3(-0.165, 1.34, -0.266), Vector3(0.042, 0.060, 0.012), badge_material)
 	chest_badge.name = "PoliceChestBadge"
 	var badge_glint := _add_character_sphere(character_root, Vector3(-0.165, 1.345, -0.279), Vector3(0.012, 0.018, 0.005), metal_material)
-	badge_glint.name = "PoliceChestBadgeGlint'
+	badge_glint.name = "PoliceChestBadgeGlint"
 
 	# Keep the shotgun visible across the chest while the character uses the
 	# imported skeletal locomotion clips.
