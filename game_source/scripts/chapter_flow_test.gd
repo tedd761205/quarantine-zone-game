@@ -283,12 +283,13 @@ func _run_chapter_flow_test() -> void:
 
 	# Verify first aid is stored in the backpack and consumed only on demand.
 	var health_before_backpack := int(player.get("health"))
+	var medkits_before_test := int(game.get("inventory_medkits"))
+	game.set("inventory_medkits", 0)
 	player.set("health", 55)
 	player.global_position = Vector3(-11.4, 0.05, 6.0)
 	# The ordinary pickup may already have been collected during the movement
 	# scenario. Spawn a dedicated deterministic test pickup beside the player.
 	game.call("_create_pickup", "BackpackTestMedicalKit", "medkit", 35, player.global_position)
-	await process_frame
 	var medkit_pickup := game.get_node_or_null("BackpackTestMedicalKit")
 	if not is_instance_valid(medkit_pickup):
 		push_error("BACKPACK TEST FAILED: isolated medical kit could not be spawned")
@@ -305,6 +306,7 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 	player.set("health", health_before_backpack)
+	game.set("inventory_medkits", medkits_before_test)
 	print("BACKPACK_TEST_OK: medkit stored and consumed from inventory for 35 HP")
 
 	# Pick up the access card in Triage.
