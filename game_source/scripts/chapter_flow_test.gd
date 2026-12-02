@@ -240,6 +240,28 @@ func _run_chapter_flow_test() -> void:
 
 	print("CHAPTER_TEST_STAGE: shooting test complete")
 
+	# Verify first aid is stored in the backpack and consumed only on demand.
+	var health_before_backpack := int(player.get("health"))
+	player.set("health", 55)
+	player.global_position = Vector3(-11.4, 0.05, 6.0)
+	var medkit_pickup := game.get_node_or_null("TriageMedicalKit")
+	if not is_instance_valid(medkit_pickup):
+		push_error("BACKPACK TEST FAILED: medical kit pickup is missing")
+		quit(1)
+		return
+	medkit_pickup.call("try_collect_from_player", player)
+	if int(game.get("inventory_medkits")) != 1 or int(player.get("health")) != 55:
+		push_error("BACKPACK TEST FAILED: medkit was not stored")
+		quit(1)
+		return
+	game.call("use_inventory_item", "medkit")
+	if int(game.get("inventory_medkits")) != 0 or int(player.get("health")) != 90:
+		push_error("BACKPACK TEST FAILED: medkit did not restore 35 HP")
+		quit(1)
+		return
+	player.set("health", health_before_backpack)
+	print("BACKPACK_TEST_OK: medkit stored and consumed from inventory for 35 HP")
+
 	# Pick up the access card in Triage.
 	print("CHAPTER_TEST_STAGE: mission progression start")
 	player.global_position = Vector3(-9.4, 0.05, 6.7)
