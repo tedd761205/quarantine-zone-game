@@ -18,7 +18,26 @@ func _check_player_script() -> void:
 	await process_frame
 	await process_frame
 
-	var required_outfit_nodes: Array[String] = [
+	var required_nodes: Array[String] = [
+		"HumanSurvivor",
+		"PoliceVestMarking",
+		"PoliceChestBadge",
+		"PoliceDutyBeltBuckle",
+		"PoliceSidearmHolster",
+		"LeftPoliceUniformSleeve",
+		"RightPoliceUniformSleeve",
+		"LeftPoliceForearmSleeve",
+		"RightPoliceForearmSleeve",
+		"LeftPoliceCombatBootUpper",
+		"RightPoliceCombatBootUpper",
+		"PolicePatrolCap"
+	]
+	var missing_nodes: Array[String] = []
+	for node_name in required_nodes:
+		if player.find_child(node_name, true, false) == null:
+			missing_nodes.append(node_name)
+
+	var forbidden_nodes: Array[String] = [
 		"TacticalShirtDetails",
 		"TacticalChestZipTrack",
 		"TacticalChestPocketLeft",
@@ -26,28 +45,25 @@ func _check_player_script() -> void:
 		"TacticalCollarLeft",
 		"TacticalCollarRight",
 		"TacticalServiceBadge",
-		"LeftTacticalSleevePatch",
-		"RightTacticalSleevePatch",
-		"LeftTacticalForearmCuff",
-		"RightTacticalForearmCuff",
-		"LeftPoliceCombatBootUpper",
-		"RightPoliceCombatBootUpper"
+		"PoliceShoulderTab",
+		"PoliceShoulderRank",
+		"TacticalSleevePatch",
+		"TacticalForearmCuff"
 	]
-	var missing_nodes: Array[String] = []
-	for node_name in required_outfit_nodes:
-		if player.find_child(node_name, true, false) == null:
-			missing_nodes.append(node_name)
+	var unwanted_nodes: Array[String] = []
+	for node_name in forbidden_nodes:
+		if player.find_child(node_name, true, false) != null:
+			unwanted_nodes.append(node_name)
 
-	var old_shoulder_gear_found := player.find_child("PoliceShoulderTab", true, false) != null
-	if not missing_nodes.is_empty() or old_shoulder_gear_found:
-		push_error("PLAYER_OUTFIT_TEST_FAILED: missing=%s old_shoulder_gear=%s" % [str(missing_nodes), str(old_shoulder_gear_found)])
+	if not missing_nodes.is_empty() or not unwanted_nodes.is_empty():
+		push_error("PLAYER_OUTFIT_TEST_FAILED: missing=%s unwanted=%s" % [str(missing_nodes), str(unwanted_nodes)])
 		player.queue_free()
 		await process_frame
 		quit(1)
 		return
 
 	print("PLAYER_SCRIPT_PARSE_TEST_OK: player.gd loaded and instantiated")
-	print("PLAYER_OUTFIT_STYLE_TEST_OK: fitted navy uniform details, chest zip/pockets, slim sleeve patches and boots present; bulky shoulder tabs absent")
+	print("PLAYER_OUTFIT_CLEAN_TEST_OK: original face unobstructed, simple fitted navy shirt, belt and boots; no collar, face-covering chest pieces, or raised shoulder gear")
 	player.queue_free()
 	await process_frame
 	quit(0)

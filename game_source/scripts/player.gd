@@ -410,9 +410,6 @@ func _build_skeletal_uniform_layers() -> void:
 	var trouser_trim := _character_material(Color(0.055, 0.090, 0.16), 0.92)
 	var boot_material := _character_material(Color(0.018, 0.022, 0.028), 0.78)
 	var boot_sole_material := _character_material(Color(0.008, 0.010, 0.014), 0.98)
-	var patch_material := _character_material(Color(0.018, 0.035, 0.075), 0.88)
-	var accent_material := _character_material(Color(0.12, 0.28, 0.48), 0.48, 0.18)
-	var hardware_material := _character_material(Color(0.50, 0.60, 0.72), 0.34, 0.58)
 
 	# Tailored navy sleeves, black duty gloves and discreet protective guards.
 	for side in ["Left", "Right"]:
@@ -421,11 +418,6 @@ func _build_skeletal_uniform_layers() -> void:
 			var upper := _create_bone_attachment(upper_bone)
 			var upper_sleeve := _add_character_capsule(upper, 7.7, 31.0, Vector3(0.0, 8.0, 0.0), uniform_material)
 			upper_sleeve.name = side + "PoliceUniformSleeve"
-			var sleeve_patch_border := _add_character_box(upper, Vector3(7.0, 6.0, 0.9), Vector3(0.0, 8.0, 7.1), patch_material)
-			sleeve_patch_border.name = side + "TacticalSleevePatch"
-			var sleeve_patch_inner := _add_character_box(upper, Vector3(5.0, 4.2, 0.35), Vector3(0.0, 8.0, 7.75), accent_material)
-			sleeve_patch_inner.name = side + "TacticalSleevePatchInset"
-			_add_character_box(upper, Vector3(2.8, 0.7, 0.22), Vector3(0.0, 8.0, 8.02), hardware_material)
 			arm_gear_nodes.append(upper)
 
 		var forearm_bone: String = side + "ForeArm"
@@ -435,8 +427,6 @@ func _build_skeletal_uniform_layers() -> void:
 			forearm_sleeve.name = side + "PoliceForearmSleeve"
 			var forearm_guard := _add_character_box(forearm, Vector3(7.2, 10.0, 1.2), Vector3(0.0, 12.0, 5.2), guard_material)
 			forearm_guard.name = side + "ForearmGuard"
-			var forearm_cuff := _add_character_box(forearm, Vector3(11.0, 1.1, 0.7), Vector3(0.0, 23.0, 5.1), accent_material)
-			forearm_cuff.name = side + "TacticalForearmCuff"
 			arm_gear_nodes.append(forearm)
 
 		var hand_bone: String = side + "Hand"
@@ -543,26 +533,24 @@ func _build_skeletal_uniform_layers() -> void:
 		var cap := MeshInstance3D.new()
 		cap.name = "PolicePatrolCap"
 		var cap_mesh := CylinderMesh.new()
-		cap_mesh.top_radius = 10.5
-		cap_mesh.bottom_radius = 12.5
-		cap_mesh.height = 6.5
+		cap_mesh.top_radius = 11.0
+		cap_mesh.bottom_radius = 14.0
+		cap_mesh.height = 8.0
 		cap_mesh.radial_segments = 24
 		cap.mesh = cap_mesh
 		cap.position = Vector3(0.0, 8.0, 0.0)
 		cap.material_override = guard_material
 		head.add_child(cap)
-		var cap_brim := _add_character_box(head, Vector3(25.0, 1.6, 12.0), Vector3(0.0, 4.5, 9.0), guard_material)
+		var cap_brim := _add_character_box(head, Vector3(28.0, 2.2, 16.0), Vector3(0.0, 5.0, 10.0), guard_material)
 		cap_brim.name = "PoliceCapBrim"
-		var cap_band := _add_character_box(head, Vector3(22.0, 1.5, 1.5), Vector3(0.0, 4.0, -1.0), sleeve_trim)
+		var cap_band := _add_character_box(head, Vector3(25.0, 2.0, 2.0), Vector3(0.0, 5.0, -1.0), uniform_material)
 		cap_band.name = "PoliceCapBand"
 		var cap_badge := _add_character_sphere(head, Vector3(0.0, 8.0, 13.5), Vector3(3.8, 3.8, 1.2), metal_material)
 		cap_badge.name = "PoliceCapBadge"
 
-	_build_tactical_uniform_details()
 
 
-
-func _build_tactical_uniform_details() -> void:
+func _update_skeletal_uniform_layers() -> void:
 	if not is_instance_valid(model_skeleton):
 		return
 	if model_skeleton.find_bone("Spine02") < 0:
