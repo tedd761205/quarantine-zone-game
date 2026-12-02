@@ -86,7 +86,7 @@ func _check_player_script() -> void:
 		quit(1)
 		return
 
-	if body_mesh.lod_bias < 1000000.0 or get_tree().root.mesh_lod_threshold != 0.0:
+	if body_mesh.lod_bias < 1000000.0 or root.mesh_lod_threshold != 0.0:
 		push_error("PLAYER_FACE_LOD_TEST_FAILED: automatic mesh LOD is not disabled for the survivor")
 		player.queue_free()
 		await process_frame
