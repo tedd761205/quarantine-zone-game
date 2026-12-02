@@ -76,7 +76,7 @@ func _build_ammo_cache() -> void:
 		bullet.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 		bullet.position = Vector3(-0.22 + index * 0.22, 0.34, 0.0)
 		visual_root.add_child(bullet)
-	_add_label("AMMO", Color(0.93, 0.84, 0.58))
+	_add_label("PISTOL AMMO" if supply_type == "pistol_ammo" else "SHOTGUN AMMO", Color(0.93, 0.84, 0.58))
 	_add_glow(Color(0.70, 0.80, 0.32))
 
 func _material(color: Color, emission_color: Color, metallic: bool = false) -> StandardMaterial3D:
@@ -136,6 +136,9 @@ func try_collect_from_player(body: Node) -> void:
 	elif supply_type == "ammo" and int(body.get("reserve_ammo")) >= 48:
 		resource_full = true
 		notice = "SHELL RESERVE FULL"
+	elif supply_type == "pistol_ammo" and int(body.get("pistol_reserve_ammo")) >= 72:
+		resource_full = true
+		notice = "PISTOL AMMO FULL"
 
 	if resource_full:
 		if not full_notice_shown:
