@@ -554,12 +554,6 @@ func _add_shotgun_box(size: Vector3, offset: Vector3, material: Material) -> voi
 	part.material_override = material
 	gun_visual.add_child(part)
 
-func request_fire() -> void:
-	# Explicit entry point for desktop/browser mouse clicks.
-	# Mobile controls continue to use the held InputMap action.
-	if fire_cooldown <= 0.0 and not is_reloading:
-		_fire_weapon()
-
 
 func _get_active_weapon_visual() -> Node3D:
 	return pistol_visual if current_weapon == "pistol" else gun_visual
