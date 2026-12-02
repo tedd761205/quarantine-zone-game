@@ -145,7 +145,11 @@ func try_collect_from_player(body: Node) -> void:
 		return
 
 	full_notice_shown = false
-	var accepted: bool = bool(body.call("apply_supply", supply_type, amount))
+	var accepted: bool = false
+	if supply_type == "medkit" and is_instance_valid(game_manager) and game_manager.has_method("on_supply_collected"):
+		accepted = bool(game_manager.call("on_supply_collected", supply_type, amount))
+	else:
+		accepted = bool(body.call("apply_supply", supply_type, amount))
 	if not accepted:
 		return
 
