@@ -341,6 +341,7 @@ func _build_skeletal_uniform_layers() -> void:
 			forearm_sleeve.name = side + "PoliceForearmSleeve"
 			var forearm_guard := _add_character_box(forearm, Vector3(8.5, 13.0, 3.0), Vector3(0.0, 12.0, 5.0), guard_material)
 			forearm_guard.name = side + "ForearmGuard"
+			arm_gear_nodes.append(forearm)
 
 		var hand_bone: String = side + "Hand"
 		if model_skeleton.find_bone(hand_bone) >= 0:
@@ -354,7 +355,6 @@ func _build_skeletal_uniform_layers() -> void:
 			glove.material_override = glove_material
 			glove.name = side + "PoliceDutyGlove"
 			hand.add_child(glove)
-			arm_gear_nodes.append(forearm if is_instance_valid(forearm) else upper if is_instance_valid(upper) else hand)
 			arm_gear_nodes.append(hand)
 
 	# Shoulder tabs and restrained silver rank bars make the uniform read as police.
