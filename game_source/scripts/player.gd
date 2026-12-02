@@ -576,11 +576,15 @@ func switch_weapon(weapon_id: String) -> void:
 	is_switching_weapon = true
 	var old_visual := _get_active_weapon_visual()
 	var old_rest := pistol_rest_position if current_weapon == "pistol" else gun_rest_position
-	if is_instance_valid(old_visual):
-		var lower_tween := create_tween()
-		lower_tween.tween_property(old_visual, "position", old_rest + Vector3(0.0, -0.22, 0.12), 0.14).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-		lower_tween.parallel().tween_property(old_visual, "rotation", Vector3(-0.18, 0.0, 0.0), 0.14)
-		await lower_tween.finished
+	if not is_instance_valid(old_visual):
+		_complete_weapon_switch(weapon_id)
+		return
+	var lower_tween := create_tween()
+	lower_tween.tween_property(old_visual, "position", old_rest + Vector3(0.0, -0.22, 0.12), 0.14).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	lower_tween.parallel().tween_property(old_visual, "rotation", Vector3(-0.18, 0.0, 0.0), 0.14)
+	lower_tween.finished.connect(_complete_weapon_switch.bind(weapon_id))
+
+func _complete_weapon_switch(weapon_id: String) -> void:
 	if not is_inside_tree():
 		return
 	current_weapon = weapon_id
@@ -591,13 +595,17 @@ func switch_weapon(weapon_id: String) -> void:
 	_update_weapon_hand_targets()
 	var new_visual := _get_active_weapon_visual()
 	var new_rest := pistol_rest_position if current_weapon == "pistol" else gun_rest_position
-	if is_instance_valid(new_visual):
-		new_visual.position = new_rest + Vector3(0.0, -0.22, 0.12)
-		new_visual.rotation = Vector3(-0.18, 0.0, 0.0)
-		var raise_tween := create_tween()
-		raise_tween.tween_property(new_visual, "position", new_rest, 0.17).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		raise_tween.parallel().tween_property(new_visual, "rotation", Vector3.ZERO, 0.17).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-		await raise_tween.finished
+	if not is_instance_valid(new_visual):
+		_on_weapon_raise_finished()
+		return
+	new_visual.position = new_rest + Vector3(0.0, -0.22, 0.12)
+	new_visual.rotation = Vector3(-0.18, 0.0, 0.0)
+	var raise_tween := create_tween()
+	raise_tween.tween_property(new_visual, "position", new_rest, 0.17).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	raise_tween.parallel().tween_property(new_visual, "rotation", Vector3.ZERO, 0.17).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	raise_tween.finished.connect(_on_weapon_raise_finished)
+
+func _on_weapon_raise_finished() -> void:
 	is_switching_weapon = false
 	fire_cooldown = 0.25
 	_report_reload_result("已切換：%s" % get_active_weapon_name())
