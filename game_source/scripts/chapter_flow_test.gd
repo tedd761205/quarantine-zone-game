@@ -178,12 +178,27 @@ func _run_chapter_flow_test() -> void:
 		push_error("SURVIVOR_TEST_FAILED: walk/run animation clips are missing")
 		quit(1)
 		return
-	var source_body_material := body_mesh.get_active_material(0) as StandardMaterial3D if is_instance_valid(body_mesh) else null
-	if not is_instance_valid(body_mesh) or source_body_material == null or source_body_material.albedo_texture == null or body_mesh.get_surface_override_material(0) != null:
-		push_error("SURVIVOR_TEST_FAILED: original textured face/body material was not preserved")
+	var source_body_material := body_mesh.mesh.surface_get_material(0) as StandardMaterial3D if is_instance_valid(body_mesh) and body_mesh.mesh != null else null
+	var leg_shader_material := body_mesh.get_surface_override_material(0) as ShaderMaterial if is_instance_valid(body_mesh) else null
+	if not is_instance_valid(body_mesh) or source_body_material == null or source_body_material.albedo_texture == null or leg_shader_material == null or leg_shader_material.shader == null:
+		push_error("SURVIVOR_TEST_FAILED: original textured face/body material or leg-only shader is missing")
 		quit(1)
 		return
-	print("SURVIVOR_FACE_MATERIAL_TEST_OK: original textured mesh material is active with no shader override")
+	var leg_shader_code: String = leg_shader_material.shader.code
+	for required_token in ["trouser_skin_weight", "left_upper_leg_bind", "left_lower_leg_bind", "right_upper_leg_bind", "right_lower_leg_bind", "BONE_INDICES", "BONE_WEIGHTS"]:
+		if not leg_shader_code.contains(required_token):
+			push_error("SURVIVOR_TEST_FAILED: leg-only shader is missing " + required_token)
+			quit(1)
+			return
+	if leg_shader_code.contains("head_bind") or leg_shader_code.contains("neck_bind") or leg_shader_code.contains("upper_uniform_skin_weight"):
+		push_error("SURVIVOR_TEST_FAILED: survivor face/neck/torso must not be recolored by the leg shader")
+		quit(1)
+		return
+	if leg_shader_material.get_shader_parameter("base_texture") != source_body_material.albedo_texture:
+		push_error("SURVIVOR_TEST_FAILED: original face/body base texture is not passed through the leg shader")
+		quit(1)
+		return
+	print("SURVIVOR_FACE_MATERIAL_TEST_OK: original face/body texture preserved; leg-only bone-weight shader excludes face and neck")
 	var mesh_skin: Skin = body_mesh.skin
 	if mesh_skin == null:
 		var skin_reference := body_mesh.get_skin_reference()
@@ -228,8 +243,8 @@ func _run_chapter_flow_test() -> void:
 		else:
 			required_foot_ids.append(expected_bind_index)
 
-	# Validate the actual Skin palette and vertex weights directly. No whole-body
-	# shader is expected or allowed because it can recolor the face.
+	# Validate the actual Skin palette and vertex weights directly. The leg-only
+	# shader uses these exact bind IDs and deliberately excludes head/neck/torso.
 
 	# ARRAY_BONES values reference Skin bind-list entries, not Skeleton3D bone
 	# numbers. Count actual calf/foot vertices using that exact palette mapping.
