@@ -15,6 +15,7 @@ var game_manager: Node
 var joystick_vector: Vector2 = Vector2.ZERO
 var ended: bool = false
 var feedback_timer: float = 0.0
+var ui_font: FontFile
 var backpack_panel: PanelContainer
 var backpack_slots: Array[Button] = []
 
@@ -31,6 +32,7 @@ func _ready() -> void:
 		_build_desktop_shortcuts()
 
 		var desktop_fire_button := Button.new()
+		_apply_control_font(desktop_fire_button)
 		desktop_fire_button.name = "DesktopFireButton"
 		desktop_fire_button.text = "開火  FIRE  [SPACE]"
 		desktop_fire_button.tooltip_text = "點擊射擊，也可按空白鍵或滑鼠左鍵"
@@ -66,6 +68,7 @@ func _ready() -> void:
 	add_child(feedback_label)
 
 	end_label = Label.new()
+	_apply_control_font(end_label)
 	end_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	end_label.position = Vector2(-280.0, -105.0)
 	end_label.size = Vector2(560.0, 210.0)
@@ -80,6 +83,7 @@ func _ready() -> void:
 	add_child(end_label)
 
 	var backpack_button := Button.new()
+	_apply_control_font(backpack_button)
 	backpack_button.name = "BackpackButton"
 	backpack_button.text = "背包  TAB"
 	backpack_button.anchor_left = 1.0
@@ -95,14 +99,18 @@ func _ready() -> void:
 	set_process(true)
 
 func _apply_ui_font() -> void:
-	# Use a static Regular font instead of a variable font. This avoids
-	# variable-axis rendering differences in browser builds.
-	var font_file := load("res://assets/fonts/NotoSansTC-Regular.ttf") as FontFile
-	if font_file == null:
+	# Use a static Regular font and assign it directly to each text control.
+	# Control-level theme overrides do not reliably reach every nested widget.
+	ui_font = load("res://assets/fonts/NotoSansTC-Regular.ttf") as FontFile
+	if ui_font == null:
 		push_warning("Traditional Chinese UI font is missing; using engine fallback")
 		return
-	font_file.allow_system_fallback = false
-	add_theme_font_override("font", font_file)
+	ui_font.allow_system_fallback = false
+	add_theme_font_override("font", ui_font)
+
+func _apply_control_font(control: Control) -> void:
+	if is_instance_valid(control) and is_instance_valid(ui_font):
+		control.add_theme_font_override("font", ui_font)
 
 func _build_desktop_shortcuts() -> void:
 	var panel := PanelContainer.new()
@@ -173,11 +181,13 @@ func _build_backpack_panel() -> void:
 	column.add_theme_constant_override("separation", 10)
 	backpack_panel.add_child(column)
 	var heading := Label.new()
+	_apply_control_font(heading)
 	heading.text = "生存者背包  /  FIELD PACK"
 	heading.add_theme_font_size_override("font_size", 22)
 	heading.add_theme_color_override("font_color", Color(0.91, 0.82, 0.59))
 	column.add_child(heading)
 	var summary := Label.new()
+	_apply_control_font(summary)
 	summary.name = "BackpackSummary"
 	summary.text = "容量 0 / 12    ·    H 使用醫療包"
 	summary.add_theme_font_size_override("font_size", 14)
@@ -190,6 +200,7 @@ func _build_backpack_panel() -> void:
 	column.add_child(grid)
 	for index in range(12):
 		var slot := Button.new()
+		_apply_control_font(slot)
 		slot.custom_minimum_size = Vector2(96.0, 66.0)
 		slot.focus_mode = Control.FOCUS_NONE
 		slot.add_theme_font_size_override("font_size", 12)
@@ -207,6 +218,7 @@ func _build_backpack_panel() -> void:
 		grid.add_child(slot)
 		backpack_slots.append(slot)
 	var footer := Label.new()
+	_apply_control_font(footer)
 	footer.text = "點擊醫療包使用  ·  TAB 關閉"
 	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	footer.add_theme_color_override("font_color", Color(0.69, 0.74, 0.68))
