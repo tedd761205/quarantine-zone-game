@@ -68,13 +68,34 @@ jobs:
             "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanstc/OFL.txt" \
             -o quarantine_zone/assets/fonts/OFL.txt
           cat game_source/scripts/*.gd > /tmp/quarantine-zone-ui-glyph-source.txt
-          python3 -m fontTools.subset /tmp/NotoSansTC-VF.ttf \
+          python3 - <<'PY'
+          from fontTools.ttLib import TTFont
+          from fontTools.varLib.instancer import instantiateVariableFont
+          variable_font = TTFont("/tmp/NotoSansTC-VF.ttf")
+          static_font = instantiateVariableFont(variable_font, {"wght": 400}, inplace=True)
+          static_font.save("/tmp/NotoSansTC-Regular.ttf")
+          PY
+          python3 -m fontTools.subset /tmp/NotoSansTC-Regular.ttf \
             --text-file=/tmp/quarantine-zone-ui-glyph-source.txt \
-            --output-file=quarantine_zone/assets/fonts/NotoSansTC-VF.ttf \
+            --output-file=quarantine_zone/assets/fonts/NotoSansTC-Regular.ttf \
             --layout-features='*' \
             --glyph-names --symbol-cmap --legacy-cmap \
             --notdef-glyph --notdef-outline --recommended-glyphs
-          test -s quarantine_zone/assets/fonts/NotoSansTC-VF.ttf
+          python3 - <<'PY'
+          from fontTools.ttLib import TTFont
+          path = "quarantine_zone/assets/fonts/NotoSansTC-Regular.ttf"
+          font = TTFont(path)
+          assert "fvar" not in font and "gvar" not in font, "Font must be static, not variable"
+          assert "glyf" in font, "Expected TrueType outlines"
+          cmap = font.getBestCmap()
+          for char in "背包醫療包散彈槍手槍門禁卡備用保險絲":
+              glyph_name = cmap.get(ord(char))
+              assert glyph_name, f"Missing glyph: {char}"
+              glyph = font["glyf"][glyph_name]
+              assert glyph.numberOfContours != 0 or glyph.components, f"Blank glyph: {char}"
+          print(f"Static TTF verified: {len(cmap)} Unicode characters, TrueType outlines present")
+          PY
+          test -s quarantine_zone/assets/fonts/NotoSansTC-Regular.ttf
           test -s quarantine_zone/assets/fonts/OFL.txt
           ls -lh quarantine_zone/assets/fonts/
 
@@ -231,13 +252,34 @@ jobs:
             "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanstc/OFL.txt" \
             -o quarantine_zone/assets/fonts/OFL.txt
           cat game_source/scripts/*.gd > /tmp/quarantine-zone-ui-glyph-source.txt
-          python3 -m fontTools.subset /tmp/NotoSansTC-VF.ttf \
+          python3 - <<'PY'
+          from fontTools.ttLib import TTFont
+          from fontTools.varLib.instancer import instantiateVariableFont
+          variable_font = TTFont("/tmp/NotoSansTC-VF.ttf")
+          static_font = instantiateVariableFont(variable_font, {"wght": 400}, inplace=True)
+          static_font.save("/tmp/NotoSansTC-Regular.ttf")
+          PY
+          python3 -m fontTools.subset /tmp/NotoSansTC-Regular.ttf \
             --text-file=/tmp/quarantine-zone-ui-glyph-source.txt \
-            --output-file=quarantine_zone/assets/fonts/NotoSansTC-VF.ttf \
+            --output-file=quarantine_zone/assets/fonts/NotoSansTC-Regular.ttf \
             --layout-features='*' \
             --glyph-names --symbol-cmap --legacy-cmap \
             --notdef-glyph --notdef-outline --recommended-glyphs
-          test -s quarantine_zone/assets/fonts/NotoSansTC-VF.ttf
+          python3 - <<'PY'
+          from fontTools.ttLib import TTFont
+          path = "quarantine_zone/assets/fonts/NotoSansTC-Regular.ttf"
+          font = TTFont(path)
+          assert "fvar" not in font and "gvar" not in font, "Font must be static, not variable"
+          assert "glyf" in font, "Expected TrueType outlines"
+          cmap = font.getBestCmap()
+          for char in "背包醫療包散彈槍手槍門禁卡備用保險絲":
+              glyph_name = cmap.get(ord(char))
+              assert glyph_name, f"Missing glyph: {char}"
+              glyph = font["glyf"][glyph_name]
+              assert glyph.numberOfContours != 0 or glyph.components, f"Blank glyph: {char}"
+          print(f"Static TTF verified: {len(cmap)} Unicode characters, TrueType outlines present")
+          PY
+          test -s quarantine_zone/assets/fonts/NotoSansTC-Regular.ttf
           test -s quarantine_zone/assets/fonts/OFL.txt
           ls -lh quarantine_zone/assets/fonts/
 
