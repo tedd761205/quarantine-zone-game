@@ -212,7 +212,7 @@ func _run_chapter_flow_test() -> void:
 	camera.current = true
 	await process_frame
 	# Confirm a pistol shot consumes one round and deals one precise 4-point hit.
-	var pistol_target := infected_list[0] as CharacterBody3D
+	var pistol_target := game.get_node("TriageShambler") as CharacterBody3D
 	pistol_target.set_physics_process(false)
 	var pistol_center := get_root().get_viewport().get_visible_rect().size * 0.5
 	var pistol_origin := camera.project_ray_origin(pistol_center)
@@ -308,6 +308,22 @@ func _run_chapter_flow_test() -> void:
 	player.set("health", health_before_backpack)
 	game.set("inventory_medkits", medkits_before_test)
 	print("BACKPACK_TEST_OK: medkit stored and consumed from inventory for 35 HP")
+	# Verify the pistol ammo crate feeds only the pistol's reserve pool.
+	var pistol_reserve_before_test := int(player.get("pistol_reserve_ammo"))
+	player.set("pistol_reserve_ammo", 48)
+	game.call("_create_pickup", "BackpackTestPistolAmmo", "pistol_ammo", 24, player.global_position)
+	var pistol_ammo_pickup := game.get_node_or_null("BackpackTestPistolAmmo")
+	if not is_instance_valid(pistol_ammo_pickup):
+		push_error("BACKPACK TEST FAILED: pistol ammo crate could not be spawned")
+		quit(1)
+		return
+	pistol_ammo_pickup.call("try_collect_from_player", player)
+	if int(player.get("pistol_reserve_ammo")) != 72:
+		push_error("BACKPACK TEST FAILED: pistol reserve ammo did not increase")
+		quit(1)
+		return
+	player.set("pistol_reserve_ammo", pistol_reserve_before_test)
+	print("PISTOL_AMMO_PICKUP_TEST_OK: ammo stored in pistol reserve")
 
 	# Pick up the access card in Triage.
 	print("CHAPTER_TEST_STAGE: mission progression start")
