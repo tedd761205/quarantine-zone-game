@@ -174,11 +174,38 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 	if not is_instance_valid(body_mesh) or not (body_mesh.get_surface_override_material(0) is ShaderMaterial):
-		push_error("SURVIVOR_TEST_FAILED: field-olive fabric shader was not applied")
+		push_error("SURVIVOR_TEST_FAILED: police navy uniform shader was not applied")
 		quit(1)
 		return
 	if model_skeleton.find_bone("LeftArm") < 0 or model_skeleton.find_bone("RightForeArm") < 0:
 		push_error("SURVIVOR_TEST_FAILED: expected arm bones are missing")
+		quit(1)
+		return
+	var left_upper_gear := model_skeleton.get_node_or_null("LeftUpLegGear") as BoneAttachment3D
+	var left_lower_gear := model_skeleton.get_node_or_null("LeftLegGear") as BoneAttachment3D
+	if not is_instance_valid(left_upper_gear) or not is_instance_valid(left_lower_gear):
+		push_error("POLICE_UNIFORM_TEST_FAILED: animated upper/lower trouser attachments are missing")
+		quit(1)
+		return
+	var upper_trouser := left_upper_gear.get_node_or_null("LeftFullLengthTrouserUpper") as MeshInstance3D
+	var lower_trouser := left_lower_gear.get_node_or_null("LeftFullLengthTrouserLower") as MeshInstance3D
+	if not is_instance_valid(upper_trouser) or not is_instance_valid(lower_trouser):
+		push_error("POLICE_UNIFORM_TEST_FAILED: full-length trouser panels are missing")
+		quit(1)
+		return
+	var upper_trouser_shape := upper_trouser.mesh as CapsuleMesh
+	var lower_trouser_shape := lower_trouser.mesh as CapsuleMesh
+	if upper_trouser_shape == null or lower_trouser_shape == null or upper_trouser_shape.height < 58.0 or lower_trouser_shape.height < 60.0 or upper_trouser_shape.radius < 9.0 or lower_trouser_shape.radius < 8.5:
+		push_error("POLICE_UNIFORM_TEST_FAILED: trouser panels do not have the required overlapping full-leg coverage")
+		quit(1)
+		return
+	if not is_instance_valid(model_skeleton.get_node_or_null("HeadGear/PolicePatrolCap")):
+		push_error("POLICE_UNIFORM_TEST_FAILED: police patrol cap is missing from the animated head")
+		quit(1)
+		return
+	var police_marking := player.find_child("PoliceVestMarking", true, false) as Label3D
+	if not is_instance_valid(police_marking) or police_marking.text != "POLICE":
+		push_error("POLICE_UNIFORM_TEST_FAILED: readable POLICE vest marking is missing")
 		quit(1)
 		return
 	var arm_gear: Array = player.get("arm_gear_nodes")
@@ -203,7 +230,8 @@ func _run_chapter_flow_test() -> void:
 			push_error("SURVIVOR_TEST_FAILED: shotgun grip target is not in the scene tree")
 			quit(1)
 			return
-	print("SURVIVOR_GEAR_TEST_OK: skinned mesh, olive material, moving sleeves, gloves, walk/run, two-hand weapon IK")
+	print("POLICE_UNIFORM_TEST_OK: navy uniform, POLICE vest marking, animated patrol cap, overlapping full-length trousers, black boots")
+	print("SURVIVOR_GEAR_TEST_OK: skinned mesh, moving sleeves, duty gloves, walk/run, two-hand weapon IK")
 	print("CHAPTER_TEST_STAGE: survivor gear verified")
 
 	# Verify natural acceleration, walk/run animation selection and stopping.

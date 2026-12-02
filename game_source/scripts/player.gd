@@ -174,18 +174,19 @@ func _add_character_visuals() -> void:
 				var locomotion_clip := model_animation_player.get_animation(animation_name)
 				locomotion_clip.loop_mode = Animation.LOOP_LINEAR
 
-	# Re-dye the neutral shirt fabric into field olive without changing skin,
-	# face or hair, then add fitted gear that follows the imported bone rig.
+	# Re-dye neutral uniform fabric into police navy without changing skin,
+	# face or hair, then add fitted service uniform gear to the imported bone rig.
 	body_mesh = model_instance.find_child("char1", true, false) as MeshInstance3D
 	_apply_field_fabric_material()
 	_build_skeletal_uniform_layers()
 
-	# Curved, low-profile response vest and field pack sit over the real mesh.
-	var vest_material := _character_material(Color(0.075, 0.105, 0.105), 0.94)
-	var vest_edge := _character_material(Color(0.19, 0.23, 0.21), 0.86)
-	var strap_material := _character_material(Color(0.045, 0.060, 0.058), 0.96)
-	var pouch_material := _character_material(Color(0.12, 0.15, 0.13), 0.96)
-	var metal_material := _character_material(Color(0.34, 0.39, 0.36), 0.42, 0.52)
+	# Modern police response vest, black duty belt and field equipment.
+	var vest_material := _character_material(Color(0.025, 0.040, 0.085), 0.92)
+	var vest_edge := _character_material(Color(0.075, 0.105, 0.18), 0.82)
+	var strap_material := _character_material(Color(0.018, 0.024, 0.038), 0.96)
+	var pouch_material := _character_material(Color(0.045, 0.055, 0.075), 0.94)
+	var metal_material := _character_material(Color(0.62, 0.67, 0.72), 0.34, 0.72)
+	var badge_material := _character_material(Color(0.72, 0.56, 0.20), 0.30, 0.78)
 
 	var chest_carrier := _add_character_capsule(character_root, 0.205, 0.66, Vector3(0.0, 1.22, -0.13), vest_material)
 	chest_carrier.scale = Vector3(1.08, 1.0, 0.50)
@@ -212,6 +213,14 @@ func _add_character_visuals() -> void:
 	belt.position = Vector3(0.0, 0.91, 0.0)
 	belt.material_override = strap_material
 	character_root.add_child(belt)
+	var belt_buckle := _add_character_box(character_root, Vector3(0.075, 0.075, 0.025), Vector3(0.0, 0.91, -0.215), metal_material)
+	belt_buckle.name = "PoliceDutyBeltBuckle"
+	var sidearm_holster := _add_character_box(character_root, Vector3(0.105, 0.205, 0.105), Vector3(0.245, 0.84, -0.045), strap_material)
+	sidearm_holster.name = "PoliceSidearmHolster"
+	var handcuff_case := _add_character_box(character_root, Vector3(0.115, 0.105, 0.09), Vector3(-0.245, 0.89, -0.035), pouch_material)
+	handcuff_case.name = "PoliceHandcuffCase"
+	var flashlight_case := _add_character_box(character_root, Vector3(0.065, 0.16, 0.07), Vector3(0.16, 0.88, 0.04), pouch_material)
+	flashlight_case.name = "PoliceFlashlightCase"
 
 	var field_pack := _add_character_capsule(character_root, 0.18, 0.54, Vector3(0.0, 1.22, 0.205), strap_material)
 	field_pack.scale = Vector3(1.08, 1.0, 0.76)
@@ -221,7 +230,21 @@ func _add_character_visuals() -> void:
 
 	var radio := _add_character_box(character_root, Vector3(0.075, 0.13, 0.045), Vector3(-0.22, 1.49, -0.105), pouch_material)
 	radio.rotation.z = -0.16
+	radio.name = "PoliceShoulderRadio"
 	_add_character_box(character_root, Vector3(0.012, 0.085, 0.012), Vector3(-0.22, 1.60, -0.105), metal_material)
+	var police_marking := Label3D.new()
+	police_marking.name = "PoliceVestMarking"
+	police_marking.text = "POLICE"
+	police_marking.font_size = 42
+	police_marking.pixel_size = 0.0028
+	police_marking.outline_size = 8
+	police_marking.modulate = Color(0.86, 0.91, 1.0)
+	police_marking.position = Vector3(0.0, 1.285, -0.267)
+	character_root.add_child(police_marking)
+	var chest_badge := _add_character_sphere(character_root, Vector3(-0.165, 1.34, -0.266), Vector3(0.042, 0.060, 0.012), badge_material)
+	chest_badge.name = "PoliceChestBadge"
+	var badge_glint := _add_character_sphere(character_root, Vector3(-0.165, 1.345, -0.279), Vector3(0.012, 0.018, 0.005), metal_material)
+	badge_glint.name = "PoliceChestBadgeGlint'
 
 	# Keep the shotgun visible across the chest while the character uses the
 	# imported skeletal locomotion clips.
@@ -260,8 +283,8 @@ void fragment() {
 	float fabric_range = smoothstep(0.27, 0.38, luminance) *
 		(1.0 - smoothstep(0.72, 0.86, luminance));
 	float fabric_mask = neutral_fabric * fabric_range;
-	vec3 olive_fabric = vec3(0.105, 0.175, 0.125) * (0.72 + luminance * 0.55);
-	ALBEDO = mix(texel.rgb, olive_fabric, fabric_mask * 0.94);
+	vec3 police_fabric = vec3(0.045, 0.075, 0.155) * (0.80 + luminance * 0.38);
+	ALBEDO = mix(texel.rgb, police_fabric, fabric_mask * 0.96);
 
 	if (has_normal_map) {
 		NORMAL_MAP = texture(normal_texture, UV).rgb;
@@ -292,86 +315,110 @@ void fragment() {
 func _build_skeletal_uniform_layers() -> void:
 	if not is_instance_valid(model_skeleton):
 		return
-	var uniform_material := _character_material(Color(0.12, 0.19, 0.14), 0.94)
-	var sleeve_trim := _character_material(Color(0.075, 0.105, 0.085), 0.9)
-	var guard_material := _character_material(Color(0.10, 0.14, 0.12), 0.78)
-	var glove_material := _character_material(Color(0.035, 0.045, 0.042), 0.88)
-	var metal_material := _character_material(Color(0.32, 0.37, 0.34), 0.42, 0.52)
+	var uniform_material := _character_material(Color(0.045, 0.075, 0.15), 0.90)
+	var sleeve_trim := _character_material(Color(0.075, 0.11, 0.21), 0.86)
+	var guard_material := _character_material(Color(0.025, 0.035, 0.055), 0.72)
+	var glove_material := _character_material(Color(0.018, 0.022, 0.032), 0.88)
+	var metal_material := _character_material(Color(0.58, 0.65, 0.74), 0.34, 0.64)
+	var trouser_material := _character_material(Color(0.028, 0.045, 0.095), 0.96)
+	var trouser_trim := _character_material(Color(0.075, 0.105, 0.18), 0.92)
+	var boot_material := _character_material(Color(0.018, 0.022, 0.028), 0.78)
+	var boot_sole_material := _character_material(Color(0.008, 0.010, 0.014), 0.98)
 
-	# Bone attachments make sleeves, forearm guards and gloves follow walk/run.
+	# Tailored navy sleeves, black duty gloves and discreet protective guards.
 	for side in ["Left", "Right"]:
-		var upper := _create_bone_attachment(side + "Arm")
-		var upper_sleeve := _add_character_capsule(upper, 7.4, 29.0, Vector3(0.0, 8.0, 0.0), uniform_material)
-		upper_sleeve.name = side + "FieldSleeve"
-		arm_gear_nodes.append(upper)
+		var upper_bone: String = side + "Arm"
+		if model_skeleton.find_bone(upper_bone) >= 0:
+			var upper := _create_bone_attachment(upper_bone)
+			var upper_sleeve := _add_character_capsule(upper, 7.7, 31.0, Vector3(0.0, 8.0, 0.0), uniform_material)
+			upper_sleeve.name = side + "PoliceUniformSleeve"
+			arm_gear_nodes.append(upper)
 
-		var forearm := _create_bone_attachment(side + "ForeArm")
-		var forearm_sleeve := _add_character_capsule(forearm, 5.9, 26.0, Vector3(0.0, 12.5, 0.0), sleeve_trim)
-		forearm_sleeve.name = side + "ForearmSleeve"
-		var forearm_guard := _add_character_box(forearm, Vector3(8.8, 14.0, 3.0), Vector3(0.0, 12.0, -5.0), guard_material)
-		forearm_guard.name = side + "ForearmGuard"
+		var forearm_bone: String = side + "ForeArm"
+		if model_skeleton.find_bone(forearm_bone) >= 0:
+			var forearm := _create_bone_attachment(forearm_bone)
+			var forearm_sleeve := _add_character_capsule(forearm, 6.2, 28.0, Vector3(0.0, 13.0, 0.0), sleeve_trim)
+			forearm_sleeve.name = side + "PoliceForearmSleeve"
+			var forearm_guard := _add_character_box(forearm, Vector3(8.5, 13.0, 3.0), Vector3(0.0, 12.0, 5.0), guard_material)
+			forearm_guard.name = side + "ForearmGuard"
 
-		var hand := _create_bone_attachment(side + "Hand")
-		var glove := MeshInstance3D.new()
-		var glove_mesh := SphereMesh.new()
-		glove_mesh.radius = 7.8
-		glove_mesh.height = 15.6
-		glove.mesh = glove_mesh
-		glove.scale = Vector3(1.0, 0.75, 1.15)
-		glove.material_override = glove_material
-		glove.name = side + "TacticalGlove"
-		hand.add_child(glove)
-		arm_gear_nodes.append(forearm)
-		arm_gear_nodes.append(hand)
+		var hand_bone: String = side + "Hand"
+		if model_skeleton.find_bone(hand_bone) >= 0:
+			var hand := _create_bone_attachment(hand_bone)
+			var glove := MeshInstance3D.new()
+			var glove_mesh := SphereMesh.new()
+			glove_mesh.radius = 7.8
+			glove_mesh.height = 15.6
+			glove.mesh = glove_mesh
+			glove.scale = Vector3(1.0, 0.75, 1.15)
+			glove.material_override = glove_material
+			glove.name = side + "PoliceDutyGlove"
+			hand.add_child(glove)
+			arm_gear_nodes.append(forearm if is_instance_valid(forearm) else upper if is_instance_valid(upper) else hand)
+			arm_gear_nodes.append(hand)
 
+	# Shoulder tabs and restrained silver rank bars make the uniform read as police.
 	for side_x in [-0.245, 0.245]:
-		var shoulder_pad := _add_character_sphere(character_root, Vector3(side_x, 1.405, -0.01), Vector3(0.17, 0.12, 0.16), uniform_material)
-		shoulder_pad.name = "ShoulderArmor"
-		var shoulder_trim := _add_character_sphere(character_root, Vector3(side_x, 1.39, -0.115), Vector3(0.13, 0.075, 0.045), sleeve_trim)
-		shoulder_trim.name = "ShoulderArmorTrim"
+		var shoulder_tab := _add_character_sphere(character_root, Vector3(side_x, 1.405, -0.01), Vector3(0.17, 0.12, 0.15), uniform_material)
+		shoulder_tab.name = "PoliceShoulderTab"
+		var rank_bar := _add_character_box(character_root, Vector3(0.075, 0.014, 0.014), Vector3(side_x, 1.435, -0.105), metal_material)
+		rank_bar.name = "PoliceShoulderRank"
 
-	# Reinforced knees and utility pouches add detail to the original trousers.
-	for side_x in [-0.105, 0.105]:
-		var knee_pad := _add_character_sphere(character_root, Vector3(side_x, 0.43, -0.125), Vector3(0.105, 0.10, 0.055), guard_material)
-		knee_pad.name = "KneeGuard"
-		var thigh_pouch := _add_character_box(character_root, Vector3(0.10, 0.16, 0.075), Vector3(side_x * 1.8, 0.73, -0.14), uniform_material)
-		thigh_pouch.name = "ThighUtilityPouch"
-		_add_character_box(character_root, Vector3(0.055, 0.018, 0.012), Vector3(side_x * 1.8, 0.79, -0.182), metal_material)
-
-	# Replace the exposed casual shorts/feet look with proper field trousers
-	# and rugged combat boots. Every piece follows its own leg bone so the
-	# clothing stays aligned during the imported walk/run animations.
-	var trouser_material := _character_material(Color(0.075, 0.105, 0.078), 0.96)
-	var trouser_trim := _character_material(Color(0.12, 0.15, 0.105), 0.92)
-	var boot_material := _character_material(Color(0.035, 0.042, 0.038), 0.84)
-	var boot_sole_material := _character_material(Color(0.018, 0.022, 0.020), 0.98)
+	# Overlapping bone-following trouser legs close the knee and calf gaps.
+	# The extended lower panels deliberately run into the boot tops so bare
+	# skin cannot peek through while the original walk/run clips are playing.
 	for side in ["Left", "Right"]:
 		var upper_leg_bone: String = side + "UpLeg"
 		if model_skeleton.find_bone(upper_leg_bone) >= 0:
 			var upper_leg := _create_bone_attachment(upper_leg_bone)
-			var field_trouser := _add_character_capsule(upper_leg, 8.6, 43.0, Vector3(0.0, 20.0, 0.0), trouser_material)
-			field_trouser.name = side + "CombatTrouser"
-			var cargo_pocket := _add_character_box(upper_leg, Vector3(10.5, 13.0, 5.0), Vector3(7.0, 17.0, -1.5), trouser_trim)
-			cargo_pocket.name = side + "CargoPocket"
+			var upper_trouser := _add_character_capsule(upper_leg, 9.2, 58.0, Vector3(0.0, 24.0, 0.0), trouser_material)
+			upper_trouser.name = side + "FullLengthTrouserUpper"
+			var outer_seam := _add_character_box(upper_leg, Vector3(1.2, 50.0, 1.0), Vector3(8.6, 24.0, 0.0), trouser_trim)
+			outer_seam.name = side + "PoliceTrouserOuterSeam"
+			var cargo_pocket := _add_character_box(upper_leg, Vector3(10.5, 13.0, 4.2), Vector3(7.0, 25.0, 4.5), trouser_trim)
+			cargo_pocket.name = side + "PoliceTrouserCargoPocket"
 
 		var lower_leg_bone: String = side + "Leg"
 		if model_skeleton.find_bone(lower_leg_bone) >= 0:
 			var lower_leg := _create_bone_attachment(lower_leg_bone)
-			var trouser_cuff := _add_character_capsule(lower_leg, 7.2, 42.0, Vector3(0.0, 20.0, 0.0), trouser_material)
-			trouser_cuff.name = side + "CombatTrouserLower"
-			var shin_guard := _add_character_box(lower_leg, Vector3(12.5, 17.0, 4.0), Vector3(0.0, 21.0, -5.0), guard_material)
-			shin_guard.name = side + "ShinGuard"
+			var lower_trouser := _add_character_capsule(lower_leg, 8.8, 60.0, Vector3(0.0, 28.0, 0.0), trouser_material)
+			lower_trouser.name = side + "FullLengthTrouserLower"
+			var lower_seam := _add_character_box(lower_leg, Vector3(1.2, 52.0, 1.0), Vector3(8.0, 28.0, 0.0), trouser_trim)
+			lower_seam.name = side + "PoliceTrouserLowerSeam"
+			var knee_pad := _add_character_box(lower_leg, Vector3(13.0, 13.0, 4.0), Vector3(0.0, 5.0, 7.0), guard_material)
+			knee_pad.name = side + "PoliceKneeGuard"
 
 		var foot_bone: String = side + "Foot"
 		if model_skeleton.find_bone(foot_bone) >= 0:
 			var foot := _create_bone_attachment(foot_bone)
-			var boot_upper := _add_character_capsule(foot, 7.2, 18.0, Vector3(0.0, 0.0, 3.5), boot_material)
-			boot_upper.name = side + "CombatBootUpper"
+			var boot_upper := _add_character_capsule(foot, 8.0, 20.0, Vector3(0.0, 0.0, 4.0), boot_material)
+			boot_upper.name = side + "PoliceCombatBootUpper"
 			boot_upper.rotation.x = PI * 0.5
-			var boot_toe := _add_character_sphere(foot, Vector3(0.0, -1.5, 10.0), Vector3(0.16, 0.095, 0.20), boot_material)
-			boot_toe.name = side + "CombatBootToe"
-			var boot_sole := _add_character_box(foot, Vector3(14.5, 3.0, 25.0), Vector3(0.0, -5.0, 5.0), boot_sole_material)
-			boot_sole.name = side + "CombatBootSole"
+			var boot_toe := _add_character_sphere(foot, Vector3(0.0, -1.5, 10.0), Vector3(0.17, 0.10, 0.21), boot_material)
+			boot_toe.name = side + "PoliceCombatBootToe"
+			var boot_sole := _add_character_box(foot, Vector3(15.5, 3.2, 27.0), Vector3(0.0, -5.0, 5.0), boot_sole_material)
+			boot_sole.name = side + "PoliceCombatBootSole"
+
+	# A patrol cap, attached to the animated head instead of floating above it.
+	if model_skeleton.find_bone("Head") >= 0:
+		var head := _create_bone_attachment("Head")
+		var cap := MeshInstance3D.new()
+		cap.name = "PolicePatrolCap"
+		var cap_mesh := CylinderMesh.new()
+		cap_mesh.top_radius = 11.0
+		cap_mesh.bottom_radius = 14.0
+		cap_mesh.height = 8.0
+		cap_mesh.radial_segments = 24
+		cap.mesh = cap_mesh
+		cap.position = Vector3(0.0, 8.0, 0.0)
+		cap.material_override = guard_material
+		head.add_child(cap)
+		var cap_brim := _add_character_box(head, Vector3(28.0, 2.2, 16.0), Vector3(0.0, 5.0, 10.0), guard_material)
+		cap_brim.name = "PoliceCapBrim"
+		var cap_band := _add_character_box(head, Vector3(25.0, 2.0, 2.0), Vector3(0.0, 5.0, -1.0), uniform_material)
+		cap_band.name = "PoliceCapBand"
+		var cap_badge := _add_character_sphere(head, Vector3(0.0, 8.0, 13.5), Vector3(3.8, 3.8, 1.2), metal_material)
+		cap_badge.name = "PoliceCapBadge"
 
 
 func _create_bone_attachment(bone_name: String) -> BoneAttachment3D:
