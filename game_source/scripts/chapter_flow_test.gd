@@ -57,7 +57,21 @@ func _run_chapter_flow_test() -> void:
 			push_error("TRADITIONAL_CHINESE_FONT_TEST_FAILED: backpack slot %d is not using the bundled font" % slot_index)
 			quit(1)
 			return
-	print("TRADITIONAL_CHINESE_FONT_TEST_OK: static Taiwan Traditional Chinese font applied to each backpack slot")
+	# Every runtime label (health, objectives, interaction prompts, feedback,
+	# chapter headings) and button must directly use the bundled font.
+	var checked_text_controls := 0
+	for control_type in ["Label", "Button"]:
+		for text_control in hud_control.find_children("*", control_type, true, false):
+			if text_control is Control and (text_control as Control).get_theme_font("font") != ui_font_file:
+				push_error("TRADITIONAL_CHINESE_FONT_TEST_FAILED: %s '%s' is missing the bundled font" % [control_type, text_control.name])
+				quit(1)
+				return
+			checked_text_controls += 1
+	if checked_text_controls < 12:
+		push_error("TRADITIONAL_CHINESE_FONT_TEST_FAILED: too few HUD text controls were checked")
+		quit(1)
+		return
+	print("TRADITIONAL_CHINESE_FONT_TEST_OK: static Taiwan Traditional Chinese font applied to %d labels and buttons" % checked_text_controls)
 
 	var player := game.get("player") as CharacterBody3D
 	if not is_instance_valid(player):
