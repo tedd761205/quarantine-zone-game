@@ -127,10 +127,15 @@ func _notification(what: int) -> void:
 		keyboard_move_vector = Vector2.ZERO
 		sprint_pressed = false
 
+func _apply_camera_motion(relative_motion: Vector2) -> void:
+	# Dragging the mouse right turns the view and the character's forward
+	# movement basis to the right (positive yaw).
+	camera_yaw = wrapf(camera_yaw + relative_motion.x * 0.006, -PI, PI)
+	camera_pitch = clampf(camera_pitch - relative_motion.y * 0.003, -0.12, 0.22)
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
-		camera_yaw = wrapf(camera_yaw - event.relative.x * 0.006, -PI, PI)
-		camera_pitch = clampf(camera_pitch - event.relative.y * 0.003, -0.12, 0.22)
+		_apply_camera_motion(event.relative)
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key_code: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
 		if key_code == KEY_R:
