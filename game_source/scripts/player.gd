@@ -108,19 +108,21 @@ func _physics_process(delta: float) -> void:
 	var current_speed := current_horizontal.length()
 
 	if input_strength > 0.08 and direction.length_squared() > 0.01:
-		var target_yaw := atan2(direction.x, -direction.z)
-		# Steer the body and movement vector together. This prevents the old
-		# behavior where velocity snapped sideways while the character turned
-		# slowly, which looked like skating or walking sideways.
+		# The imported survivor mesh is corrected with a local 180-degree
+		# rotation (see _build_character_model). Godot's positive Y rotation
+		# turns its -Z forward axis toward -X, so left (-X) input must increase
+		# body yaw and right (+X) input must decrease it.
+		var target_yaw := atan2(-direction.x, -direction.z)
+		# Steer body and velocity using the same visual-forward convention.
 		var current_yaw := rotation.y
 		if current_speed > 0.12:
-			current_yaw = atan2(current_horizontal.x, -current_horizontal.y)
+			current_yaw = atan2(-current_horizontal.x, -current_horizontal.y)
 		var turn_rate := 6.5 if is_sprinting else 9.0
 		if current_speed <= 0.12:
 			turn_rate = 11.0
 		var steered_yaw := rotate_toward(current_yaw, target_yaw, turn_rate * delta)
 		rotation.y = steered_yaw
-		var steered_direction := Vector2(sin(steered_yaw), -cos(steered_yaw))
+		var steered_direction := Vector2(-sin(steered_yaw), -cos(steered_yaw))
 		var next_speed := move_toward(current_speed, target_speed, movement_acceleration * delta)
 		current_horizontal = steered_direction * next_speed
 	else:
