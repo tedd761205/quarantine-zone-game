@@ -20,24 +20,15 @@ var backpack_slots: Array[Button] = []
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_apply_ui_font()
 
 	chapter_label = _make_label(Vector2(24.0, 14.0), 15, Color(0.72, 0.77, 0.68))
 	chapter_label.text = "QUARANTINE ZONE  /  ZERO WARD"
 	add_child(chapter_label)
 
-	# Desktop gets concise keyboard/mouse guidance; touch devices keep the
-	# virtual joystick and action buttons instead.
+	# Desktop shortcuts stay visible in a compact two-line card at the top-right.
 	if not DisplayServer.is_touchscreen_available():
-		control_hint_label = _make_label(Vector2.ZERO, 14, Color(0.78, 0.84, 0.80))
-		control_hint_label.text = "WASD 移動  ·  Shift 跑步  ·  右鍵視角  ·  左鍵射擊  ·  R 換彈  ·  E 互動  ·  1 散彈槍 / 2 手槍  ·  TAB 背包 / H 醫療包"
-		control_hint_label.anchor_left = 1.0
-		control_hint_label.anchor_right = 1.0
-		control_hint_label.offset_left = -650.0
-		control_hint_label.offset_right = -20.0
-		control_hint_label.offset_top = 15.0
-		control_hint_label.offset_bottom = 40.0
-		control_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		add_child(control_hint_label)
+		_build_desktop_shortcuts()
 
 		var desktop_fire_button := Button.new()
 		desktop_fire_button.name = "DesktopFireButton"
@@ -103,6 +94,52 @@ func _ready() -> void:
 	_build_backpack_panel()
 	set_process(true)
 
+func _apply_ui_font() -> void:
+	# The browser build bundles this Taiwan Traditional Chinese subset so UI
+	# text does not depend on fonts installed on the player's computer.
+	var font_file := load("res://assets/fonts/NotoSansTC-VF.ttf") as FontFile
+	if font_file == null:
+		push_warning("Traditional Chinese UI font is missing; using engine fallback")
+		return
+	var variation := FontVariation.new()
+	variation.base_font = font_file
+	var text_server := TextServerManager.get_primary_interface()
+	variation.variation_opentype = {text_server.name_to_tag("wght"): 500}
+	add_theme_font_override("font", variation)
+
+func _build_desktop_shortcuts() -> void:
+	var panel := PanelContainer.new()
+	panel.name = "DesktopShortcutPanel"
+	panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	panel.offset_left = -410.0
+	panel.offset_top = 14.0
+	panel.offset_right = -20.0
+	panel.offset_bottom = 88.0
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.025, 0.045, 0.042, 0.84)
+	panel_style.border_color = Color(0.48, 0.53, 0.43, 0.72)
+	panel_style.set_border_width_all(1)
+	panel_style.set_corner_radius_all(9)
+	panel_style.content_margin_left = 12.0
+	panel_style.content_margin_right = 12.0
+	panel_style.content_margin_top = 7.0
+	panel_style.content_margin_bottom = 7.0
+	panel.add_theme_stylebox_override("panel", panel_style)
+	add_child(panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 4)
+	panel.add_child(column)
+	var heading := _make_label(Vector2.ZERO, 11, Color(0.78, 0.68, 0.43))
+	heading.text = "操作提示  /  QUICK CONTROLS"
+	column.add_child(heading)
+	control_hint_label = _make_label(Vector2.ZERO, 12, Color(0.86, 0.90, 0.84))
+	control_hint_label.text = "WASD 移動  ·  Shift 跑步  ·  右鍵轉視角  ·  左鍵開火"
+	column.add_child(control_hint_label)
+	var second_row := _make_label(Vector2.ZERO, 12, Color(0.86, 0.90, 0.84))
+	second_row.text = "R 換彈  ·  E 互動  ·  Q 切槍  ·  Tab 背包  ·  H 醫療包"
+	column.add_child(second_row)
+
 func _toggle_backpack() -> void:
 	if is_instance_valid(game_manager) and game_manager.has_method("toggle_backpack"):
 		game_manager.call("toggle_backpack")
@@ -150,7 +187,7 @@ func _build_backpack_panel() -> void:
 		var slot := Button.new()
 		slot.custom_minimum_size = Vector2(96.0, 66.0)
 		slot.focus_mode = Control.FOCUS_NONE
-		slot.add_theme_font_size_override("font_size", 14)
+		slot.add_theme_font_size_override("font_size", 12)
 		if index == 0:
 			slot.text = "醫療包 ×0\n點擊使用 [H]"
 			slot.pressed.connect(_use_medkit)
