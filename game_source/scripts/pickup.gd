@@ -130,9 +130,9 @@ func try_collect_from_player(body: Node) -> void:
 	# remains inside range, instead of repeatedly spamming the HUD each frame.
 	var resource_full := false
 	var notice := ""
-	if supply_type == "medkit" and int(body.get("health")) >= 100:
+	if supply_type == "medkit" and is_instance_valid(game_manager) and int(game_manager.get("inventory_medkits")) >= 5:
 		resource_full = true
-		notice = "HEALTH FULL — SAVE FIRST AID"
+		notice = "BACKPACK FULL — MEDKIT LIMIT 5"
 	elif supply_type == "ammo" and int(body.get("reserve_ammo")) >= 48:
 		resource_full = true
 		notice = "SHELL RESERVE FULL"
