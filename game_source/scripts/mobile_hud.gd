@@ -109,9 +109,9 @@ func _build_backpack_panel() -> void:
 	backpack_panel = PanelContainer.new()
 	backpack_panel.name = "BackpackPanel"
 	backpack_panel.set_anchors_preset(Control.PRESET_CENTER)
-	backpack_panel.position = Vector2(-250.0, -205.0)
-	backpack_panel.size = Vector2(500.0, 410.0)
-	backpack_panel.custom_minimum_size = Vector2(500.0, 410.0)
+	backpack_panel.position = Vector2(-180.0, -205.0)
+	backpack_panel.size = Vector2(360.0, 410.0)
+	backpack_panel.custom_minimum_size = Vector2(360.0, 410.0)
 	backpack_panel.visible = false
 	backpack_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var panel_style := StyleBoxFlat.new()
@@ -140,13 +140,13 @@ func _build_backpack_panel() -> void:
 	summary.add_theme_color_override("font_color", Color(0.76, 0.82, 0.75))
 	column.add_child(summary)
 	var grid := GridContainer.new()
-	grid.columns = 4
+	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	column.add_child(grid)
 	for index in range(12):
 		var slot := Button.new()
-		slot.custom_minimum_size = Vector2(104.0, 76.0)
+		slot.custom_minimum_size = Vector2(96.0, 70.0)
 		slot.focus_mode = Control.FOCUS_NONE
 		slot.add_theme_font_size_override("font_size", 14)
 		if index == 0:
@@ -177,7 +177,7 @@ func set_backpack_data(medkits: int, capacity: int, reserve: int) -> void:
 		return
 	var summary := backpack_panel.find_child("BackpackSummary", true, false) as Label
 	if is_instance_valid(summary):
-		var used := 1 if medkits > 0 else 0
+		var used := (1 if medkits > 0 else 0) + (1 if reserve > 0 else 0)
 		summary.text = "容量 %d / %d    ·    醫療包 %d    ·    備用彈藥 %d" % [used, capacity, medkits, reserve]
 	if backpack_slots.size() >= 1:
 		backpack_slots[0].text = "醫療包 ×%d\n點擊使用 [H]" % medkits if medkits > 0 else "醫療包\n目前沒有"
