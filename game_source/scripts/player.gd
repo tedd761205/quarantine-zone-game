@@ -398,18 +398,56 @@ func _build_skeletal_uniform_layers() -> void:
 		var lower_seam := _add_character_box(lower_leg, Vector3(1.3, lower_capsule.height - 5.0, 1.2), lower_trouser.position + lower_trouser.quaternion * Vector3(8.2, 0.0, 0.0), trouser_trim)
 		lower_seam.quaternion = lower_trouser.quaternion
 		lower_seam.name = side + "PoliceTrouserLowerSeam"
+		# A full-circumference fabric knee sleeve closes the rear knee gap.
+		# It follows the shin direction and overlaps the upper and lower panels.
+		var shin_direction: Vector3 = lower_trouser.get_meta("coverage_direction")
+		var knee_rear_cover := _add_character_capsule(lower_leg, 14.5, 38.0, shin_direction * 7.0, trouser_material)
+		knee_rear_cover.quaternion = lower_trouser.quaternion
+		knee_rear_cover.name = side + "PoliceKneeRearCoverage"
+
 		var knee_pad := _add_character_box(lower_leg, Vector3(13.0, 13.0, 4.0), lower_trouser.position - lower_trouser.quaternion * Vector3(0.0, lower_capsule.height * 0.43, -7.0), guard_material)
 		knee_pad.quaternion = lower_trouser.quaternion
 		knee_pad.name = side + "PoliceKneeGuard"
 
+		# Construct a proper boot around the measured ankle-to-toe vector.
+		# The previous capsule was rotated across the foot, so it did not read
+		# as footwear in the rendered character.
 		var foot := _create_bone_attachment(foot_bone)
-		var boot_upper := _add_character_capsule(foot, 8.0, 20.0, Vector3(0.0, 0.0, 4.0), boot_material)
-		boot_upper.name = side + "PoliceCombatBootUpper"
-		boot_upper.rotation.x = PI * 0.5
-		var boot_toe := _add_character_sphere(foot, Vector3(0.0, -1.5, 10.0), Vector3(0.17, 0.10, 0.21), boot_material)
-		boot_toe.name = side + "PoliceCombatBootToe"
-		var boot_sole := _add_character_box(foot, Vector3(15.5, 3.2, 27.0), Vector3(0.0, -5.0, 5.0), boot_sole_material)
-		boot_sole.name = side + "PoliceCombatBootSole"
+		var toe_bone_name: String = side + "ToeBase"
+		var toe_index: int = model_skeleton.find_bone(toe_bone_name)
+		if toe_index >= 0:
+			var foot_rest: Transform3D = model_skeleton.get_bone_global_pose(foot_index)
+			var toe_rest: Transform3D = model_skeleton.get_bone_global_pose(toe_index)
+			var foot_basis: Basis = foot_rest.basis.orthonormalized()
+			var foot_forward: Vector3 = (foot_basis.inverse() * (toe_rest.origin - foot_rest.origin)).normalized()
+			var foot_up: Vector3 = (foot_basis.inverse() * Vector3.UP)
+			foot_up = (foot_up - foot_forward * foot_up.dot(foot_forward)).normalized()
+			var foot_right: Vector3 = foot_up.cross(foot_forward).normalized()
+			foot_up = foot_forward.cross(foot_right).normalized()
+			var shoe_basis := Basis(foot_right, foot_up, foot_forward)
+			var foot_length: float = foot_rest.origin.distance_to(toe_rest.origin)
+			var shoe_length: float = maxf(foot_length + 18.0, 28.0)
+			var shoe_center: Vector3 = foot_forward * (foot_length * 0.5) + foot_up * -2.0
+
+			var boot_upper := _add_character_box(foot, Vector3(18.0, 11.0, shoe_length), shoe_center, boot_material)
+			boot_upper.basis = shoe_basis
+			boot_upper.name = side + "PoliceCombatBootUpper"
+			boot_upper.set_meta("foot_forward", foot_forward)
+			boot_upper.set_meta("foot_length", foot_length)
+
+			var boot_ankle := _add_character_box(foot, Vector3(18.0, 17.0, 13.0), foot_up * 7.0 + foot_forward * -2.0, boot_material)
+			boot_ankle.basis = shoe_basis
+			boot_ankle.name = side + "PoliceCombatBootAnkle"
+
+			var boot_toe := _add_character_sphere(foot, foot_forward * (foot_length + 4.0) + foot_up * -2.0, Vector3(9.0, 6.0, 8.0), boot_material)
+			boot_toe.basis = shoe_basis
+			boot_toe.name = side + "PoliceCombatBootToe"
+
+			var boot_sole := _add_character_box(foot, Vector3(19.5, 3.5, shoe_length + 2.0), shoe_center + foot_up * -6.3, boot_sole_material)
+			boot_sole.basis = shoe_basis
+			boot_sole.name = side + "PoliceCombatBootSole"
+		else:
+			push_error("POLICE BOOT RIG ERROR: missing toe bone " + toe_bone_name)
 
 	# A patrol cap, attached to the animated head instead of floating above it.
 	if model_skeleton.find_bone("Head") >= 0:

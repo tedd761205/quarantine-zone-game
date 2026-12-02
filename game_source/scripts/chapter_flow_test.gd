@@ -219,6 +219,40 @@ func _run_chapter_flow_test() -> void:
 				push_error("POLICE_UNIFORM_TEST_FAILED: %s cover lacks overlap/width on %s segment" % [side, start_name])
 				quit(1)
 				return
+			var knee_sleeve := attachment.get_node_or_null(side + "PoliceKneeRearCoverage") as MeshInstance3D
+			if start_name == side + "Leg":
+				knee_sleeve = attachment.get_node_or_null(side + "PoliceKneeRearCoverage") as MeshInstance3D
+				if not is_instance_valid(knee_sleeve) or not (knee_sleeve.mesh is CapsuleMesh):
+					push_error("POLICE_UNIFORM_TEST_FAILED: %s rear knee coverage sleeve is missing" % side)
+					quit(1)
+					return
+				var knee_sleeve_shape := knee_sleeve.mesh as CapsuleMesh
+				if knee_sleeve_shape.radius < 14.0 or knee_sleeve_shape.height < 36.0:
+					push_error("POLICE_UNIFORM_TEST_FAILED: %s rear knee sleeve is too small to cover the joint" % side)
+					quit(1)
+		var foot_attachment := model_skeleton.get_node_or_null(side + "FootGear") as BoneAttachment3D
+		if not is_instance_valid(foot_attachment):
+			push_error("POLICE_BOOT_TEST_FAILED: %s foot attachment is missing" % side)
+			quit(1)
+			return
+		var boot_upper := foot_attachment.get_node_or_null(side + "PoliceCombatBootUpper") as MeshInstance3D
+		var boot_ankle := foot_attachment.get_node_or_null(side + "PoliceCombatBootAnkle") as MeshInstance3D
+		var boot_sole := foot_attachment.get_node_or_null(side + "PoliceCombatBootSole") as MeshInstance3D
+		if not is_instance_valid(boot_upper) or not is_instance_valid(boot_ankle) or not is_instance_valid(boot_sole):
+			push_error("POLICE_BOOT_TEST_FAILED: %s visible boot upper, ankle and sole are not all present" % side)
+			quit(1)
+			return
+		if not (boot_upper.mesh is BoxMesh) or not (boot_sole.mesh is BoxMesh):
+			push_error("POLICE_BOOT_TEST_FAILED: %s boot geometry is not a solid shoe/sole" % side)
+			quit(1)
+			return
+		var upper_box := boot_upper.mesh as BoxMesh
+		var sole_box := boot_sole.mesh as BoxMesh
+		var foot_forward: Vector3 = boot_upper.get_meta("foot_forward")
+		if upper_box.size.x < 17.0 or upper_box.size.y < 10.0 or upper_box.size.z < 25.0 or sole_box.size.x < 19.0 or sole_box.size.y < 3.0 or foot_forward.length() < 0.99 or (boot_upper.basis.z.normalized()).dot(foot_forward) < 0.995:
+			push_error("POLICE_BOOT_TEST_FAILED: %s footwear does not cover the measured foot direction and sole" % side)
+			quit(1)
+			return
 	if not is_instance_valid(model_skeleton.get_node_or_null("HeadGear/PolicePatrolCap")):
 		push_error("POLICE_UNIFORM_TEST_FAILED: police patrol cap is missing from the animated head")
 		quit(1)
@@ -250,7 +284,8 @@ func _run_chapter_flow_test() -> void:
 			push_error("SURVIVOR_TEST_FAILED: shotgun grip target is not in the scene tree")
 			quit(1)
 			return
-	print("POLICE_UNIFORM_TEST_OK: both legs, thigh/shin cloth capsules align with measured hip-knee-ankle vectors, sufficient overlap, police markings and patrol cap")
+	print("POLICE_UNIFORM_TEST_OK: both legs, measured hip-knee-ankle trouser alignment, full rear knee sleeves, police markings and patrol cap")
+	print("POLICE_BOOT_TEST_OK: both feet have an aligned boot upper, ankle shaft, toe cap and solid sole")
 	print("SURVIVOR_GEAR_TEST_OK: skinned mesh, moving sleeves, duty gloves, walk/run, two-hand weapon IK")
 	print("CHAPTER_TEST_STAGE: survivor gear verified")
 
