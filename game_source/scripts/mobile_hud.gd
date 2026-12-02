@@ -301,6 +301,7 @@ func _build_pause_overlay() -> void:
 	column.add_child(divider_line)
 
 	var continue_button := _make_pause_button("繼續遊戲  /  RESUME", _resume_game)
+	continue_button.name = "ResumeButton"
 	column.add_child(continue_button)
 	pause_action_buttons.append(continue_button)
 
