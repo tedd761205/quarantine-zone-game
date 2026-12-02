@@ -45,7 +45,7 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 	game.call("set_game_paused", false)
-	if get_tree().paused or pause_overlay.visible or not pause_button.visible:
+	if paused or pause_overlay.visible or not pause_button.visible:
 		push_error("PAUSE_TEST_FAILED: resume did not restore gameplay and hide pause overlay")
 		quit(1)
 		return
