@@ -811,6 +811,7 @@ func reload_weapon() -> void:
 		return
 
 	is_reloading = true
+	_play_reload_animation()
 	var loaded := 0
 	while ammo < 6 and reserve_ammo > 0:
 		await get_tree().create_timer(0.38).timeout
@@ -830,6 +831,15 @@ func reload_weapon() -> void:
 		_report_reload_result("NO RESERVE SHELLS")
 	if game_manager and game_manager.has_method("on_player_status_changed"):
 		game_manager.call("on_player_status_changed")
+
+func _play_reload_animation() -> void:
+	if not is_instance_valid(gun_visual):
+		return
+	var tween := create_tween()
+	tween.tween_property(gun_visual, "position", gun_rest_position + Vector3(0.0, -0.20, 0.12), 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	tween.parallel().tween_property(gun_visual, "rotation", Vector3(-0.16, 0.035, 0.0), 0.18)
+	tween.tween_property(gun_visual, "position", gun_rest_position, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(gun_visual, "rotation", Vector3.ZERO, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 func _report_reload_result(message: String) -> void:
 	if game_manager and game_manager.has_method("on_player_reload_feedback"):
