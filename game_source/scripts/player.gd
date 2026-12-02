@@ -690,7 +690,7 @@ func _fire_weapon() -> void:
 					enemy_targets[pistol_target_id] = pistol_collider
 					enemy_impact_positions.append(center_impact)
 				else:
-				world_impact_positions.append(center_impact)
+					world_impact_positions.append(center_impact)
 			elif is_instance_valid(assisted_target):
 				var assisted_pistol_id := assisted_target.get_instance_id()
 				damage_by_enemy[assisted_pistol_id] = 4
