@@ -129,6 +129,46 @@ func request_player_reload() -> void:
 	if not game_finished and is_instance_valid(player):
 		player.call("reload_weapon")
 
+func toggle_backpack() -> void:
+	backpack_open = not backpack_open
+	if is_instance_valid(hud):
+		hud.call("set_backpack_open", backpack_open)
+		_update_backpack_hud()
+
+func on_supply_collected(supply_type: String, amount: int) -> bool:
+	if supply_type == "medkit":
+		if inventory_medkits >= 5:
+			_set_feedback("醫療包已達攜帶上限（5 個）", 1.8)
+			return false
+		inventory_medkits += 1
+		_set_feedback("已收進背包：醫療包 ×1（按 H 使用）", 2.0)
+		_update_backpack_hud()
+		return true
+	if is_instance_valid(player) and player.has_method("apply_supply"):
+		return bool(player.call("apply_supply", supply_type, amount))
+	return false
+
+func use_inventory_item(item_id: String) -> void:
+	if item_id != "medkit":
+		return
+	if inventory_medkits <= 0:
+		_set_feedback("背包裡沒有醫療包", 1.5)
+		return
+	if not is_instance_valid(player) or int(player.get("health")) >= 100:
+		_set_feedback("目前不需要使用醫療包", 1.5)
+		return
+	inventory_medkits -= 1
+	var recovered := mini(35, 100 - int(player.get("health")))
+	player.set("health", int(player.get("health")) + recovered)
+	_set_feedback("使用醫療包，恢復 %d HP" % recovered, 2.0)
+	_update_hud()
+	_update_backpack_hud()
+
+func _update_backpack_hud() -> void:
+	if is_instance_valid(hud):
+		var reserve := int(player.get("reserve_ammo")) if is_instance_valid(player) else 0
+		hud.call("set_backpack_data", inventory_medkits, inventory_capacity, reserve)
+
 func request_interact() -> void:
 	if game_finished:
 		return
