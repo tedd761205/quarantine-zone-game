@@ -381,11 +381,14 @@ func _build_skeletal_uniform_layers() -> void:
 		var lower_leg_bone: String = side + "Leg"
 		if model_skeleton.find_bone(lower_leg_bone) >= 0:
 			var lower_leg := _create_bone_attachment(lower_leg_bone)
-			var lower_trouser := _add_character_capsule(lower_leg, 8.8, 60.0, Vector3(0.0, 28.0, 0.0), trouser_material)
+			# Unlike the thigh bone, the shin bone's local +Y points upward.
+			# Place the garment in -Y so it actually covers the calf and overlaps
+			# the combat boot, rather than sitting above the knee.
+			var lower_trouser := _add_character_capsule(lower_leg, 9.8, 68.0, Vector3(0.0, -30.0, 0.0), trouser_material)
 			lower_trouser.name = side + "FullLengthTrouserLower"
-			var lower_seam := _add_character_box(lower_leg, Vector3(1.2, 52.0, 1.0), Vector3(8.0, 28.0, 0.0), trouser_trim)
+			var lower_seam := _add_character_box(lower_leg, Vector3(1.2, 58.0, 1.0), Vector3(8.0, -30.0, 0.0), trouser_trim)
 			lower_seam.name = side + "PoliceTrouserLowerSeam"
-			var knee_pad := _add_character_box(lower_leg, Vector3(13.0, 13.0, 4.0), Vector3(0.0, 5.0, 7.0), guard_material)
+			var knee_pad := _add_character_box(lower_leg, Vector3(13.0, 13.0, 4.0), Vector3(0.0, -4.0, 7.0), guard_material)
 			knee_pad.name = side + "PoliceKneeGuard"
 
 		var foot_bone: String = side + "Foot"
