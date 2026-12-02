@@ -17,6 +17,39 @@ func _run_chapter_flow_test() -> void:
 	await process_frame
 	print("CHAPTER_TEST_STAGE: game ready")
 
+	# Verify the pause overlay remains interactive while the gameplay tree is frozen.
+	var pause_button := hud_control.get_node_or_null("PauseButton") as Button if is_instance_valid(hud_control) else null
+	var pause_overlay := hud_control.get_node_or_null("PauseMenuOverlay") as ColorRect if is_instance_valid(hud_control) else null
+	if not is_instance_valid(pause_button) or not is_instance_valid(pause_overlay):
+		push_error("PAUSE_TEST_FAILED: pause button or overlay is missing")
+		quit(1)
+		return
+	var pause_enemy_list := get_nodes_in_group("infected")
+	if pause_enemy_list.is_empty():
+		push_error("PAUSE_TEST_FAILED: no infected available for freeze test")
+		quit(1)
+		return
+	var pause_player := game.get("player") as CharacterBody3D
+	var pause_enemy := pause_enemy_list[0] as Node3D
+	var player_position_before_pause := pause_player.global_position
+	var enemy_position_before_pause := pause_enemy.global_position
+	game.call("set_game_paused", true)
+	if not get_tree().paused or not pause_overlay.visible or hud_control.process_mode != Node.PROCESS_MODE_ALWAYS:
+		push_error("PAUSE_TEST_FAILED: scene tree did not pause or pause UI is not always-processing")
+		quit(1)
+		return
+	await process_frame
+	if pause_player.global_position.distance_to(player_position_before_pause) > 0.001 or pause_enemy.global_position.distance_to(enemy_position_before_pause) > 0.001:
+		push_error("PAUSE_TEST_FAILED: player or infected moved while paused")
+		quit(1)
+		return
+	game.call("set_game_paused", false)
+	if get_tree().paused or pause_overlay.visible or not pause_button.visible:
+		push_error("PAUSE_TEST_FAILED: resume did not restore gameplay and hide pause overlay")
+		quit(1)
+		return
+	print("PAUSE_TEST_OK: player and infected freeze; always-processing pause UI resumes the chapter")
+
 	# Verify horizontal camera drag and camera-relative movement share one
 	# coordinate convention: right drag -> positive yaw -> forward points +X.
 	game.set("camera_yaw", 0.0)
