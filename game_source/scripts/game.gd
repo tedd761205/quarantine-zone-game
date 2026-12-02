@@ -543,6 +543,7 @@ func _spawn_infected() -> void:
 func _spawn_pickups() -> void:
 	_create_pickup("TriageMedicalKit", "medkit", 35, Vector3(-11.4, 0.0, 6.0))
 	_create_pickup("StorageShellCache", "ammo", 24, Vector3(11.3, 0.0, -6.8))
+	_create_pickup("StoragePistolAmmo", "pistol_ammo", 24, Vector3(12.8, 0.0, -10.2))
 
 func _create_pickup(item_name: String, supply_type: String, amount: int, spawn_position: Vector3) -> void:
 	var pickup := Area3D.new()
