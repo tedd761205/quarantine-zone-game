@@ -561,20 +561,87 @@ func request_fire() -> void:
 		_fire_weapon()
 
 
-func _fire_weapon() -> void:
-	fire_cooldown = 0.72
-	if ammo <= 0:
-		_report_reload_result("NO SHELLS — PRESS R TO RELOAD")
-		return
+func _get_active_weapon_visual() -> Node3D:
+	return pistol_visual if current_weapon == "pistol" else gun_visual
 
-	ammo -= 1
+func get_active_ammo() -> int:
+	return pistol_ammo if current_weapon == "pistol" else ammo
+
+func get_active_reserve_ammo() -> int:
+	return pistol_reserve_ammo if current_weapon == "pistol" else reserve_ammo
+
+func get_active_weapon_name() -> String:
+	return "手槍" if current_weapon == "pistol" else "散彈槍"
+
+func switch_weapon(weapon_id: String) -> void:
+	if weapon_id not in ["shotgun", "pistol"] or weapon_id == current_weapon:
+		return
+	if is_reloading or is_switching_weapon:
+		_report_reload_result("目前無法切換武器")
+		return
+	is_switching_weapon = true
+	var old_visual := _get_active_weapon_visual()
+	var old_rest := pistol_rest_position if current_weapon == "pistol" else gun_rest_position
+	if is_instance_valid(old_visual):
+		var lower_tween := create_tween()
+		lower_tween.tween_property(old_visual, "position", old_rest + Vector3(0.0, -0.22, 0.12), 0.14).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		lower_tween.parallel().tween_property(old_visual, "rotation", Vector3(-0.18, 0.0, 0.0), 0.14)
+		await lower_tween.finished
+	if not is_inside_tree():
+		return
+	current_weapon = weapon_id
+	if is_instance_valid(gun_visual):
+		gun_visual.visible = current_weapon == "shotgun"
+	if is_instance_valid(pistol_visual):
+		pistol_visual.visible = current_weapon == "pistol"
+	_update_weapon_hand_targets()
+	var new_visual := _get_active_weapon_visual()
+	var new_rest := pistol_rest_position if current_weapon == "pistol" else gun_rest_position
+	if is_instance_valid(new_visual):
+		new_visual.position = new_rest + Vector3(0.0, -0.22, 0.12)
+		new_visual.rotation = Vector3(-0.18, 0.0, 0.0)
+		var raise_tween := create_tween()
+		raise_tween.tween_property(new_visual, "position", new_rest, 0.17).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		raise_tween.parallel().tween_property(new_visual, "rotation", Vector3.ZERO, 0.17).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		await raise_tween.finished
+	is_switching_weapon = false
+	fire_cooldown = 0.25
+	_report_reload_result("已切換：%s" % get_active_weapon_name())
+
+func _update_weapon_hand_targets() -> void:
+	if weapon_ik_targets.size() < 2:
+		return
+	if current_weapon == "pistol":
+		weapon_ik_targets[0].position = pistol_rest_position + Vector3(0.0, -0.10, 0.035)
+		weapon_ik_targets[1].position = pistol_rest_position + Vector3(0.0, -0.075, -0.15)
+	else:
+		weapon_ik_targets[0].position = gun_rest_position + Vector3(0.0, -0.12, 0.08)
+		weapon_ik_targets[1].position = gun_rest_position + Vector3(0.0, -0.065, -0.32)
+
+func request_fire() -> void:
+	if fire_cooldown <= 0.0 and not is_reloading and not is_switching_weapon:
+		_fire_weapon()
+
+func _fire_weapon() -> void:
+	if is_switching_weapon or is_reloading:
+		return
+	fire_cooldown = 0.72 if current_weapon == "shotgun" else 0.34
+	if get_active_ammo() <= 0:
+		_report_reload_result("沒有子彈 — 按 R 換彈")
+		return
+	if current_weapon == "pistol":
+		pistol_ammo -= 1
+	else:
+		ammo -= 1
 	shots_fired += 1
 	var camera := get_viewport().get_camera_3d()
 	if camera:
 		var screen_center := get_viewport().get_visible_rect().size * 0.5
 		var ray_origin := camera.project_ray_origin(screen_center)
 		var aim_direction := camera.project_ray_normal(screen_center)
-		var muzzle_position := gun_visual.to_global(Vector3(0.0, 0.025, -0.99))
+		var active_visual := _get_active_weapon_visual()
+		var muzzle_local := Vector3(0.0, 0.025, -0.99) if current_weapon == "shotgun" else Vector3(0.0, 0.025, -0.43)
+		var muzzle_position := active_visual.to_global(muzzle_local) if is_instance_valid(active_visual) else ray_origin
 		var center_impact := ray_origin + aim_direction * SHOT_RANGE
 		var damage_by_enemy: Dictionary = {}
 		var enemy_targets: Dictionary = {}
@@ -582,73 +649,80 @@ func _fire_weapon() -> void:
 		var world_impact_positions: Array[Vector3] = []
 		var visible_tracer_ends: Array[Vector3] = []
 		last_shot_hit_count = 0
-
-		# A small, line-of-sight aim assist prevents the shotgun from feeling
-		# broken when the reticle sits just beside a narrow enemy collision capsule.
 		var assisted_target := _find_aim_assist_target(ray_origin, aim_direction)
-		if is_instance_valid(assisted_target):
-			var assisted_id := assisted_target.get_instance_id()
-			damage_by_enemy[assisted_id] = 6
-			enemy_targets[assisted_id] = assisted_target
-			enemy_impact_positions.append(assisted_target.global_position + Vector3.UP * 0.95)
-
-		# Nine pellets spread in a cone. Each enemy receives one combined hit
-		# call per shot, avoiding multiple overlapping death callbacks.
-		for pellet_index in range(9):
-			var pellet_direction := aim_direction
-			if pellet_index > 0:
-				var spread_x := randf_range(-0.075, 0.075)
-				var spread_y := randf_range(-0.075, 0.075)
-				pellet_direction = (aim_direction + camera.global_basis.x * spread_x + camera.global_basis.y * spread_y).normalized()
-
-			var pellet_end := ray_origin + pellet_direction * SHOT_RANGE
-			var query := PhysicsRayQueryParameters3D.create(ray_origin, pellet_end)
-			query.exclude = [get_rid()]
-			query.collision_mask = 1
-			var hit := get_world_3d().direct_space_state.intersect_ray(query)
-			if not hit.is_empty():
-				pellet_end = hit.get("position", pellet_end)
-				var collider := hit.get("collider") as Node
-				if collider != null and collider.is_in_group("infected"):
-					var target_id := collider.get_instance_id()
-					damage_by_enemy[target_id] = int(damage_by_enemy.get(target_id, 0)) + 1
-					enemy_targets[target_id] = collider
-					if enemy_impact_positions.size() < 4:
-						enemy_impact_positions.append(pellet_end)
-				elif world_impact_positions.size() < 3:
-					world_impact_positions.append(pellet_end)
-
-			if pellet_index == 0:
-				center_impact = pellet_end
-			elif pellet_index in [2, 4, 6, 8]:
-				visible_tracer_ends.append(pellet_end)
-
+		if current_weapon == "shotgun":
+			if is_instance_valid(assisted_target):
+				var assisted_id := assisted_target.get_instance_id()
+				damage_by_enemy[assisted_id] = 6
+				enemy_targets[assisted_id] = assisted_target
+				enemy_impact_positions.append(assisted_target.global_position + Vector3.UP * 0.95)
+			for pellet_index in range(9):
+				var pellet_direction := aim_direction
+				if pellet_index > 0:
+					var spread_x := randf_range(-0.075, 0.075)
+					var spread_y := randf_range(-0.075, 0.075)
+					pellet_direction = (aim_direction + camera.global_basis.x * spread_x + camera.global_basis.y * spread_y).normalized()
+				var pellet_end := ray_origin + pellet_direction * SHOT_RANGE
+				var query := PhysicsRayQueryParameters3D.create(ray_origin, pellet_end)
+				query.exclude = [get_rid()]
+				query.collision_mask = 1
+				var hit := get_world_3d().direct_space_state.intersect_ray(query)
+				if not hit.is_empty():
+					pellet_end = hit.get("position", pellet_end)
+					var collider := hit.get("collider") as Node
+					if collider != null and collider.is_in_group("infected"):
+						var target_id := collider.get_instance_id()
+						damage_by_enemy[target_id] = int(damage_by_enemy.get(target_id, 0)) + 1
+						enemy_targets[target_id] = collider
+						if enemy_impact_positions.size() < 4:
+							enemy_impact_positions.append(pellet_end)
+					elif world_impact_positions.size() < 3:
+						world_impact_positions.append(pellet_end)
+				if pellet_index == 0:
+					center_impact = pellet_end
+				elif pellet_index in [2, 4, 6, 8]:
+					visible_tracer_ends.append(pellet_end)
+		else:
+			var pistol_query := PhysicsRayQueryParameters3D.create(ray_origin, ray_origin + aim_direction * SHOT_RANGE)
+			pistol_query.exclude = [get_rid()]
+			pistol_query.collision_mask = 1
+			var pistol_hit := get_world_3d().direct_space_state.intersect_ray(pistol_query)
+			if not pistol_hit.is_empty():
+				center_impact = pistol_hit.get("position", center_impact)
+				var pistol_collider := pistol_hit.get("collider") as Node
+				if pistol_collider != null and pistol_collider.is_in_group("infected"):
+					var pistol_target_id := pistol_collider.get_instance_id()
+					damage_by_enemy[pistol_target_id] = 4
+					enemy_targets[pistol_target_id] = pistol_collider
+					enemy_impact_positions.append(center_impact)
+				else:
+				world_impact_positions.append(center_impact)
+			elif is_instance_valid(assisted_target):
+				var assisted_pistol_id := assisted_target.get_instance_id()
+				damage_by_enemy[assisted_pistol_id] = 4
+				enemy_targets[assisted_pistol_id] = assisted_target
+				center_impact = assisted_target.global_position + Vector3.UP * 0.95
+				enemy_impact_positions.append(center_impact)
 		for target_id in damage_by_enemy.keys():
 			var target := enemy_targets[target_id] as Node
 			if is_instance_valid(target):
 				target.call("take_hit", int(damage_by_enemy[target_id]))
 				last_shot_hit_count += 1
-
 		if last_shot_hit_count > 0:
 			shots_hit += 1
 			_report_reload_result("命中感染者！")
-
 		for impact_position in enemy_impact_positions:
 			_spawn_impact_flash(impact_position, true)
 		for impact_position in world_impact_positions:
 			_spawn_impact_flash(impact_position, false)
-
 		_play_shot_effects(muzzle_position, center_impact)
 		for tracer_end in visible_tracer_ends:
 			_spawn_pellet_tracer(muzzle_position, tracer_end)
 		_play_3d_sound(shot_sound_stream, muzzle_position, -2.0, 55.0)
-
 		if not enemy_targets.is_empty() and not enemy_impact_positions.is_empty():
 			_play_3d_sound(hit_sound_stream, enemy_impact_positions[0], -8.0, 24.0)
-
 	if game_manager and game_manager.has_method("on_player_status_changed"):
 		game_manager.call("on_player_status_changed")
-
 
 func _find_aim_assist_target(ray_origin: Vector3, aim_direction: Vector3) -> Node3D:
 	var nearest_target: Node3D = null
