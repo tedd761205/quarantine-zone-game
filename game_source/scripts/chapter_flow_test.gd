@@ -16,6 +16,7 @@ func _run_chapter_flow_test() -> void:
 	current_scene = game
 	await process_frame
 	print("CHAPTER_TEST_STAGE: game ready")
+	var hud_control := game.get("hud") as Control
 
 	# Verify the pause overlay remains interactive while the gameplay tree is frozen.
 	var pause_button := hud_control.get_node_or_null("PauseButton") as Button if is_instance_valid(hud_control) else null
@@ -34,7 +35,7 @@ func _run_chapter_flow_test() -> void:
 	var player_position_before_pause := pause_player.global_position
 	var enemy_position_before_pause := pause_enemy.global_position
 	game.call("set_game_paused", true)
-	if not get_tree().paused or not pause_overlay.visible or hud_control.process_mode != Node.PROCESS_MODE_ALWAYS:
+	if not paused or not pause_overlay.visible or hud_control.process_mode != Node.PROCESS_MODE_ALWAYS:
 		push_error("PAUSE_TEST_FAILED: scene tree did not pause or pause UI is not always-processing")
 		quit(1)
 		return
@@ -74,7 +75,6 @@ func _run_chapter_flow_test() -> void:
 
 	# Verify the bundled Taiwan Traditional Chinese glyph subset and HUD theme.
 	var ui_font_file := load("res://assets/fonts/NotoSansTC-Regular.ttf") as FontFile
-	var hud_control := game.get("hud") as Control
 	if ui_font_file == null or not is_instance_valid(hud_control):
 		push_error("TRADITIONAL_CHINESE_FONT_TEST_FAILED: static font file or HUD is missing")
 		quit(1)
