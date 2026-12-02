@@ -25,7 +25,8 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 	var required_ui_text := "操作提示移動跑步轉視角左鍵開火換彈互動切槍背包醫療包生存者容量任務道具散彈槍手槍門禁卡已取得尚未取得備用保險絲點擊使用關閉"
-	for codepoint in required_ui_text.to_utf32_buffer():
+	for character_index in range(required_ui_text.length()):
+		var codepoint := required_ui_text.unicode_at(character_index)
 		if not ui_font_file.has_char(codepoint):
 			push_error("TRADITIONAL_CHINESE_FONT_TEST_FAILED: missing glyph U+%04X" % codepoint)
 			quit(1)
