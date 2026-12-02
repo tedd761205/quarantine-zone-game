@@ -29,7 +29,7 @@ func _ready() -> void:
 	# virtual joystick and action buttons instead.
 	if not DisplayServer.is_touchscreen_available():
 		control_hint_label = _make_label(Vector2.ZERO, 14, Color(0.78, 0.84, 0.80))
-		control_hint_label.text = "WASD 移動  ·  Shift 跑步  ·  右鍵視角  ·  左鍵射擊  ·  R 換彈  ·  E 互動  ·  TAB 背包 / H 醫療包"
+		control_hint_label.text = "WASD 移動  ·  Shift 跑步  ·  右鍵視角  ·  左鍵射擊  ·  R 換彈  ·  E 互動  ·  1 散彈槍 / 2 手槍  ·  TAB 背包 / H 醫療包"
 		control_hint_label.anchor_left = 1.0
 		control_hint_label.anchor_right = 1.0
 		control_hint_label.offset_left = -650.0
@@ -153,7 +153,11 @@ func _build_backpack_panel() -> void:
 			slot.text = "醫療包 ×0\n點擊使用 [H]"
 			slot.pressed.connect(_use_medkit)
 		elif index == 1:
-			slot.text = "彈藥\n散彈槍"
+			slot.text = "散彈槍\n06 / 24"
+			slot.pressed.connect(_select_shotgun)
+		elif index == 2:
+			slot.text = "手槍\n12 / 48"
+			slot.pressed.connect(_select_pistol)
 		else:
 			slot.text = "空置\n—"
 		grid.add_child(slot)
@@ -164,6 +168,14 @@ func _build_backpack_panel() -> void:
 	footer.add_theme_color_override("font_color", Color(0.69, 0.74, 0.68))
 	column.add_child(footer)
 
+func _select_shotgun() -> void:
+	if is_instance_valid(game_manager) and game_manager.has_method("request_weapon_switch"):
+		game_manager.call("request_weapon_switch", "shotgun")
+
+func _select_pistol() -> void:
+	if is_instance_valid(game_manager) and game_manager.has_method("request_weapon_switch"):
+		game_manager.call("request_weapon_switch", "pistol")
+
 func _use_medkit() -> void:
 	if is_instance_valid(game_manager) and game_manager.has_method("use_inventory_item"):
 		game_manager.call("use_inventory_item", "medkit")
@@ -172,16 +184,18 @@ func set_backpack_open(value: bool) -> void:
 	if is_instance_valid(backpack_panel):
 		backpack_panel.visible = value
 
-func set_backpack_data(medkits: int, capacity: int, reserve: int) -> void:
+func set_backpack_data(medkits: int, capacity: int, reserve: int, weapon_name: String, shotgun_ammo: int, pistol_ammo: int, pistol_reserve: int, active_weapon: String) -> void:
 	if not is_instance_valid(backpack_panel):
 		return
 	var summary := backpack_panel.find_child("BackpackSummary", true, false) as Label
 	if is_instance_valid(summary):
-		var used := (1 if medkits > 0 else 0) + (1 if reserve > 0 else 0)
-		summary.text = "容量 %d / %d    ·    醫療包 %d    ·    備用彈藥 %d" % [used, capacity, medkits, reserve]
-	if backpack_slots.size() >= 1:
+		var used := (1 if medkits > 0 else 0) + 2
+		summary.text = "容量 %d / %d    ·    醫療包 %d" % [used, capacity, medkits]
+	if backpack_slots.size() >= 3:
 		backpack_slots[0].text = "醫療包 ×%d\n點擊使用 [H]" % medkits if medkits > 0 else "醫療包\n目前沒有"
 		backpack_slots[0].disabled = medkits <= 0
+		backpack_slots[1].text = ("▶ 散彈槍\n%02d / %02d" % [shotgun_ammo, reserve]) if active_weapon == "shotgun" else ("散彈槍\n%02d / %02d" % [shotgun_ammo, reserve])
+		backpack_slots[2].text = ("▶ 手槍\n%02d / %02d" % [pistol_ammo, pistol_reserve]) if active_weapon == "pistol" else ("手槍\n%02d / %02d" % [pistol_ammo, pistol_reserve])
 
 func _make_label(position: Vector2, font_size: int, color: Color) -> Label:
 	var label := Label.new()
@@ -263,9 +277,9 @@ func _set_action(action: String, strength: float) -> void:
 	if strength > 0.03:
 		Input.action_press(action, strength)
 
-func set_status(health: int, ammo: int, reserve: int, infected: int) -> void:
+func set_status(health: int, ammo: int, reserve: int, infected: int, weapon_name: String = "散彈槍") -> void:
 	if is_instance_valid(status_label):
-		status_label.text = "HP %03d     SHELLS %02d / %02d     INFECTED %02d" % [health, ammo, reserve, infected]
+		status_label.text = "HP %03d     %s %02d / %02d     INFECTED %02d" % [health, weapon_name, ammo, reserve, infected]
 
 func set_chapter(value: String) -> void:
 	if is_instance_valid(chapter_label):
