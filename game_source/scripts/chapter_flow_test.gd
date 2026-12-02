@@ -178,11 +178,12 @@ func _run_chapter_flow_test() -> void:
 		push_error("SURVIVOR_TEST_FAILED: walk/run animation clips are missing")
 		quit(1)
 		return
-	if not is_instance_valid(body_mesh) or not (body_mesh.get_surface_override_material(0) is ShaderMaterial):
-		push_error("SURVIVOR_TEST_FAILED: police navy uniform shader was not applied")
+	var source_body_material := body_mesh.get_active_material(0) as StandardMaterial3D if is_instance_valid(body_mesh) else null
+	if not is_instance_valid(body_mesh) or source_body_material == null or source_body_material.albedo_texture == null or body_mesh.get_surface_override_material(0) != null:
+		push_error("SURVIVOR_TEST_FAILED: original textured face/body material was not preserved")
 		quit(1)
 		return
-	var lower_body_shader := body_mesh.get_surface_override_material(0) as ShaderMaterial
+	print("SURVIVOR_FACE_MATERIAL_TEST_OK: original textured mesh material is active with no shader override")
 	var mesh_skin: Skin = body_mesh.skin
 	if mesh_skin == null:
 		var skin_reference := body_mesh.get_skin_reference()
@@ -218,8 +219,8 @@ func _run_chapter_flow_test() -> void:
 			elif mesh_skin.get_bind_bone(bind_index) == skeleton_bone_index:
 				expected_bind_index = bind_index
 				break
-		if expected_bind_index < 0 or int(lower_body_shader.get_shader_parameter(uniform_name)) != expected_bind_index:
-			push_error("POLICE_SKIN_COVERAGE_TEST_FAILED: shader palette index does not map to " + bone_name)
+		if expected_bind_index < 0:
+			push_error("POLICE_SKIN_COVERAGE_TEST_FAILED: imported Skin palette does not map to " + bone_name)
 			quit(1)
 			return
 		if bone_name in ["LeftUpLeg", "LeftLeg", "RightUpLeg", "RightLeg"]:
@@ -227,10 +228,8 @@ func _run_chapter_flow_test() -> void:
 		else:
 			required_foot_ids.append(expected_bind_index)
 
-	if not lower_body_shader.shader.code.contains("BONE_INDICES") or not lower_body_shader.shader.code.contains("BONE_WEIGHTS") or not lower_body_shader.shader.code.contains("trouser_mask") or not lower_body_shader.shader.code.contains("boot_mask"):
-		push_error("POLICE_SKIN_COVERAGE_TEST_FAILED: original skinned mesh is not using weighted leg-bone coverage")
-		quit(1)
-		return
+	# Validate the actual Skin palette and vertex weights directly. No whole-body
+	# shader is expected or allowed because it can recolor the face.
 
 	# ARRAY_BONES values reference Skin bind-list entries, not Skeleton3D bone
 	# numbers. Count actual calf/foot vertices using that exact palette mapping.
@@ -339,10 +338,12 @@ func _run_chapter_flow_test() -> void:
 			push_error("POLICE_BOOT_TEST_FAILED: %s combat boot mesh is hidden" % side)
 			quit(1)
 			return
-	if not is_instance_valid(model_skeleton.get_node_or_null("HeadGear/PolicePatrolCap")):
-		push_error("POLICE_UNIFORM_TEST_FAILED: police patrol cap is missing from the animated head")
-		quit(1)
-		return
+	for head_part_name in ["PolicePatrolCap", "PoliceCapBrim", "PoliceCapBand", "PoliceCapBadge"]:
+		if player.find_child(head_part_name, true, false) != null:
+			push_error("POLICE_HEAD_CLEAR_TEST_FAILED: unwanted head accessory remains: " + head_part_name)
+			quit(1)
+			return
+	print("POLICE_HEAD_CLEAR_TEST_OK: no hat, brim, badge or other head accessory")
 	var police_marking := player.find_child("PoliceVestMarking", true, false) as Label3D
 	if not is_instance_valid(police_marking) or police_marking.text != "POLICE":
 		push_error("POLICE_UNIFORM_TEST_FAILED: readable POLICE vest marking is missing")

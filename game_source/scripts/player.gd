@@ -186,7 +186,8 @@ func _add_character_visuals() -> void:
 
 	# Keep the imported face and body texture untouched. The source asset uses one
 	# skinned mesh for both skin and clothing; runtime shader recoloring can create
-	# mask-like artifacts around the mouth. Uniform details are fitted separately.
+	# mask-like artifacts around the mouth. Retain the mesh reference for diagnostics.
+	body_mesh = model_instance.find_child("char1", true, false) as MeshInstance3D
 	_build_skeletal_uniform_layers()
 
 	# Clean, close-fitting police uniform. Do not add a raised chest carrier,
