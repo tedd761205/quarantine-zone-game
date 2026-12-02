@@ -13,6 +13,12 @@ var shots_hit: int = 0
 const SHOT_RANGE: float = 38.0
 var last_shot_hit_count: int = 0
 var is_reloading: bool = false
+var is_switching_weapon: bool = false
+var current_weapon: String = "shotgun"
+var pistol_ammo: int = 12
+var pistol_reserve_ammo: int = 48
+var pistol_visual: Node3D
+var pistol_rest_position: Vector3 = Vector3(0.04, 1.05, -0.16)
 var gun_visual: Node3D
 var pump_handle: MeshInstance3D
 var shot_sound_stream: AudioStreamWAV
@@ -215,6 +221,7 @@ func _add_character_visuals() -> void:
 	# Keep the shotgun visible across the chest while the character uses the
 	# imported skeletal locomotion clips.
 	_build_attached_shotgun()
+	_build_attached_pistol()
 
 
 func _apply_field_fabric_material() -> void:
@@ -380,6 +387,44 @@ func _build_attached_shotgun() -> void:
 	_add_shotgun_box(Vector3(0.06, 0.04, 0.06), Vector3(0.0, 0.085, -0.94), gun_metal)
 	_setup_weapon_ik()
 
+func _build_attached_pistol() -> void:
+	pistol_visual = Node3D.new()
+	pistol_visual.name = "ServicePistol"
+	pistol_rest_position = gun_rest_position
+	pistol_visual.position = pistol_rest_position
+	pistol_visual.visible = false
+	character_root.add_child(pistol_visual)
+	var slide := _character_material(Color(0.055, 0.065, 0.068), 0.32, 0.72)
+	var polymer := _character_material(Color(0.09, 0.105, 0.095), 0.82, 0.08)
+	var sight := _character_material(Color(0.025, 0.032, 0.03), 0.42, 0.55)
+	_add_weapon_box(pistol_visual, Vector3(0.115, 0.105, 0.31), Vector3(0.0, 0.025, -0.12), slide)
+	_add_weapon_box(pistol_visual, Vector3(0.092, 0.085, 0.18), Vector3(0.0, -0.012, 0.12), polymer)
+	var grip := _add_weapon_box(pistol_visual, Vector3(0.09, 0.19, 0.115), Vector3(0.0, -0.145, 0.075), polymer)
+	grip.rotation.x = -0.16
+	_add_weapon_box(pistol_visual, Vector3(0.025, 0.012, 0.035), Vector3(0.0, 0.085, -0.13), sight)
+	var barrel := MeshInstance3D.new()
+	var barrel_mesh := CylinderMesh.new()
+	barrel_mesh.top_radius = 0.022
+	barrel_mesh.bottom_radius = 0.022
+	barrel_mesh.height = 0.25
+	barrel_mesh.radial_segments = 10
+	barrel.mesh = barrel_mesh
+	barrel.rotation.x = -PI * 0.5
+	barrel.position = Vector3(0.0, 0.025, -0.34)
+	barrel.material_override = sight
+	pistol_visual.add_child(barrel)
+	var muzzle := _add_weapon_box(pistol_visual, Vector3(0.13, 0.025, 0.035), Vector3(0.0, 0.015, -0.28), sight)
+	muzzle.name = "PistolFrontSight"
+
+func _add_weapon_box(parent: Node3D, size: Vector3, offset: Vector3, material: Material) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	part.mesh = mesh
+	part.position = offset
+	part.material_override = material
+	parent.add_child(part)
+	return part
 
 func _setup_weapon_ik() -> void:
 	if not is_instance_valid(model_skeleton) or not is_instance_valid(gun_visual):
