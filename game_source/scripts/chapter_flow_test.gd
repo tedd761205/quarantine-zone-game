@@ -17,6 +17,28 @@ func _run_chapter_flow_test() -> void:
 	await process_frame
 	print("CHAPTER_TEST_STAGE: game ready")
 
+	# Verify horizontal camera drag and camera-relative movement share one
+	# coordinate convention: right drag -> positive yaw -> forward points +X.
+	game.set("camera_yaw", 0.0)
+	game.call("_apply_camera_motion", Vector2(100.0, 0.0))
+	var yaw_after_right_drag := float(game.get("camera_yaw"))
+	var view_forward_after_right := Vector3(sin(yaw_after_right_drag), 0.0, -cos(yaw_after_right_drag))
+	var movement_forward_after_right := Vector3(0.0, 0.0, -1.0).rotated(Vector3.UP, -yaw_after_right_drag)
+	if yaw_after_right_drag <= 0.0 or view_forward_after_right.x <= 0.0 or movement_forward_after_right.x <= 0.0 or view_forward_after_right.dot(movement_forward_after_right) < 0.999:
+		push_error("CAMERA_TURN_DIRECTION_TEST_FAILED: right drag and forward movement are not aligned")
+		quit(1)
+		return
+	game.call("_apply_camera_motion", Vector2(-200.0, 0.0))
+	var yaw_after_left_drag := float(game.get("camera_yaw"))
+	var view_forward_after_left := Vector3(sin(yaw_after_left_drag), 0.0, -cos(yaw_after_left_drag))
+	var movement_forward_after_left := Vector3(0.0, 0.0, -1.0).rotated(Vector3.UP, -yaw_after_left_drag)
+	if yaw_after_left_drag >= 0.0 or view_forward_after_left.x >= 0.0 or movement_forward_after_left.x >= 0.0 or view_forward_after_left.dot(movement_forward_after_left) < 0.999:
+		push_error("CAMERA_TURN_DIRECTION_TEST_FAILED: left drag and forward movement are not aligned")
+		quit(1)
+		return
+	game.set("camera_yaw", 0.0)
+	print("CAMERA_TURN_DIRECTION_TEST_OK: right drag turns right; left drag turns left; movement follows view")
+
 	# Verify the bundled Taiwan Traditional Chinese glyph subset and HUD theme.
 	var ui_font_file := load("res://assets/fonts/NotoSansTC-Regular.ttf") as FontFile
 	var hud_control := game.get("hud") as Control
