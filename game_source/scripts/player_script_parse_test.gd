@@ -14,6 +14,7 @@ func _check_player_script() -> void:
 	player.name = "OutfitTestPlayer"
 	player.set_script(player_script)
 	root.add_child(player)
+	player.set_physics_process(false)
 	await process_frame
 	await process_frame
 
@@ -25,9 +26,12 @@ func _check_player_script() -> void:
 		"TacticalCollarLeft",
 		"TacticalCollarRight",
 		"TacticalServiceBadge",
-		"TacticalSleevePatch",
-		"TacticalForearmCuff",
-		"PoliceCombatBootUpper"
+		"LeftTacticalSleevePatch",
+		"RightTacticalSleevePatch",
+		"LeftTacticalForearmCuff",
+		"RightTacticalForearmCuff",
+		"LeftPoliceCombatBootUpper",
+		"RightPoliceCombatBootUpper"
 	]
 	var missing_nodes: Array[String] = []
 	for node_name in required_outfit_nodes:
