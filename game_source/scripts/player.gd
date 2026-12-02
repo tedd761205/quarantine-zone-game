@@ -196,6 +196,7 @@ func _add_character_visuals() -> void:
 		# Keep this high-poly skinned mesh on its original geometry. LOD decimation
 		# has already reported malformed face normals for this imported asset.
 		body_mesh.lod_bias = 1000000.0
+	_apply_leg_fabric_material()
 	_build_skeletal_uniform_layers()
 
 	# Clean, close-fitting police uniform. Do not add a raised chest carrier,
@@ -247,6 +248,158 @@ func _add_character_visuals() -> void:
 	_build_attached_shotgun()
 	_build_attached_pistol()
 	_build_attached_knife()
+
+
+
+
+func _apply_leg_fabric_material() -> void:
+	if not is_instance_valid(body_mesh) or body_mesh.mesh == null or body_mesh.mesh.get_surface_count() == 0:
+		push_error("POLICE LEG FABRIC ERROR: survivor mesh is not available")
+		return
+	if not is_instance_valid(model_skeleton):
+		push_error("POLICE LEG FABRIC ERROR: skeleton is not available")
+		return
+
+	var source_material := body_mesh.mesh.surface_get_material(0) as StandardMaterial3D
+	if source_material == null or source_material.albedo_texture == null:
+		push_error("POLICE LEG FABRIC ERROR: original textured skin material is unavailable")
+		return
+
+	var mesh_skin: Skin = body_mesh.skin
+	if mesh_skin == null:
+		var skin_reference := body_mesh.get_skin_reference()
+		if skin_reference != null:
+			mesh_skin = skin_reference.get_skin()
+	if mesh_skin == null or mesh_skin.get_bind_count() == 0:
+		push_error("POLICE LEG FABRIC ERROR: imported survivor has no usable Skin bind list")
+		return
+
+	# Resolve the imported Skin palette by bone name. The shader receives bind-list
+	# indices, not Skeleton3D bone indices, so this remains correct if the GLB palette
+	# order changes.
+	var left_upper := _resolve_skin_bind_index(mesh_skin, "LeftUpLeg")
+	var left_lower := _resolve_skin_bind_index(mesh_skin, "LeftLeg")
+	var right_upper := _resolve_skin_bind_index(mesh_skin, "RightUpLeg")
+	var right_lower := _resolve_skin_bind_index(mesh_skin, "RightLeg")
+	var left_foot := _resolve_skin_bind_index(mesh_skin, "LeftFoot")
+	var left_toe := _resolve_skin_bind_index(mesh_skin, "LeftToeBase")
+	var right_foot := _resolve_skin_bind_index(mesh_skin, "RightFoot")
+	var right_toe := _resolve_skin_bind_index(mesh_skin, "RightToeBase")
+	if min(left_upper, left_lower, right_upper, right_lower, left_foot, left_toe, right_foot, right_toe) < 0:
+		push_error("POLICE LEG FABRIC ERROR: one or more leg/foot skin binds are missing")
+		return
+
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+
+uniform sampler2D base_texture : source_color, filter_linear_mipmap;
+uniform sampler2D normal_texture : hint_normal, filter_linear_mipmap;
+uniform bool has_normal_map = false;
+uniform vec4 base_tint : source_color = vec4(1.0);
+uniform float source_roughness = 0.88;
+uniform float source_metallic = 0.0;
+
+uniform int left_upper_leg_bind = -1;
+uniform int left_lower_leg_bind = -1;
+uniform int right_upper_leg_bind = -1;
+uniform int right_lower_leg_bind = -1;
+uniform int left_foot_bind = -1;
+uniform int left_toe_bind = -1;
+uniform int right_foot_bind = -1;
+uniform int right_toe_bind = -1;
+
+varying float trouser_skin_weight;
+varying float boot_skin_weight;
+
+float influence_for_bind(uvec4 indices, vec4 weights, int bind_index) {
+	if (bind_index < 0) {
+		return 0.0;
+	}
+	float total = 0.0;
+	if (int(indices.x) == bind_index) total += weights.x;
+	if (int(indices.y) == bind_index) total += weights.y;
+	if (int(indices.z) == bind_index) total += weights.z;
+	if (int(indices.w) == bind_index) total += weights.w;
+	return total;
+}
+
+void vertex() {
+	trouser_skin_weight =
+		influence_for_bind(BONE_INDICES, BONE_WEIGHTS, left_upper_leg_bind) +
+		influence_for_bind(BONE_INDICES, BONE_WEIGHTS, left_lower_leg_bind) +
+		influence_for_bind(BONE_INDICES, BONE_WEIGHTS, right_upper_leg_bind) +
+		influence_for_bind(BONE_INDICES, BONE_WEIGHTS, right_lower_leg_bind);
+	boot_skin_weight =
+		influence_for_bind(BONE_INDICES, BONE_WEIGHTS, left_foot_bind) +
+		influence_for_bind(BONE_INDICES, BONE_WEIGHTS, left_toe_bind) +
+		influence_for_bind(BONE_INDICES, BONE_WEIGHTS, right_foot_bind) +
+		influence_for_bind(BONE_INDICES, BONE_WEIGHTS, right_toe_bind);
+}
+
+void fragment() {
+	vec4 texel = texture(base_texture, UV) * base_tint;
+	float luminance = dot(texel.rgb, vec3(0.299, 0.587, 0.114));
+
+	// Paint the original skinned leg surface itself. Both thigh and shin weights
+	// are combined, so the knee remains covered while the leg bends and twists.
+	// The torso, neck and head bones are intentionally not included.
+	float trouser_mask = smoothstep(0.0, 0.055, trouser_skin_weight);
+	float boot_mask = smoothstep(0.015, 0.16, boot_skin_weight);
+	vec3 trouser_color = vec3(0.022, 0.038, 0.080) * (0.82 + luminance * 0.24);
+	vec3 boot_color = vec3(0.009, 0.012, 0.018) * (0.74 + luminance * 0.20);
+	vec3 final_color = mix(texel.rgb, trouser_color, trouser_mask);
+	final_color = mix(final_color, boot_color, boot_mask);
+	ALBEDO = final_color;
+
+	if (has_normal_map) {
+		NORMAL_MAP = texture(normal_texture, UV).rgb;
+	}
+	ROUGHNESS = source_roughness;
+	METALLIC = source_metallic;
+}
+"""
+
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.set_shader_parameter("base_texture", source_material.albedo_texture)
+	material.set_shader_parameter("base_tint", source_material.albedo_color)
+	material.set_shader_parameter("has_normal_map", source_material.normal_enabled and source_material.normal_texture != null)
+	material.set_shader_parameter("source_roughness", source_material.roughness)
+	material.set_shader_parameter("source_metallic", source_material.metallic)
+	material.set_shader_parameter("left_upper_leg_bind", left_upper)
+	material.set_shader_parameter("left_lower_leg_bind", left_lower)
+	material.set_shader_parameter("right_upper_leg_bind", right_upper)
+	material.set_shader_parameter("right_lower_leg_bind", right_lower)
+	material.set_shader_parameter("left_foot_bind", left_foot)
+	material.set_shader_parameter("left_toe_bind", left_toe)
+	material.set_shader_parameter("right_foot_bind", right_foot)
+	material.set_shader_parameter("right_toe_bind", right_toe)
+	if source_material.normal_enabled and source_material.normal_texture != null:
+		material.set_shader_parameter("normal_texture", source_material.normal_texture)
+
+	body_mesh.set_surface_override_material(0, material)
+	print("POLICE_LEG_FABRIC_BIND_PALETTE: trouser=%d,%d,%d,%d boot=%d,%d,%d,%d bind_count=%d" % [
+		left_upper, left_lower, right_upper, right_lower,
+		left_foot, left_toe, right_foot, right_toe, mesh_skin.get_bind_count()
+	])
+
+
+func _resolve_skin_bind_index(mesh_skin: Skin, skeleton_bone_name: String) -> int:
+	if mesh_skin == null:
+		return -1
+	var skeleton_bone_index: int = model_skeleton.find_bone(skeleton_bone_name)
+	if skeleton_bone_index < 0:
+		return -1
+	for bind_index in range(mesh_skin.get_bind_count()):
+		var bind_name: StringName = mesh_skin.get_bind_name(bind_index)
+		if not bind_name.is_empty():
+			if String(bind_name) == skeleton_bone_name:
+				return bind_index
+		elif mesh_skin.get_bind_bone(bind_index) == skeleton_bone_index:
+			return bind_index
+	return -1
 
 
 func _build_skeletal_uniform_layers() -> void:

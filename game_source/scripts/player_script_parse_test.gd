@@ -66,10 +66,24 @@ func _check_player_script() -> void:
 		return
 
 	var body_mesh := player.find_child("char1", true, false) as MeshInstance3D
-	var source_material := body_mesh.get_active_material(0) as StandardMaterial3D if is_instance_valid(body_mesh) else null
-	var override_material := body_mesh.get_surface_override_material(0) if is_instance_valid(body_mesh) else null
-	if source_material == null or source_material.albedo_texture == null or override_material != null:
-		push_error("PLAYER_FACE_MATERIAL_TEST_FAILED: original textured material was not preserved; source=%s override=%s" % [str(source_material), str(override_material)])
+	var source_material := body_mesh.mesh.surface_get_material(0) as StandardMaterial3D if is_instance_valid(body_mesh) and body_mesh.mesh != null else null
+	var leg_material := body_mesh.get_surface_override_material(0) as ShaderMaterial if is_instance_valid(body_mesh) else null
+	if source_material == null or source_material.albedo_texture == null or leg_material == null or leg_material.shader == null:
+		push_error("PLAYER_LEG_FABRIC_TEST_FAILED: original texture or bone-weight shader is missing")
+		player.queue_free()
+		await process_frame
+		quit(1)
+		return
+	var leg_shader_code: String = leg_material.shader.code
+	for required_token in ["trouser_skin_weight", "left_upper_leg_bind", "left_lower_leg_bind", "right_upper_leg_bind", "right_lower_leg_bind", "BONE_INDICES", "BONE_WEIGHTS"]:
+		if not leg_shader_code.contains(required_token):
+			push_error("PLAYER_LEG_FABRIC_TEST_FAILED: shader is missing %s" % required_token)
+			player.queue_free()
+			await process_frame
+			quit(1)
+			return
+	if leg_shader_code.contains("head_bind") or leg_shader_code.contains("neck_bind") or leg_shader_code.contains("upper_uniform_skin_weight"):
+		push_error("PLAYER_FACE_ISOLATION_TEST_FAILED: leg shader must not recolor head, neck or torso")
 		player.queue_free()
 		await process_frame
 		quit(1)
@@ -102,7 +116,8 @@ func _check_player_script() -> void:
 		return
 
 	print("PLAYER_SCRIPT_PARSE_TEST_OK: player.gd loaded and instantiated")
-	print("PLAYER_FACE_MATERIAL_TEST_OK: original textured character material preserved; no whole-body shader override")
+	print("PLAYER_LEG_FABRIC_TEST_OK: original skinned mesh recolors both thigh and shin from bone weights through the knee")
+	print("PLAYER_FACE_ISOLATION_TEST_OK: leg shader excludes torso, neck and head bone weights")
 	print("PLAYER_FACE_LOD_TEST_OK: root LOD selection disabled and survivor mesh LOD bias set to 1000000")
 	print("PLAYER_HEAD_CLEAR_TEST_OK: no cap, brim, badge or other head-mounted accessory remains")
 	player.queue_free()
