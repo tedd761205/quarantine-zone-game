@@ -890,11 +890,13 @@ func _play_shot_effects(muzzle_position: Vector3, impact_position: Vector3) -> v
 		tracer_tween.finished.connect(tracer.queue_free)
 
 	# Small mechanical recoil on the visible weapon.
-	if is_instance_valid(gun_visual):
+	var active_weapon_visual := _get_active_weapon_visual()
+	var active_rest := pistol_rest_position if current_weapon == "pistol" else gun_rest_position
+	if is_instance_valid(active_weapon_visual):
 		var recoil_tween := create_tween()
-		recoil_tween.tween_property(gun_visual, "position", gun_rest_position + Vector3(0.0, 0.0, 0.18), 0.055)
-		recoil_tween.tween_property(gun_visual, "position", gun_rest_position, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	if is_instance_valid(pump_handle):
+		recoil_tween.tween_property(active_weapon_visual, "position", active_rest + Vector3(0.0, 0.0, 0.18), 0.055)
+		recoil_tween.tween_property(active_weapon_visual, "position", active_rest, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if current_weapon == "shotgun" and is_instance_valid(pump_handle):
 		var pump_tween := create_tween()
 		pump_tween.tween_property(pump_handle, "position", Vector3(0.0, -0.065, -0.24), 0.075)
 		pump_tween.tween_property(pump_handle, "position", Vector3(0.0, -0.065, -0.40), 0.15)
@@ -920,15 +922,33 @@ func _spawn_impact_flash(position: Vector3, hit_enemy: bool) -> void:
 	impact_tween.finished.connect(impact.queue_free)
 
 func reload_weapon() -> void:
-	if is_reloading:
+	if is_reloading or is_switching_weapon:
+		return
+	if current_weapon == "pistol":
+		if pistol_ammo >= 12:
+			_report_reload_result("手槍彈匣已滿")
+			return
+		if pistol_reserve_ammo <= 0:
+			_report_reload_result("沒有手槍備用彈藥")
+			return
+		is_reloading = true
+		_play_reload_animation()
+		_report_reload_result("更換手槍彈匣…")
+		await get_tree().create_timer(0.82).timeout
+		if not is_inside_tree():
+			return
+		var loaded_pistol := mini(12 - pistol_ammo, pistol_reserve_ammo)
+		pistol_ammo += loaded_pistol
+		pistol_reserve_ammo -= loaded_pistol
+		is_reloading = false
+		_report_reload_result("手槍裝填 +%d" % loaded_pistol)
 		return
 	if ammo >= 6:
-		_report_reload_result("TUBE FULL")
+		_report_reload_result("散彈槍彈倉已滿")
 		return
 	if reserve_ammo <= 0:
-		_report_reload_result("NO RESERVE SHELLS")
+		_report_reload_result("沒有散彈")
 		return
-
 	is_reloading = true
 	_play_reload_animation()
 	var loaded := 0
@@ -941,24 +961,25 @@ func reload_weapon() -> void:
 		ammo += 1
 		reserve_ammo -= 1
 		loaded += 1
-		_report_reload_result("SHELL LOADED  %d / 6" % ammo)
-
+		_report_reload_result("裝填散彈  %d / 6" % ammo)
 	is_reloading = false
 	if loaded > 0:
-		_report_reload_result("RELOADED +%d SHELLS" % loaded)
+		_report_reload_result("散彈裝填 +%d" % loaded)
 	elif reserve_ammo <= 0:
-		_report_reload_result("NO RESERVE SHELLS")
+		_report_reload_result("沒有散彈")
 	if game_manager and game_manager.has_method("on_player_status_changed"):
 		game_manager.call("on_player_status_changed")
 
 func _play_reload_animation() -> void:
-	if not is_instance_valid(gun_visual):
+	var active_visual := _get_active_weapon_visual()
+	if not is_instance_valid(active_visual):
 		return
+	var rest_position := pistol_rest_position if current_weapon == "pistol" else gun_rest_position
 	var tween := create_tween()
-	tween.tween_property(gun_visual, "position", gun_rest_position + Vector3(0.0, -0.20, 0.12), 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-	tween.parallel().tween_property(gun_visual, "rotation", Vector3(-0.16, 0.035, 0.0), 0.18)
-	tween.tween_property(gun_visual, "position", gun_rest_position, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tween.parallel().tween_property(gun_visual, "rotation", Vector3.ZERO, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tween.tween_property(active_visual, "position", rest_position + Vector3(0.0, -0.20, 0.12), 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	tween.parallel().tween_property(active_visual, "rotation", Vector3(-0.16, 0.035, 0.0), 0.18)
+	tween.tween_property(active_visual, "position", rest_position, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(active_visual, "rotation", Vector3.ZERO, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 func _report_reload_result(message: String) -> void:
 	if game_manager and game_manager.has_method("on_player_reload_feedback"):
