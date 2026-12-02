@@ -178,6 +178,7 @@ func _run_chapter_flow_test() -> void:
 	print("MOVEMENT_TEST_OK: smooth walk %.2fm/s -> sprint %.2fm/s -> idle %.2fm/s; correct walk/run clips" % [walk_speed, run_speed, stopped_speed])
 
 	# Verify browser input paths, then prove a shot actually damages a visible enemy.
+	player.set("fire_cooldown", 0.0)
 	var initial_ammo := int(player.get("ammo"))
 	var initial_shots := int(player.get("shots_fired"))
 	print("CHAPTER_TEST_STAGE: firing input test start")
