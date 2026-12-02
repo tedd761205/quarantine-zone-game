@@ -263,16 +263,27 @@ func _add_character_visuals() -> void:
 func _apply_field_fabric_material() -> void:
 	if not is_instance_valid(body_mesh) or body_mesh.mesh == null or body_mesh.mesh.get_surface_count() == 0:
 		return
+	if not is_instance_valid(model_skeleton):
+		push_error("POLICE SKIN COVERAGE ERROR: skeleton is not available")
+		return
 	var source_material := body_mesh.get_active_material(0) as StandardMaterial3D
 	if source_material == null or source_material.albedo_texture == null:
 		return
 
-	# Use the imported mesh's own bounds to classify lower-body vertices.
-	# This recolors the original skinned skin surface as well as the added gear,
-	# so small gaps between separate cloth meshes can never reveal bare skin.
-	var body_bounds: AABB = body_mesh.mesh.get_aabb()
-	var body_height: float = maxf(body_bounds.size.y, 0.001)
-	print("POLICE_BODY_MESH_BOUNDS: min_y=%.4f height=%.4f" % [body_bounds.position.y, body_height])
+	# Classify vertices by their actual skinning weights, not by height or
+	# approximate geometry. This means the coverage stays attached to the
+	# deformed calves/knees/feet throughout every walk and run animation.
+	var left_upper_bone := model_skeleton.find_bone("LeftUpLeg")
+	var left_lower_bone := model_skeleton.find_bone("LeftLeg")
+	var left_foot_bone := model_skeleton.find_bone("LeftFoot")
+	var left_toe_bone := model_skeleton.find_bone("LeftToeBase")
+	var right_upper_bone := model_skeleton.find_bone("RightUpLeg")
+	var right_lower_bone := model_skeleton.find_bone("RightLeg")
+	var right_foot_bone := model_skeleton.find_bone("RightFoot")
+	var right_toe_bone := model_skeleton.find_bone("RightToeBase")
+	if min(left_upper_bone, left_lower_bone, left_foot_bone, left_toe_bone, right_upper_bone, right_lower_bone, right_foot_bone, right_toe_bone) < 0:
+		push_error("POLICE SKIN COVERAGE ERROR: complete leg/foot bone chain is required")
+		return
 
 	var shader := Shader.new()
 	shader.code = """
@@ -284,13 +295,41 @@ uniform sampler2D normal_texture : hint_normal, filter_linear_mipmap;
 uniform sampler2D metallic_roughness_texture : filter_linear_mipmap;
 uniform bool has_normal_map = false;
 uniform bool has_metallic_roughness = false;
-uniform float body_min_y = 0.0;
-uniform float body_height = 1.0;
+uniform int left_upper_leg_bone = -1;
+uniform int left_lower_leg_bone = -1;
+uniform int left_foot_bone = -1;
+uniform int left_toe_bone = -1;
+uniform int right_upper_leg_bone = -1;
+uniform int right_lower_leg_bone = -1;
+uniform int right_foot_bone = -1;
+uniform int right_toe_bone = -1;
 
-varying float body_height_ratio;
+varying float trouser_skin_weight;
+varying float boot_skin_weight;
+
+float influence_for_bone(uvec4 indices, vec4 weights, int bone_index) {
+	if (bone_index < 0) {
+		return 0.0;
+	}
+	float total = 0.0;
+	if (int(indices.x) == bone_index) total += weights.x;
+	if (int(indices.y) == bone_index) total += weights.y;
+	if (int(indices.z) == bone_index) total += weights.z;
+	if (int(indices.w) == bone_index) total += weights.w;
+	return total;
+}
 
 void vertex() {
-	body_height_ratio = clamp((VERTEX.y - body_min_y) / max(body_height, 0.001), 0.0, 1.0);
+	trouser_skin_weight =
+		influence_for_bone(BONE_INDICES, BONE_WEIGHTS, left_upper_leg_bone) +
+		influence_for_bone(BONE_INDICES, BONE_WEIGHTS, left_lower_leg_bone) +
+		influence_for_bone(BONE_INDICES, BONE_WEIGHTS, right_upper_leg_bone) +
+		influence_for_bone(BONE_INDICES, BONE_WEIGHTS, right_lower_leg_bone);
+	boot_skin_weight =
+		influence_for_bone(BONE_INDICES, BONE_WEIGHTS, left_foot_bone) +
+		influence_for_bone(BONE_INDICES, BONE_WEIGHTS, left_toe_bone) +
+		influence_for_bone(BONE_INDICES, BONE_WEIGHTS, right_foot_bone) +
+		influence_for_bone(BONE_INDICES, BONE_WEIGHTS, right_toe_bone);
 }
 
 void fragment() {
@@ -300,7 +339,7 @@ void fragment() {
 	float saturation = (high_value - low_value) / max(high_value, 0.001);
 	float luminance = dot(texel.rgb, vec3(0.299, 0.587, 0.114));
 
-	// Keep the original texture on the face, hands and upper uniform.
+	// Retain the original textured upper uniform, face and hands.
 	float neutral_fabric = 1.0 - smoothstep(0.075, 0.225, saturation);
 	float fabric_range = smoothstep(0.27, 0.38, luminance) *
 		(1.0 - smoothstep(0.72, 0.86, luminance));
@@ -308,14 +347,14 @@ void fragment() {
 	vec3 police_fabric = vec3(0.035, 0.060, 0.125) * (0.82 + luminance * 0.32);
 	vec3 final_color = mix(texel.rgb, police_fabric, fabric_mask * 0.96);
 
-	// Hard visual coverage for every lower-body pixel, including exposed skin
-	// around knees, calves and ankles. The height ratios come from the mesh AABB.
-	float trouser_mask = 1.0 - smoothstep(0.485, 0.585, body_height_ratio);
-	float boot_mask = 1.0 - smoothstep(0.085, 0.155, body_height_ratio);
-	vec3 trouser_color = vec3(0.025, 0.043, 0.090) * (0.78 + luminance * 0.34);
-	vec3 boot_color = vec3(0.010, 0.014, 0.022) * (0.70 + luminance * 0.25);
-	final_color = mix(final_color, trouser_color, trouser_mask * 0.995);
-	final_color = mix(final_color, boot_color, boot_mask * 0.998);
+	// Full-coverage leg mask follows vertices weighted to the actual leg bones.
+	// This directly recolors the source skinned surface under the added trousers.
+	float trouser_mask = smoothstep(0.015, 0.28, trouser_skin_weight);
+	float boot_mask = smoothstep(0.015, 0.28, boot_skin_weight);
+	vec3 trouser_color = vec3(0.025, 0.043, 0.090) * (0.84 + luminance * 0.26);
+	vec3 boot_color = vec3(0.009, 0.012, 0.018) * (0.74 + luminance * 0.20);
+	final_color = mix(final_color, trouser_color, trouser_mask);
+	final_color = mix(final_color, boot_color, boot_mask);
 	ALBEDO = final_color;
 
 	if (has_normal_map) {
@@ -335,8 +374,14 @@ void fragment() {
 	material.shader = shader
 	material.set_shader_parameter("base_texture", source_material.albedo_texture)
 	material.set_shader_parameter("has_normal_map", source_material.normal_texture != null)
-	material.set_shader_parameter("body_min_y", body_bounds.position.y)
-	material.set_shader_parameter("body_height", body_height)
+	material.set_shader_parameter("left_upper_leg_bone", left_upper_bone)
+	material.set_shader_parameter("left_lower_leg_bone", left_lower_bone)
+	material.set_shader_parameter("left_foot_bone", left_foot_bone)
+	material.set_shader_parameter("left_toe_bone", left_toe_bone)
+	material.set_shader_parameter("right_upper_leg_bone", right_upper_bone)
+	material.set_shader_parameter("right_lower_leg_bone", right_lower_bone)
+	material.set_shader_parameter("right_foot_bone", right_foot_bone)
+	material.set_shader_parameter("right_toe_bone", right_toe_bone)
 	if source_material.normal_texture != null:
 		material.set_shader_parameter("normal_texture", source_material.normal_texture)
 	var mr_texture := source_material.metallic_texture
@@ -344,6 +389,7 @@ void fragment() {
 	if mr_texture != null:
 		material.set_shader_parameter("metallic_roughness_texture", mr_texture)
 	body_mesh.set_surface_override_material(0, material)
+	print("POLICE_BONE_WEIGHT_MASK_ACTIVE: trouser bones=%d,%d,%d,%d boot bones=%d,%d,%d,%d" % [left_upper_bone, left_lower_bone, right_upper_bone, right_lower_bone, left_foot_bone, left_toe_bone, right_foot_bone, right_toe_bone])
 
 
 func _build_skeletal_uniform_layers() -> void:

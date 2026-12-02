@@ -178,13 +178,67 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 	var lower_body_shader := body_mesh.get_surface_override_material(0) as ShaderMaterial
-	var shader_body_height: float = float(lower_body_shader.get_shader_parameter("body_height"))
-	var shader_body_min_y: float = float(lower_body_shader.get_shader_parameter("body_min_y"))
-	if shader_body_height <= 0.01 or not lower_body_shader.shader.code.contains("trouser_mask") or not lower_body_shader.shader.code.contains("boot_mask"):
-		push_error("POLICE_SKIN_COVERAGE_TEST_FAILED: original skinned mesh is not applying trouser and boot coverage masks")
+	var required_skin_bones := {
+		"left_upper_leg_bone": model_skeleton.find_bone("LeftUpLeg"),
+		"left_lower_leg_bone": model_skeleton.find_bone("LeftLeg"),
+		"left_foot_bone": model_skeleton.find_bone("LeftFoot"),
+		"left_toe_bone": model_skeleton.find_bone("LeftToeBase"),
+		"right_upper_leg_bone": model_skeleton.find_bone("RightUpLeg"),
+		"right_lower_leg_bone": model_skeleton.find_bone("RightLeg"),
+		"right_foot_bone": model_skeleton.find_bone("RightFoot"),
+		"right_toe_bone": model_skeleton.find_bone("RightToeBase")
+	}
+	for uniform_name in required_skin_bones.keys():
+		var expected_bone_index: int = int(required_skin_bones[uniform_name])
+		if expected_bone_index < 0 or int(lower_body_shader.get_shader_parameter(uniform_name)) != expected_bone_index:
+			push_error("POLICE_SKIN_COVERAGE_TEST_FAILED: shader does not target actual skinning bone " + String(uniform_name))
+			quit(1)
+			return
+	if not lower_body_shader.shader.code.contains("BONE_INDICES") or not lower_body_shader.shader.code.contains("BONE_WEIGHTS") or not lower_body_shader.shader.code.contains("trouser_mask") or not lower_body_shader.shader.code.contains("boot_mask"):
+		push_error("POLICE_SKIN_COVERAGE_TEST_FAILED: original skinned mesh is not using weighted leg-bone coverage")
 		quit(1)
 		return
-	print("POLICE_SKIN_COVERAGE_TEST_OK: original skinned mesh trouser/boot masks active; bounds min_y=%.3f height=%.3f" % [shader_body_min_y, shader_body_height])
+
+	# Verify the imported mesh actually contains vertices weighted to the calf
+	# and foot bones. This catches a shader that is configured but not connected
+	# to the mesh's real skin data.
+	var body_arrays: Array = body_mesh.mesh.surface_get_arrays(0)
+	var body_bone_indices: PackedInt32Array = body_arrays[Mesh.ARRAY_BONES]
+	var body_bone_weights: PackedFloat32Array = body_arrays[Mesh.ARRAY_WEIGHTS]
+	if body_bone_indices.is_empty() or body_bone_weights.is_empty() or body_bone_indices.size() != body_bone_weights.size() or body_bone_indices.size() % 4 != 0:
+		push_error("POLICE_SKIN_COVERAGE_TEST_FAILED: imported skinned mesh has no readable four-weight bone data")
+		quit(1)
+		return
+	var calf_weighted_vertices := 0
+	var boot_weighted_vertices := 0
+	var required_leg_ids: Array[int] = [
+		model_skeleton.find_bone("LeftUpLeg"), model_skeleton.find_bone("LeftLeg"),
+		model_skeleton.find_bone("RightUpLeg"), model_skeleton.find_bone("RightLeg")
+	]
+	var required_foot_ids: Array[int] = [
+		model_skeleton.find_bone("LeftFoot"), model_skeleton.find_bone("LeftToeBase"),
+		model_skeleton.find_bone("RightFoot"), model_skeleton.find_bone("RightToeBase")
+	]
+	for vertex_index in range(body_bone_indices.size() / 4):
+		var leg_weight := 0.0
+		var foot_weight := 0.0
+		for influence_index in range(4):
+			var offset := vertex_index * 4 + influence_index
+			var bone_id := body_bone_indices[offset]
+			var bone_weight := body_bone_weights[offset]
+			if bone_id in required_leg_ids:
+				leg_weight += bone_weight
+			if bone_id in required_foot_ids:
+				foot_weight += bone_weight
+		if leg_weight > 0.20:
+			calf_weighted_vertices += 1
+		if foot_weight > 0.20:
+			boot_weighted_vertices += 1
+	if calf_weighted_vertices < 20 or boot_weighted_vertices < 4:
+		push_error("POLICE_SKIN_COVERAGE_TEST_FAILED: actual leg/foot vertex weights are insufficient; calf=%d boot=%d" % [calf_weighted_vertices, boot_weighted_vertices])
+		quit(1)
+		return
+	print("POLICE_SKIN_COVERAGE_TEST_OK: weighted skin vertices mapped to leg and boot bones; calf=%d boot=%d" % [calf_weighted_vertices, boot_weighted_vertices])
 	if model_skeleton.find_bone("LeftArm") < 0 or model_skeleton.find_bone("RightForeArm") < 0:
 		push_error("SURVIVOR_TEST_FAILED: expected arm bones are missing")
 		quit(1)
