@@ -24,6 +24,9 @@ var last_interaction_prompt: String = ""
 var has_access_card: bool = false
 var has_emergency_fuse: bool = false
 var generator_active: bool = false
+var inventory_medkits: int = 0
+var inventory_capacity: int = 12
+var backpack_open: bool = false
 
 func _ready() -> void:
 	_setup_input_actions()
@@ -73,6 +76,12 @@ func _input(event: InputEvent) -> void:
 		var key_code: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
 		if key_code == KEY_SHIFT:
 			sprint_pressed = event.pressed
+		if event.pressed and not event.echo and key_code == KEY_TAB:
+			toggle_backpack()
+			get_viewport().set_input_as_handled()
+		elif event.pressed and not event.echo and key_code == KEY_H:
+			use_inventory_item("medkit")
+			get_viewport().set_input_as_handled()
 		if key_code in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
 			if event.pressed:
 				pressed_move_keys[key_code] = true
@@ -661,3 +670,4 @@ func _update_hud() -> void:
 	elif generator_active and remaining_infected <= 0:
 		objective = "任務 5：撤離閘門已開啟，前往出口"
 	hud.call("set_objective", objective)
+	_update_backpack_hud()
