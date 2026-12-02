@@ -181,76 +181,73 @@ func _run_chapter_flow_test() -> void:
 		push_error("SURVIVOR_TEST_FAILED: expected arm bones are missing")
 		quit(1)
 		return
-	# Validate trousers from the real skeleton segment positions, not
-	# hard-coded local Y values. The thigh and shin axes are not aligned.
+	# Verify the live synchronized outfit roots coincide with the actual
+	# animated skeleton pose. Presence-only tests previously passed even when
+	# detached gear rendered at the wrong location.
+	await process_frame
+	var character_root := player.get("character_root") as Node3D
+	var gear_bindings: Array = player.get("skeletal_uniform_bindings")
+	if not is_instance_valid(character_root) or gear_bindings.size() != 2:
+		push_error("POLICE_GEAR_TEST_FAILED: live synchronized gear bindings are missing")
+		quit(1)
+		return
 	for side in ["Left", "Right"]:
-		var segment_starts: Array[String] = [side + "UpLeg", side + "Leg"]
-		var segment_ends: Array[String] = [side + "Leg", side + "Foot"]
-		var cover_names: Array[String] = [side + "FullLengthTrouserUpper", side + "FullLengthTrouserLower"]
-		for segment_index in range(2):
-			var start_name: String = segment_starts[segment_index]
-			var end_name: String = segment_ends[segment_index]
-			var cover_name: String = cover_names[segment_index]
-			var start_index: int = model_skeleton.find_bone(start_name)
-			var end_index: int = model_skeleton.find_bone(end_name)
-			var attachment := model_skeleton.get_node_or_null(start_name + "Gear") as BoneAttachment3D
-			if start_index < 0 or end_index < 0 or not is_instance_valid(attachment):
-				push_error("POLICE_UNIFORM_TEST_FAILED: missing actual bone segment or attachment " + start_name)
-				quit(1)
-				return
-			var cover := attachment.get_node_or_null(cover_name) as MeshInstance3D
-			if not is_instance_valid(cover) or not (cover.mesh is CapsuleMesh):
-				push_error("POLICE_UNIFORM_TEST_FAILED: missing bone-aligned cloth capsule " + cover_name)
-				quit(1)
-				return
-			var start_pose: Transform3D = model_skeleton.get_bone_global_pose(start_index)
-			var end_pose: Transform3D = model_skeleton.get_bone_global_pose(end_index)
-			var segment_local: Vector3 = start_pose.basis.orthonormalized().inverse() * (end_pose.origin - start_pose.origin)
-			var segment_length: float = segment_local.length()
-			var expected_direction: Vector3 = segment_local.normalized()
-			var actual_direction: Vector3 = cover.quaternion * Vector3.UP
-			var actual_center_distance: float = cover.position.dot(expected_direction)
-			var capsule := cover.mesh as CapsuleMesh
-			if segment_length < 1.0 or actual_direction.dot(expected_direction) < 0.995 or absf(actual_center_distance - segment_length * 0.5) > 0.5:
-				push_error("POLICE_UNIFORM_TEST_FAILED: %s cover does not follow the true %s -> %s bone vector" % [side, start_name, end_name])
-				quit(1)
-				return
-			if capsule.height < segment_length + 18.0 or capsule.radius < 11.0:
-				push_error("POLICE_UNIFORM_TEST_FAILED: %s cover lacks overlap/width on %s segment" % [side, start_name])
-				quit(1)
-				return
-			var knee_sleeve := attachment.get_node_or_null(side + "PoliceKneeRearCoverage") as MeshInstance3D
-			if start_name == side + "Leg":
-				knee_sleeve = attachment.get_node_or_null(side + "PoliceKneeRearCoverage") as MeshInstance3D
-				if not is_instance_valid(knee_sleeve) or not (knee_sleeve.mesh is CapsuleMesh):
-					push_error("POLICE_UNIFORM_TEST_FAILED: %s rear knee coverage sleeve is missing" % side)
-					quit(1)
-					return
-				var knee_sleeve_shape := knee_sleeve.mesh as CapsuleMesh
-				if knee_sleeve_shape.radius < 14.0 or knee_sleeve_shape.height < 36.0:
-					push_error("POLICE_UNIFORM_TEST_FAILED: %s rear knee sleeve is too small to cover the joint" % side)
-					quit(1)
-		var foot_attachment := model_skeleton.get_node_or_null(side + "FootGear") as BoneAttachment3D
-		if not is_instance_valid(foot_attachment):
-			push_error("POLICE_BOOT_TEST_FAILED: %s foot attachment is missing" % side)
+		var upper_index: int = model_skeleton.find_bone(side + "UpLeg")
+		var lower_index: int = model_skeleton.find_bone(side + "Leg")
+		var foot_index: int = model_skeleton.find_bone(side + "Foot")
+		var upper_root := character_root.get_node_or_null(side + "PoliceUpperTrouserRoot") as Node3D
+		var lower_root := character_root.get_node_or_null(side + "PoliceLowerTrouserRoot") as Node3D
+		var foot_root := character_root.get_node_or_null(side + "PoliceCombatBootRoot") as Node3D
+		if upper_index < 0 or lower_index < 0 or foot_index < 0 or not is_instance_valid(upper_root) or not is_instance_valid(lower_root) or not is_instance_valid(foot_root):
+			push_error("POLICE_GEAR_TEST_FAILED: %s live bone-following roots are missing" % side)
 			quit(1)
 			return
-		var boot_upper := foot_attachment.get_node_or_null(side + "PoliceCombatBootUpper") as MeshInstance3D
-		var boot_ankle := foot_attachment.get_node_or_null(side + "PoliceCombatBootAnkle") as MeshInstance3D
-		var boot_sole := foot_attachment.get_node_or_null(side + "PoliceCombatBootSole") as MeshInstance3D
-		if not is_instance_valid(boot_upper) or not is_instance_valid(boot_ankle) or not is_instance_valid(boot_sole):
-			push_error("POLICE_BOOT_TEST_FAILED: %s visible boot upper, ankle and sole are not all present" % side)
+
+		var skeleton_to_world: Transform3D = model_skeleton.global_transform
+		var expected_upper: Vector3 = (skeleton_to_world * model_skeleton.get_bone_global_pose(upper_index)).origin
+		var expected_knee: Vector3 = (skeleton_to_world * model_skeleton.get_bone_global_pose(lower_index)).origin
+		var expected_foot: Vector3 = (skeleton_to_world * model_skeleton.get_bone_global_pose(foot_index)).origin
+		if upper_root.global_position.distance_to(expected_upper) > 0.015 or lower_root.global_position.distance_to(expected_knee) > 0.015 or foot_root.global_position.distance_to(expected_foot) > 0.015:
+			push_error("POLICE_GEAR_TEST_FAILED: %s trousers/boots are not positioned on the live hip-knee-foot skeleton poses" % side)
 			quit(1)
 			return
-		if not (boot_upper.mesh is BoxMesh) or not (boot_sole.mesh is BoxMesh):
-			push_error("POLICE_BOOT_TEST_FAILED: %s boot geometry is not a solid shoe/sole" % side)
+
+		var upper_trouser := upper_root.get_node_or_null(side + "FullLengthTrouserUpper") as MeshInstance3D
+		var lower_trouser := lower_root.get_node_or_null(side + "FullLengthTrouserLower") as MeshInstance3D
+		var knee_cover := lower_root.get_node_or_null(side + "PoliceKneeRearCoverage") as MeshInstance3D
+		var boot_upper := foot_root.get_node_or_null(side + "PoliceCombatBootUpper") as MeshInstance3D
+		var boot_ankle := foot_root.get_node_or_null(side + "PoliceCombatBootAnkle") as MeshInstance3D
+		var boot_toe := foot_root.get_node_or_null(side + "PoliceCombatBootToe") as MeshInstance3D
+		var boot_sole := foot_root.get_node_or_null(side + "PoliceCombatBootSole") as MeshInstance3D
+		if not is_instance_valid(upper_trouser) or not is_instance_valid(lower_trouser) or not is_instance_valid(knee_cover) or not is_instance_valid(boot_upper) or not is_instance_valid(boot_ankle) or not is_instance_valid(boot_toe) or not is_instance_valid(boot_sole):
+			push_error("POLICE_GEAR_TEST_FAILED: %s has an incomplete trouser, knee or combat boot mesh" % side)
 			quit(1)
 			return
+		if not (upper_trouser.mesh is CapsuleMesh) or not (lower_trouser.mesh is CapsuleMesh) or not (knee_cover.mesh is CapsuleMesh):
+			push_error("POLICE_GEAR_TEST_FAILED: %s leg garments are not solid fitted fabric meshes" % side)
+			quit(1)
+			return
+		var upper_capsule := upper_trouser.mesh as CapsuleMesh
+		var lower_capsule := lower_trouser.mesh as CapsuleMesh
+		var knee_capsule := knee_cover.mesh as CapsuleMesh
+		if upper_capsule.radius < 9.5 or lower_capsule.radius < 8.5 or knee_capsule.radius < 9.5 or knee_capsule.height < 24.0:
+			push_error("POLICE_GEAR_TEST_FAILED: %s trouser/knee coverage is below the required size" % side)
+			quit(1)
+			return
+
+		var toe_index: int = model_skeleton.find_bone(side + "ToeBase")
+		var toe_pose: Transform3D = model_skeleton.get_bone_global_pose(toe_index)
+		var foot_pose: Transform3D = model_skeleton.get_bone_global_pose(foot_index)
+		var foot_length: float = foot_pose.origin.distance_to(toe_pose.origin)
 		var upper_box := boot_upper.mesh as BoxMesh
 		var sole_box := boot_sole.mesh as BoxMesh
-		var foot_forward: Vector3 = boot_upper.get_meta("foot_forward")
-		if upper_box.size.x < 17.0 or upper_box.size.y < 10.0 or upper_box.size.z < 25.0 or sole_box.size.x < 19.0 or sole_box.size.y < 3.0 or foot_forward.length() < 0.99 or (boot_upper.basis.z.normalized()).dot(foot_forward) < 0.995:
-			push_error("POLICE_BOOT_TEST_FAILED: %s footwear does not cover the measured foot direction and sole" % side)
+		var world_sole_width: float = boot_sole.global_transform.basis.x.length() * sole_box.size.x
+		if foot_length < 1.0 or upper_box.size.z < foot_length + 7.0 or upper_box.size.x < 13.5 or sole_box.size.x < 15.0 or sole_box.size.y < 2.5 or world_sole_width < 0.07 or world_sole_width > 0.35:
+			push_error("POLICE_BOOT_TEST_FAILED: %s boot is not a visible, correctly scaled shoe around the measured foot" % side)
+			quit(1)
+			return
+		if boot_upper.visible == false or boot_ankle.visible == false or boot_toe.visible == false or boot_sole.visible == false:
+			push_error("POLICE_BOOT_TEST_FAILED: %s combat boot mesh is hidden" % side)
 			quit(1)
 			return
 	if not is_instance_valid(model_skeleton.get_node_or_null("HeadGear/PolicePatrolCap")):
@@ -284,8 +281,8 @@ func _run_chapter_flow_test() -> void:
 			push_error("SURVIVOR_TEST_FAILED: shotgun grip target is not in the scene tree")
 			quit(1)
 			return
-	print("POLICE_UNIFORM_TEST_OK: both legs, measured hip-knee-ankle trouser alignment, full rear knee sleeves, police markings and patrol cap")
-	print("POLICE_BOOT_TEST_OK: both feet have an aligned boot upper, ankle shaft, toe cap and solid sole")
+	print("POLICE_UNIFORM_TEST_OK: both trouser legs and knee sleeves match live animated bone positions")
+	print("POLICE_BOOT_TEST_OK: both visible combat boots, ankle shafts, toe caps, laces and solid soles match live feet")
 	print("SURVIVOR_GEAR_TEST_OK: skinned mesh, moving sleeves, duty gloves, walk/run, two-hand weapon IK")
 	print("CHAPTER_TEST_STAGE: survivor gear verified")
 

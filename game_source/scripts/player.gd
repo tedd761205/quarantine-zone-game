@@ -31,6 +31,7 @@ var active_model_animation: String = ""
 var gun_rest_position: Vector3 = Vector3(0.22, 1.02, -0.22)
 var body_mesh: MeshInstance3D
 var arm_gear_nodes: Array[Node3D] = []
+var skeletal_uniform_bindings: Array[Dictionary] = []
 var weapon_ik_nodes: Array[SkeletonIK3D] = []
 var weapon_ik_targets: Array[Node3D] = []
 var head_pivot: Node3D
@@ -44,6 +45,7 @@ var movement_acceleration: float = 14.0
 var movement_deceleration: float = 18.0
 
 func _ready() -> void:
+	process_priority = 100
 	add_to_group("player")
 	_add_character_visuals()
 	shot_sound_stream = _make_procedural_sound(false)
@@ -57,6 +59,12 @@ func _ready() -> void:
 	add_child(collision)
 	collision_layer = 1
 	collision_mask = 1
+
+func _process(_delta: float) -> void:
+	# Run after the imported AnimationPlayer so uniforms follow the live pose,
+	# not just the rest pose or a one-time BoneAttachment transform.
+	_update_skeletal_uniform_layers()
+
 
 func _input(event: InputEvent) -> void:
 	# Independent player-side fallback: do not rely solely on the game root
@@ -364,90 +372,87 @@ func _build_skeletal_uniform_layers() -> void:
 		var rank_bar := _add_character_box(character_root, Vector3(0.075, 0.014, 0.014), Vector3(side_x, 1.435, -0.105), metal_material)
 		rank_bar.name = "PoliceShoulderRank"
 
-	# Build trousers along the actual hip->knee and knee->ankle vectors
-	# calculated from the imported skeleton's global rest poses. Never assume
-	# a bone's local +Y direction: this rig rotates its shin relative to the thigh.
+	# Build police trousers and combat boots as explicit bone-pose followers.
+	# Their roots live under character_root and are synchronized every frame from
+	# Skeleton3D global poses. This avoids stale BoneAttachment offsets and makes
+	# every garment transform measurable against the animated skeleton.
 	for side in ["Left", "Right"]:
 		var upper_leg_bone: String = side + "UpLeg"
 		var lower_leg_bone: String = side + "Leg"
 		var foot_bone: String = side + "Foot"
-		var upper_leg_index: int = model_skeleton.find_bone(upper_leg_bone)
-		var lower_leg_index: int = model_skeleton.find_bone(lower_leg_bone)
+		var toe_bone: String = side + "ToeBase"
+		var upper_index: int = model_skeleton.find_bone(upper_leg_bone)
+		var lower_index: int = model_skeleton.find_bone(lower_leg_bone)
 		var foot_index: int = model_skeleton.find_bone(foot_bone)
-		if upper_leg_index < 0 or lower_leg_index < 0 or foot_index < 0:
-			push_error("POLICE TROUSER RIG ERROR: missing leg chain for " + side)
+		var toe_index: int = model_skeleton.find_bone(toe_bone)
+		if upper_index < 0 or lower_index < 0 or foot_index < 0 or toe_index < 0:
+			push_error("POLICE GEAR RIG ERROR: missing complete leg/foot chain for " + side)
 			continue
 
-		var upper_leg := _create_bone_attachment(upper_leg_bone)
-		var upper_trouser := _add_bone_aligned_trouser(upper_leg, upper_leg_bone, lower_leg_bone, 12.5, trouser_material, side + "FullLengthTrouserUpper")
-		if not is_instance_valid(upper_trouser):
-			continue
-		var upper_capsule := upper_trouser.mesh as CapsuleMesh
-		var outer_seam := _add_character_box(upper_leg, Vector3(1.3, upper_capsule.height - 5.0, 1.2), upper_trouser.position + upper_trouser.quaternion * Vector3(8.8, 0.0, 0.0), trouser_trim)
-		outer_seam.quaternion = upper_trouser.quaternion
-		outer_seam.name = side + "PoliceTrouserOuterSeam"
-		var cargo_pocket := _add_character_box(upper_leg, Vector3(10.5, 13.0, 4.2), upper_trouser.position + upper_trouser.quaternion * Vector3(7.0, -2.0, 4.5), trouser_trim)
-		cargo_pocket.quaternion = upper_trouser.quaternion
+		var upper_root := Node3D.new()
+		upper_root.name = side + "PoliceUpperTrouserRoot"
+		character_root.add_child(upper_root)
+		var upper_trouser := _add_character_capsule(upper_root, 10.2, 100.0, Vector3.ZERO, trouser_material)
+		upper_trouser.name = side + "FullLengthTrouserUpper"
+		var upper_seam := _add_character_box(upper_root, Vector3(1.2, 100.0, 1.0), Vector3.ZERO, trouser_trim)
+		upper_seam.name = side + "PoliceTrouserOuterSeam"
+		var cargo_pocket := _add_character_box(upper_root, Vector3(10.0, 12.0, 4.0), Vector3.ZERO, trouser_trim)
 		cargo_pocket.name = side + "PoliceTrouserCargoPocket"
 
-		var lower_leg := _create_bone_attachment(lower_leg_bone)
-		var lower_trouser := _add_bone_aligned_trouser(lower_leg, lower_leg_bone, foot_bone, 11.8, trouser_material, side + "FullLengthTrouserLower")
-		if not is_instance_valid(lower_trouser):
-			continue
-		var lower_capsule := lower_trouser.mesh as CapsuleMesh
-		var lower_seam := _add_character_box(lower_leg, Vector3(1.3, lower_capsule.height - 5.0, 1.2), lower_trouser.position + lower_trouser.quaternion * Vector3(8.2, 0.0, 0.0), trouser_trim)
-		lower_seam.quaternion = lower_trouser.quaternion
+		var lower_root := Node3D.new()
+		lower_root.name = side + "PoliceLowerTrouserRoot"
+		character_root.add_child(lower_root)
+		var lower_trouser := _add_character_capsule(lower_root, 9.0, 100.0, Vector3.ZERO, trouser_material)
+		lower_trouser.name = side + "FullLengthTrouserLower"
+		var lower_seam := _add_character_box(lower_root, Vector3(1.2, 100.0, 1.0), Vector3.ZERO, trouser_trim)
 		lower_seam.name = side + "PoliceTrouserLowerSeam"
-		# A full-circumference fabric knee sleeve closes the rear knee gap.
-		# It follows the shin direction and overlaps the upper and lower panels.
-		var shin_direction: Vector3 = lower_trouser.get_meta("coverage_direction")
-		var knee_rear_cover := _add_character_capsule(lower_leg, 14.5, 38.0, shin_direction * 7.0, trouser_material)
-		knee_rear_cover.quaternion = lower_trouser.quaternion
+		var knee_rear_cover := _add_character_capsule(lower_root, 10.2, 25.0, Vector3.ZERO, trouser_material)
 		knee_rear_cover.name = side + "PoliceKneeRearCoverage"
-
-		var knee_pad := _add_character_box(lower_leg, Vector3(13.0, 13.0, 4.0), lower_trouser.position - lower_trouser.quaternion * Vector3(0.0, lower_capsule.height * 0.43, -7.0), guard_material)
-		knee_pad.quaternion = lower_trouser.quaternion
+		var knee_pad := _add_character_box(lower_root, Vector3(14.0, 13.0, 3.5), Vector3.ZERO, guard_material)
 		knee_pad.name = side + "PoliceKneeGuard"
 
-		# Construct a proper boot around the measured ankle-to-toe vector.
-		# The previous capsule was rotated across the foot, so it did not read
-		# as footwear in the rendered character.
-		var foot := _create_bone_attachment(foot_bone)
-		var toe_bone_name: String = side + "ToeBase"
-		var toe_index: int = model_skeleton.find_bone(toe_bone_name)
-		if toe_index >= 0:
-			var foot_rest: Transform3D = model_skeleton.get_bone_global_pose(foot_index)
-			var toe_rest: Transform3D = model_skeleton.get_bone_global_pose(toe_index)
-			var foot_basis: Basis = foot_rest.basis.orthonormalized()
-			var foot_forward: Vector3 = (foot_basis.inverse() * (toe_rest.origin - foot_rest.origin)).normalized()
-			var foot_up: Vector3 = (foot_basis.inverse() * Vector3.UP)
-			foot_up = (foot_up - foot_forward * foot_up.dot(foot_forward)).normalized()
-			var foot_right: Vector3 = foot_up.cross(foot_forward).normalized()
-			foot_up = foot_forward.cross(foot_right).normalized()
-			var shoe_basis := Basis(foot_right, foot_up, foot_forward)
-			var foot_length: float = foot_rest.origin.distance_to(toe_rest.origin)
-			var shoe_length: float = maxf(foot_length + 18.0, 28.0)
-			var shoe_center: Vector3 = foot_forward * (foot_length * 0.5) + foot_up * -2.0
+		var foot_root := Node3D.new()
+		foot_root.name = side + "PoliceCombatBootRoot"
+		character_root.add_child(foot_root)
+		var boot_upper := _add_character_box(foot_root, Vector3(14.0, 8.5, 28.0), Vector3.ZERO, boot_material)
+		boot_upper.name = side + "PoliceCombatBootUpper"
+		var boot_ankle := _add_character_box(foot_root, Vector3(13.0, 16.0, 12.0), Vector3.ZERO, boot_material)
+		boot_ankle.name = side + "PoliceCombatBootAnkle"
+		var boot_toe := _add_character_sphere(foot_root, Vector3.ZERO, Vector3(8.0, 5.0, 7.5), boot_material)
+		boot_toe.name = side + "PoliceCombatBootToe"
+		var boot_sole := _add_character_box(foot_root, Vector3(15.5, 2.8, 30.0), Vector3.ZERO, boot_sole_material)
+		boot_sole.name = side + "PoliceCombatBootSole"
+		var boot_laces: Array[MeshInstance3D] = []
+		var lace_material := _character_material(Color(0.22, 0.24, 0.28), 0.78)
+		for lace_index in range(4):
+			var lace := _add_character_box(foot_root, Vector3(9.0, 0.75, 1.1), Vector3.ZERO, lace_material)
+			lace.name = side + "PoliceBootLace" + str(lace_index + 1)
+			boot_laces.append(lace)
 
-			var boot_upper := _add_character_box(foot, Vector3(18.0, 11.0, shoe_length), shoe_center, boot_material)
-			boot_upper.basis = shoe_basis
-			boot_upper.name = side + "PoliceCombatBootUpper"
-			boot_upper.set_meta("foot_forward", foot_forward)
-			boot_upper.set_meta("foot_length", foot_length)
+		skeletal_uniform_bindings.append({
+			"side": side,
+			"upper_bone": upper_leg_bone,
+			"lower_bone": lower_leg_bone,
+			"foot_bone": foot_bone,
+			"toe_bone": toe_bone,
+			"upper_root": upper_root,
+			"upper_trouser": upper_trouser,
+			"upper_seam": upper_seam,
+			"cargo_pocket": cargo_pocket,
+			"lower_root": lower_root,
+			"lower_trouser": lower_trouser,
+			"lower_seam": lower_seam,
+			"knee_rear_cover": knee_rear_cover,
+			"knee_pad": knee_pad,
+			"foot_root": foot_root,
+			"boot_upper": boot_upper,
+			"boot_ankle": boot_ankle,
+			"boot_toe": boot_toe,
+			"boot_sole": boot_sole,
+			"boot_laces": boot_laces
+		})
 
-			var boot_ankle := _add_character_box(foot, Vector3(18.0, 17.0, 13.0), foot_up * 7.0 + foot_forward * -2.0, boot_material)
-			boot_ankle.basis = shoe_basis
-			boot_ankle.name = side + "PoliceCombatBootAnkle"
-
-			var boot_toe := _add_character_sphere(foot, foot_forward * (foot_length + 4.0) + foot_up * -2.0, Vector3(9.0, 6.0, 8.0), boot_material)
-			boot_toe.basis = shoe_basis
-			boot_toe.name = side + "PoliceCombatBootToe"
-
-			var boot_sole := _add_character_box(foot, Vector3(19.5, 3.5, shoe_length + 2.0), shoe_center + foot_up * -6.3, boot_sole_material)
-			boot_sole.basis = shoe_basis
-			boot_sole.name = side + "PoliceCombatBootSole"
-		else:
-			push_error("POLICE BOOT RIG ERROR: missing toe bone " + toe_bone_name)
+	_update_skeletal_uniform_layers()
 
 	# A patrol cap, attached to the animated head instead of floating above it.
 	if model_skeleton.find_bone("Head") >= 0:
@@ -469,6 +474,121 @@ func _build_skeletal_uniform_layers() -> void:
 		cap_band.name = "PoliceCapBand"
 		var cap_badge := _add_character_sphere(head, Vector3(0.0, 8.0, 13.5), Vector3(3.8, 3.8, 1.2), metal_material)
 		cap_badge.name = "PoliceCapBadge"
+
+
+func _update_skeletal_uniform_layers() -> void:
+	if not is_instance_valid(character_root) or not is_instance_valid(model_skeleton):
+		return
+	if skeletal_uniform_bindings.is_empty():
+		return
+
+	# Convert skeleton-space bone poses into character_root local transforms.
+	# This includes the GLB import scale/rotation and the live character turn.
+	var skeleton_to_character: Transform3D = character_root.global_transform.affine_inverse() * model_skeleton.global_transform
+	for binding in skeletal_uniform_bindings:
+		var upper_index: int = model_skeleton.find_bone(String(binding["upper_bone"]))
+		var lower_index: int = model_skeleton.find_bone(String(binding["lower_bone"]))
+		var foot_index: int = model_skeleton.find_bone(String(binding["foot_bone"]))
+		var toe_index: int = model_skeleton.find_bone(String(binding["toe_bone"]))
+		if upper_index < 0 or lower_index < 0 or foot_index < 0 or toe_index < 0:
+			continue
+
+		var upper_pose: Transform3D = model_skeleton.get_bone_global_pose(upper_index)
+		var knee_pose: Transform3D = model_skeleton.get_bone_global_pose(lower_index)
+		var foot_pose: Transform3D = model_skeleton.get_bone_global_pose(foot_index)
+		var toe_pose: Transform3D = model_skeleton.get_bone_global_pose(toe_index)
+
+		var upper_root := binding["upper_root"] as Node3D
+		var lower_root := binding["lower_root"] as Node3D
+		var foot_root := binding["foot_root"] as Node3D
+		upper_root.transform = skeleton_to_character * upper_pose
+		lower_root.transform = skeleton_to_character * knee_pose
+		foot_root.transform = skeleton_to_character * foot_pose
+
+		# Recalculate segment vectors from the animated pose. The knee can bend
+		# independently, so a rest-pose capsule alone is not enough.
+		var upper_delta: Vector3 = upper_pose.basis.orthonormalized().inverse() * (knee_pose.origin - upper_pose.origin)
+		var upper_length: float = upper_delta.length()
+		if upper_length > 0.1:
+			var upper_direction := upper_delta / upper_length
+			var upper_rotation := Quaternion(Vector3.UP, upper_direction)
+			var upper_trouser := binding["upper_trouser"] as MeshInstance3D
+			var upper_capsule := upper_trouser.mesh as CapsuleMesh
+			upper_capsule.height = upper_length + 24.0
+			upper_trouser.quaternion = upper_rotation
+			upper_trouser.position = upper_direction * (upper_length * 0.5)
+			var upper_seam := binding["upper_seam"] as MeshInstance3D
+			var upper_seam_mesh := upper_seam.mesh as BoxMesh
+			upper_seam_mesh.size.y = upper_length + 18.0
+			upper_seam.quaternion = upper_rotation
+			upper_seam.position = upper_direction * (upper_length * 0.5) + upper_rotation * Vector3(8.0, 0.0, 0.0)
+			var cargo_pocket := binding["cargo_pocket"] as MeshInstance3D
+			cargo_pocket.quaternion = upper_rotation
+			cargo_pocket.position = upper_direction * (upper_length * 0.43) + upper_rotation * Vector3(7.0, 0.0, 4.0)
+
+		var lower_delta: Vector3 = knee_pose.basis.orthonormalized().inverse() * (foot_pose.origin - knee_pose.origin)
+		var lower_length: float = lower_delta.length()
+		if lower_length > 0.1:
+			var lower_direction := lower_delta / lower_length
+			var lower_rotation := Quaternion(Vector3.UP, lower_direction)
+			var lower_trouser := binding["lower_trouser"] as MeshInstance3D
+			var lower_capsule := lower_trouser.mesh as CapsuleMesh
+			lower_capsule.height = lower_length + 30.0
+			lower_trouser.quaternion = lower_rotation
+			lower_trouser.position = lower_direction * (lower_length * 0.5)
+			var lower_seam := binding["lower_seam"] as MeshInstance3D
+			var lower_seam_mesh := lower_seam.mesh as BoxMesh
+			lower_seam_mesh.size.y = lower_length + 24.0
+			lower_seam.quaternion = lower_rotation
+			lower_seam.position = lower_direction * (lower_length * 0.5) + lower_rotation * Vector3(7.5, 0.0, 0.0)
+			var knee_cover := binding["knee_rear_cover"] as MeshInstance3D
+			var knee_capsule := knee_cover.mesh as CapsuleMesh
+			knee_capsule.height = 25.0
+			knee_cover.quaternion = lower_rotation
+			knee_cover.position = lower_direction * 4.0
+			var knee_pad := binding["knee_pad"] as MeshInstance3D
+			knee_pad.quaternion = lower_rotation
+			knee_pad.position = lower_direction * 4.0 + lower_rotation * Vector3(0.0, 0.0, -7.0)
+
+		# A real boot silhouette is built around the live ankle-to-toe direction.
+		var foot_basis: Basis = foot_pose.basis.orthonormalized()
+		var foot_forward: Vector3 = (foot_basis.inverse() * (toe_pose.origin - foot_pose.origin)).normalized()
+		if foot_forward.length_squared() < 0.9:
+			continue
+		var foot_up: Vector3 = foot_basis.inverse() * Vector3.UP
+		foot_up = (foot_up - foot_forward * foot_up.dot(foot_forward)).normalized()
+		var foot_right: Vector3 = foot_up.cross(foot_forward).normalized()
+		foot_up = foot_forward.cross(foot_right).normalized()
+		var shoe_basis := Basis(foot_right, foot_up, foot_forward)
+		var foot_length: float = foot_pose.origin.distance_to(toe_pose.origin)
+		var shoe_length: float = maxf(foot_length + 8.0, 24.0)
+		var shoe_center: Vector3 = foot_forward * (foot_length * 0.50) + foot_up * -4.2
+
+		var boot_upper := binding["boot_upper"] as MeshInstance3D
+		var upper_box := boot_upper.mesh as BoxMesh
+		upper_box.size = Vector3(14.0, 8.5, shoe_length)
+		boot_upper.basis = shoe_basis
+		boot_upper.position = shoe_center
+
+		var boot_ankle := binding["boot_ankle"] as MeshInstance3D
+		boot_ankle.basis = shoe_basis
+		boot_ankle.position = foot_up * 5.0 + foot_forward * -2.5
+
+		var boot_toe := binding["boot_toe"] as MeshInstance3D
+		boot_toe.basis = shoe_basis
+		boot_toe.position = foot_forward * (foot_length + 2.5) + foot_up * -4.0
+
+		var boot_sole := binding["boot_sole"] as MeshInstance3D
+		var sole_box := boot_sole.mesh as BoxMesh
+		sole_box.size = Vector3(15.5, 2.8, shoe_length + 2.0)
+		boot_sole.basis = shoe_basis
+		boot_sole.position = shoe_center + foot_up * -5.4
+
+		var boot_laces: Array = binding["boot_laces"]
+		for lace_index in range(boot_laces.size()):
+			var lace := boot_laces[lace_index] as MeshInstance3D
+			lace.basis = shoe_basis
+			lace.position = foot_forward * (foot_length * (0.24 + float(lace_index) * 0.12)) + foot_up * 0.05
 
 
 func _add_bone_aligned_trouser(attachment: BoneAttachment3D, start_bone_name: String, end_bone_name: String, radius: float, material: Material, object_name: String) -> MeshInstance3D:
