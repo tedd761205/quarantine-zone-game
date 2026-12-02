@@ -40,8 +40,13 @@ func _run_chapter_flow_test() -> void:
 	pause_key.pressed = true
 	Input.parse_input_event(pause_key)
 	await process_frame
+	var pause_router := game.get_node_or_null("PauseInputRouter")
 	if not paused or not bool(game.get("game_paused")) or not pause_overlay.visible or hud_control.process_mode != Node.PROCESS_MODE_ALWAYS:
 		push_error("PAUSE_TEST_FAILED: real viewport P key input did not pause the game or pause UI is not always-processing")
+		quit(1)
+		return
+	if not is_instance_valid(pause_router) or pause_router.process_mode != Node.PROCESS_MODE_ALWAYS or game.process_mode == Node.PROCESS_MODE_ALWAYS or pause_player.process_mode == Node.PROCESS_MODE_ALWAYS or pause_enemy.process_mode == Node.PROCESS_MODE_ALWAYS:
+		push_error("PAUSE_TEST_FAILED: only the pause router and HUD should process while paused")
 		quit(1)
 		return
 	await process_frame
@@ -56,10 +61,22 @@ func _run_chapter_flow_test() -> void:
 	Input.parse_input_event(resume_key)
 	await process_frame
 	if paused or bool(game.get("game_paused")) or pause_overlay.visible or not pause_button.visible:
-		push_error("PAUSE_TEST_FAILED: resume did not restore gameplay and hide pause overlay")
+		push_error("PAUSE_TEST_FAILED: Escape did not restore gameplay and hide pause overlay")
 		quit(1)
 		return
-	print("PAUSE_TEST_OK: player and infected freeze; always-processing pause UI resumes the chapter")
+	# Verify the visible pause/resume buttons invoke the same game state transitions.
+	pause_button.emit_signal("pressed")
+	var resume_button := hud_control.find_child("ResumeButton", true, false) as Button
+	if not paused or not pause_overlay.visible or not is_instance_valid(resume_button):
+		push_error("PAUSE_TEST_FAILED: on-screen pause button did not open the pause menu")
+		quit(1)
+		return
+	resume_button.emit_signal("pressed")
+	if paused or bool(game.get("game_paused")) or pause_overlay.visible:
+		push_error("PAUSE_TEST_FAILED: on-screen resume button did not continue gameplay")
+		quit(1)
+		return
+	print("PAUSE_TEST_OK: viewport P/Escape hotkeys and on-screen pause/resume buttons work; player and infected freeze")
 
 	# Verify horizontal camera drag and camera-relative movement share one
 	# coordinate convention: right drag -> positive yaw -> forward points +X.
