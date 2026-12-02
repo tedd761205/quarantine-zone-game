@@ -38,9 +38,10 @@ func _run_chapter_flow_test() -> void:
 	pause_key.keycode = KEY_P
 	pause_key.physical_keycode = KEY_P
 	pause_key.pressed = true
-	hud_control.call("_input", pause_key)
-	if not paused or not pause_overlay.visible or hud_control.process_mode != Node.PROCESS_MODE_ALWAYS:
-		push_error("PAUSE_TEST_FAILED: scene tree did not pause or pause UI is not always-processing")
+	Input.parse_input_event(pause_key)
+	await process_frame
+	if not paused or not bool(game.get("game_paused")) or not pause_overlay.visible or hud_control.process_mode != Node.PROCESS_MODE_ALWAYS:
+		push_error("PAUSE_TEST_FAILED: real viewport P key input did not pause the game or pause UI is not always-processing")
 		quit(1)
 		return
 	await process_frame
@@ -52,8 +53,9 @@ func _run_chapter_flow_test() -> void:
 	resume_key.keycode = KEY_ESCAPE
 	resume_key.physical_keycode = KEY_ESCAPE
 	resume_key.pressed = true
-	hud_control.call("_input", resume_key)
-	if paused or pause_overlay.visible or not pause_button.visible:
+	Input.parse_input_event(resume_key)
+	await process_frame
+	if paused or bool(game.get("game_paused")) or pause_overlay.visible or not pause_button.visible:
 		push_error("PAUSE_TEST_FAILED: resume did not restore gameplay and hide pause overlay")
 		quit(1)
 		return
