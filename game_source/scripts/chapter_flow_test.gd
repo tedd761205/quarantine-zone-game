@@ -34,7 +34,11 @@ func _run_chapter_flow_test() -> void:
 	var pause_enemy := pause_enemy_list[0] as Node3D
 	var player_position_before_pause := pause_player.global_position
 	var enemy_position_before_pause := pause_enemy.global_position
-	game.call("set_game_paused", true)
+	var pause_key := InputEventKey.new()
+	pause_key.keycode = KEY_P
+	pause_key.physical_keycode = KEY_P
+	pause_key.pressed = true
+	hud_control.call("_input", pause_key)
 	if not paused or not pause_overlay.visible or hud_control.process_mode != Node.PROCESS_MODE_ALWAYS:
 		push_error("PAUSE_TEST_FAILED: scene tree did not pause or pause UI is not always-processing")
 		quit(1)
@@ -44,7 +48,11 @@ func _run_chapter_flow_test() -> void:
 		push_error("PAUSE_TEST_FAILED: player or infected moved while paused")
 		quit(1)
 		return
-	game.call("set_game_paused", false)
+	var resume_key := InputEventKey.new()
+	resume_key.keycode = KEY_ESCAPE
+	resume_key.physical_keycode = KEY_ESCAPE
+	resume_key.pressed = true
+	hud_control.call("_input", resume_key)
 	if paused or pause_overlay.visible or not pause_button.visible:
 		push_error("PAUSE_TEST_FAILED: resume did not restore gameplay and hide pause overlay")
 		quit(1)
