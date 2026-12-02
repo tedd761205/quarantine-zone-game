@@ -93,9 +93,11 @@ func _input(event: InputEvent) -> void:
 		elif event.pressed and not event.echo and key_code == KEY_2:
 			request_weapon_switch("pistol")
 			get_viewport().set_input_as_handled()
+		elif event.pressed and not event.echo and key_code == KEY_3:
+			request_weapon_switch("knife")
+			get_viewport().set_input_as_handled()
 		elif event.pressed and not event.echo and key_code == KEY_Q:
-			var target_weapon := "pistol" if is_instance_valid(player) and String(player.get("current_weapon")) == "shotgun" else "shotgun"
-			request_weapon_switch(target_weapon)
+			cycle_weapon()
 			get_viewport().set_input_as_handled()
 		if key_code in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
 			if event.pressed:
@@ -168,6 +170,13 @@ func request_player_fire() -> void:
 func request_player_reload() -> void:
 	if not game_finished and not game_paused and is_instance_valid(player):
 		player.call("reload_weapon")
+
+func cycle_weapon() -> void:
+	if not is_instance_valid(player):
+		return
+	var weapon_order: Array[String] = ["shotgun", "pistol", "knife"]
+	var current_index := weapon_order.find(String(player.get("current_weapon")))
+	request_weapon_switch(weapon_order[(current_index + 1) % weapon_order.size()])
 
 func request_weapon_switch(weapon_id: String) -> void:
 	if game_finished or game_paused or not is_instance_valid(player) or not player.has_method("switch_weapon"):

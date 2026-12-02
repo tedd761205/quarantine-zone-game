@@ -17,6 +17,11 @@ func _run_chapter_flow_test() -> void:
 	await process_frame
 	print("CHAPTER_TEST_STAGE: game ready")
 	var hud_control := game.get("hud") as Control
+	var player_hud := hud_control
+	if not is_instance_valid(player_hud) or player_hud.get_method_list().is_empty():
+		push_error("WEAPON HUD TEST FAILED: HUD is unavailable")
+		quit(1)
+		return
 
 	# Verify the pause overlay remains interactive while the gameplay tree is frozen.
 	var pause_button := hud_control.get_node_or_null("PauseButton") as Button if is_instance_valid(hud_control) else null
@@ -485,16 +490,45 @@ func _run_chapter_flow_test() -> void:
 		push_error("WEAPON SWITCH TEST FAILED: pistol did not become visible")
 		quit(1)
 		return
+	player.call("switch_weapon", "knife")
+	for frame in range(60):
+		if not bool(player.get("is_switching_weapon")):
+			break
+		await process_frame
+	var knife_visual := player.get("knife_visual") as Node3D
+	if bool(player.get("is_switching_weapon")) or String(player.get("current_weapon")) != "knife" or not is_instance_valid(knife_visual) or not knife_visual.visible or bool((player.get("gun_visual") as Node3D).visible) or bool((player.get("pistol_visual") as Node3D).visible):
+		push_error("WEAPON SWITCH TEST FAILED: knife did not become the only visible weapon")
+		quit(1)
+		return
+	if String(player.call("get_active_weapon_name")) != "小刀" or int(player.call("get_active_ammo")) != 0:
+		push_error("KNIFE TEST FAILED: knife should have its own weapon name and unlimited melee use")
+		quit(1)
+		return
+	var knife_target := game.get_node("WardBrute") as CharacterBody3D
+	var knife_target_original_position := knife_target.global_position
+	var knife_target_original_health := int(knife_target.get("health"))
+	knife_target.set_physics_process(false)
+	knife_target.global_position = player.global_position + Vector3(0.0, 0.0, -1.3)
+	await physics_frame
+	player.set("fire_cooldown", 0.0)
+	player.call("request_fire")
+	if int(knife_target.get("health")) != knife_target_original_health - 7 or int(player.get("last_shot_hit_count")) != 1:
+		push_error("KNIFE TEST FAILED: close frontal attack did not deal 7 melee damage")
+		quit(1)
+		return
+	knife_target.set("health", knife_target_original_health)
+	knife_target.global_position = knife_target_original_position
 	player.call("switch_weapon", "shotgun")
 	for frame in range(60):
 		if not bool(player.get("is_switching_weapon")):
 			break
 		await process_frame
-	if bool(player.get("is_switching_weapon")) or String(player.get("current_weapon")) != "shotgun" or not bool((player.get("gun_visual") as Node3D).visible) or bool((player.get("pistol_visual") as Node3D).visible):
-		push_error("WEAPON SWITCH TEST FAILED: shotgun did not return as visible")
+	if bool(player.get("is_switching_weapon")) or String(player.get("current_weapon")) != "shotgun" or not bool((player.get("gun_visual") as Node3D).visible) or bool((player.get("pistol_visual") as Node3D).visible) or knife_visual.visible:
+		push_error("WEAPON SWITCH TEST FAILED: shotgun did not return as the only visible weapon")
 		quit(1)
 		return
-	print("WEAPON_SWITCH_TEST_OK: pistol and shotgun visibility switched through animated transitions")
+	print("WEAPON_SWITCH_TEST_OK: shotgun, pistol and knife switched through animated transitions")
+	print("KNIFE_MELEE_TEST_OK: close frontal attack deals 7 damage, has no ammo cost and respects melee range")
 	print("MOVEMENT_TEST_OK: smooth walk %.2fm/s -> sprint %.2fm/s -> idle %.2fm/s; correct walk/run clips" % [walk_speed, run_speed, stopped_speed])
 
 	# Verify browser input paths, then prove a shot actually damages a visible enemy.

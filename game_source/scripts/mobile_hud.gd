@@ -174,7 +174,7 @@ func _build_desktop_shortcuts() -> void:
 	control_hint_label.text = "WASD 移動  ·  Shift 跑步  ·  右鍵轉視角  ·  左鍵開火"
 	column.add_child(control_hint_label)
 	var second_row := _make_label(Vector2.ZERO, 12, Color(0.86, 0.90, 0.84))
-	second_row.text = "R 換彈  ·  E 互動  ·  Q 切槍  ·  Tab 背包  ·  H 醫療包"
+	second_row.text = "R 換彈  ·  E 互動  ·  1/2/3 選武器  ·  Q 循環  ·  Tab 背包"
 	column.add_child(second_row)
 
 func _toggle_backpack() -> void:
@@ -237,6 +237,13 @@ func _build_backpack_panel() -> void:
 		elif index == 2:
 			slot.text = "手槍\n12 / 48"
 			slot.pressed.connect(_select_pistol)
+		elif index == 3:
+			slot.text = "小刀\n近距離揮砍"
+			slot.pressed.connect(_select_knife)
+		elif index == 4:
+			slot.text = "門禁卡\n尚未取得"
+		elif index == 5:
+			slot.text = "備用保險絲\n無"
 		else:
 			slot.text = "空置\n—"
 		grid.add_child(slot)
@@ -319,7 +326,7 @@ func _build_pause_overlay() -> void:
 
 	pause_controls_label = _make_label(Vector2.ZERO, 15, Color(0.84, 0.89, 0.82))
 	pause_controls_label.name = "PauseControlsText"
-	pause_controls_label.text = "WASD：移動　Shift：奔跑\n滑鼠右鍵拖曳：轉動視角\n滑鼠左鍵／Space：射擊\nR：裝填　E：互動\n1／2 或 Q：切換武器\nTab：背包　H：使用醫療包\nEsc／P：暫停或繼續"
+	pause_controls_label.text = "WASD：移動　Shift：奔跑\n滑鼠右鍵拖曳：轉動視角\n滑鼠左鍵／Space：射擊\nR：裝填　E：互動\n小刀：靠近感染者後按開火揮砍\n1／2／3：選武器　Q：循環切換\nTab：背包　H：使用醫療包\nEsc／P：暫停或繼續"
 	pause_controls_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	pause_controls_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pause_controls_label.custom_minimum_size = Vector2(0.0, 190.0)
@@ -417,6 +424,10 @@ func _select_pistol() -> void:
 	if is_instance_valid(game_manager) and game_manager.has_method("request_weapon_switch"):
 		game_manager.call("request_weapon_switch", "pistol")
 
+func _select_knife() -> void:
+	if is_instance_valid(game_manager) and game_manager.has_method("request_weapon_switch"):
+		game_manager.call("request_weapon_switch", "knife")
+
 func _use_medkit() -> void:
 	if is_instance_valid(game_manager) and game_manager.has_method("use_inventory_item"):
 		game_manager.call("use_inventory_item", "medkit")
@@ -432,13 +443,14 @@ func set_backpack_data(medkits: int, capacity: int, reserve: int, weapon_name: S
 	if is_instance_valid(summary):
 		var used := 2 + (1 if medkits > 0 else 0) + (1 if has_access_card else 0) + (1 if has_fuse else 0)
 		summary.text = "容量 %d / %d    ·    醫療包 %d    ·    任務道具 %d" % [used, capacity, medkits, int(has_access_card) + int(has_fuse)]
-	if backpack_slots.size() >= 5:
+	if backpack_slots.size() >= 6:
 		backpack_slots[0].text = "醫療包 ×%d\n點擊使用 [H]" % medkits if medkits > 0 else "醫療包\n目前沒有"
 		backpack_slots[0].disabled = medkits <= 0
 		backpack_slots[1].text = ("▶ 散彈槍\n%02d / %02d" % [shotgun_ammo, reserve]) if active_weapon == "shotgun" else ("散彈槍\n%02d / %02d" % [shotgun_ammo, reserve])
 		backpack_slots[2].text = ("▶ 手槍\n%02d / %02d" % [pistol_ammo, pistol_reserve]) if active_weapon == "pistol" else ("手槍\n%02d / %02d" % [pistol_ammo, pistol_reserve])
-		backpack_slots[3].text = "門禁卡\n已取得 ✓" if has_access_card else "門禁卡\n尚未取得"
-		backpack_slots[4].text = "備用保險絲\n×1" if has_fuse else "備用保險絲\n無"
+		backpack_slots[3].text = ("▶ 小刀\n近距離揮砍") if active_weapon == "knife" else "小刀\n近距離揮砍"
+		backpack_slots[4].text = "門禁卡\n已取得 ✓" if has_access_card else "門禁卡\n尚未取得"
+		backpack_slots[5].text = "備用保險絲\n×1" if has_fuse else "備用保險絲\n無"
 
 func _make_label(position: Vector2, font_size: int, color: Color) -> Label:
 	var label := Label.new()
@@ -471,6 +483,7 @@ func _input(event: InputEvent) -> void:
 	var fire_center := Vector2(viewport_size.x - 105.0, viewport_size.y - 112.0)
 	var reload_center := Vector2(viewport_size.x - 232.0, viewport_size.y - 91.0)
 	var interact_center := Vector2(viewport_size.x - 359.0, viewport_size.y - 91.0)
+	var weapon_center := Vector2(viewport_size.x - 232.0, viewport_size.y - 202.0)
 
 	if event is InputEventScreenTouch:
 		if event.pressed:
@@ -481,6 +494,9 @@ func _input(event: InputEvent) -> void:
 				fire_touch = event.index
 				if is_instance_valid(game_manager) and game_manager.has_method("request_player_fire"):
 					game_manager.call("request_player_fire")
+			elif event.position.distance_to(weapon_center) < 43.0:
+				if is_instance_valid(game_manager) and game_manager.has_method("cycle_weapon"):
+					game_manager.call("cycle_weapon")
 			elif event.position.distance_to(reload_center) < 49.0:
 				if is_instance_valid(game_manager) and game_manager.has_method("request_player_reload"):
 					game_manager.call("request_player_reload")
@@ -530,7 +546,10 @@ func _set_action(action: String, strength: float) -> void:
 
 func set_status(health: int, ammo: int, reserve: int, infected: int, weapon_name: String = "散彈槍") -> void:
 	if is_instance_valid(status_label):
-		status_label.text = "HP %03d     %s %02d / %02d     INFECTED %02d" % [health, weapon_name, ammo, reserve, infected]
+		if weapon_name == "小刀":
+			status_label.text = "HP %03d     小刀 ∞  近戰     INFECTED %02d" % [health, infected]
+		else:
+			status_label.text = "HP %03d     %s %02d / %02d     INFECTED %02d" % [health, weapon_name, ammo, reserve, infected]
 
 func set_chapter(value: String) -> void:
 	if is_instance_valid(chapter_label):
@@ -583,6 +602,11 @@ func _draw() -> void:
 	draw_circle(joystick_center, 78.0, Color(0.05, 0.07, 0.07, 0.32))
 	draw_arc(joystick_center, 78.0, 0.0, TAU, 48, Color(0.8, 0.86, 0.82, 0.48), 2.0)
 	draw_circle(joystick_center + joystick_vector * 45.0, 32.0, Color(0.72, 0.79, 0.75, 0.42))
+
+	# Weapon cycle sits above reload, separated from the fire and interaction pads.
+	draw_circle(weapon_center, 38.0, Color(0.16, 0.24, 0.20, 0.78))
+	draw_arc(weapon_center, 38.0, 0.0, TAU, 40, Color(0.78, 0.88, 0.68, 0.9), 2.0)
+	draw_string(ThemeDB.fallback_font, weapon_center + Vector2(-22, 6), "SWAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
 
 	# Fire, reload and interaction controls.
 	draw_circle(fire_center, 62.0, Color(0.47, 0.12, 0.09, 0.62))

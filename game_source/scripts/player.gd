@@ -18,6 +18,8 @@ var current_weapon: String = "shotgun"
 var pistol_ammo: int = 12
 var pistol_reserve_ammo: int = 48
 var pistol_visual: Node3D
+var knife_visual: Node3D
+var knife_rest_position: Vector3 = Vector3(0.13, 1.035, -0.18)
 var pistol_rest_position: Vector3 = Vector3(0.04, 1.05, -0.16)
 var gun_visual: Node3D
 var pump_handle: MeshInstance3D
@@ -258,6 +260,7 @@ func _add_character_visuals() -> void:
 	# imported skeletal locomotion clips.
 	_build_attached_shotgun()
 	_build_attached_pistol()
+	_build_attached_knife()
 
 
 func _apply_field_fabric_material() -> void:
@@ -800,6 +803,28 @@ func _build_attached_pistol() -> void:
 	var muzzle := _add_weapon_box(pistol_visual, Vector3(0.13, 0.025, 0.035), Vector3(0.0, 0.015, -0.28), sight)
 	muzzle.name = "PistolFrontSight"
 
+func _build_attached_knife() -> void:
+	knife_visual = Node3D.new()
+	knife_visual.name = "TacticalKnife"
+	knife_visual.position = knife_rest_position
+	knife_visual.visible = false
+	character_root.add_child(knife_visual)
+
+	var blade_material := _character_material(Color(0.62, 0.70, 0.76), 0.24, 0.82)
+	var edge_material := _character_material(Color(0.88, 0.92, 0.94), 0.20, 0.88)
+	var grip_material := _character_material(Color(0.035, 0.052, 0.055), 0.78, 0.12)
+	var guard_material := _character_material(Color(0.16, 0.20, 0.22), 0.30, 0.78)
+
+	# Compact service knife: rubber grip, crossguard, steel blade and bright edge.
+	var grip := _add_weapon_box(knife_visual, Vector3(0.075, 0.085, 0.22), Vector3(0.0, -0.005, 0.105), grip_material)
+	grip.rotation.x = -0.12
+	_add_weapon_box(knife_visual, Vector3(0.16, 0.045, 0.055), Vector3(0.0, 0.025, -0.035), guard_material)
+	_add_weapon_box(knife_visual, Vector3(0.082, 0.035, 0.30), Vector3(0.0, 0.035, -0.205), blade_material)
+	_add_weapon_box(knife_visual, Vector3(0.012, 0.012, 0.27), Vector3(-0.028, 0.055, -0.205), edge_material)
+	_add_weapon_box(knife_visual, Vector3(0.085, 0.055, 0.045), Vector3(0.0, 0.0, 0.235), guard_material)
+	var pommel := _add_character_sphere(knife_visual, Vector3(0.0, 0.0, 0.245), Vector3(0.09, 0.07, 0.06), guard_material)
+	pommel.name = "KnifePommel"
+
 func _add_weapon_box(parent: Node3D, size: Vector3, offset: Vector3, material: Material) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
@@ -940,26 +965,43 @@ func _add_shotgun_box(size: Vector3, offset: Vector3, material: Material) -> voi
 
 
 func _get_active_weapon_visual() -> Node3D:
-	return pistol_visual if current_weapon == "pistol" else gun_visual
+	if current_weapon == "pistol":
+		return pistol_visual
+	if current_weapon == "knife":
+		return knife_visual
+	return gun_visual
+
+func _get_active_weapon_rest_position() -> Vector3:
+	if current_weapon == "pistol":
+		return pistol_rest_position
+	if current_weapon == "knife":
+		return knife_rest_position
+	return gun_rest_position
 
 func get_active_ammo() -> int:
+	if current_weapon == "knife":
+		return 0
 	return pistol_ammo if current_weapon == "pistol" else ammo
 
 func get_active_reserve_ammo() -> int:
+	if current_weapon == "knife":
+		return 0
 	return pistol_reserve_ammo if current_weapon == "pistol" else reserve_ammo
 
 func get_active_weapon_name() -> String:
+	if current_weapon == "knife":
+		return "小刀"
 	return "手槍" if current_weapon == "pistol" else "散彈槍"
 
 func switch_weapon(weapon_id: String) -> void:
-	if weapon_id not in ["shotgun", "pistol"] or weapon_id == current_weapon:
+	if weapon_id not in ["shotgun", "pistol", "knife"] or weapon_id == current_weapon:
 		return
 	if is_reloading or is_switching_weapon:
 		_report_reload_result("目前無法切換武器")
 		return
 	is_switching_weapon = true
 	var old_visual := _get_active_weapon_visual()
-	var old_rest := pistol_rest_position if current_weapon == "pistol" else gun_rest_position
+	var old_rest := _get_active_weapon_rest_position()
 	if not is_instance_valid(old_visual):
 		_complete_weapon_switch(weapon_id)
 		return
@@ -976,9 +1018,11 @@ func _complete_weapon_switch(weapon_id: String) -> void:
 		gun_visual.visible = current_weapon == "shotgun"
 	if is_instance_valid(pistol_visual):
 		pistol_visual.visible = current_weapon == "pistol"
+	if is_instance_valid(knife_visual):
+		knife_visual.visible = current_weapon == "knife"
 	_update_weapon_hand_targets()
 	var new_visual := _get_active_weapon_visual()
-	var new_rest := pistol_rest_position if current_weapon == "pistol" else gun_rest_position
+	var new_rest := _get_active_weapon_rest_position()
 	if not is_instance_valid(new_visual):
 		_on_weapon_raise_finished()
 		return
@@ -997,6 +1041,14 @@ func _on_weapon_raise_finished() -> void:
 func _update_weapon_hand_targets() -> void:
 	if weapon_ik_targets.size() < 2:
 		return
+	if current_weapon == "knife":
+		weapon_ik_targets[0].position = knife_rest_position + Vector3(0.0, -0.10, 0.09)
+		if weapon_ik_nodes.size() >= 2 and weapon_ik_nodes[1].is_running():
+			weapon_ik_nodes[1].stop()
+		return
+
+	if weapon_ik_nodes.size() >= 2 and not weapon_ik_nodes[1].is_running():
+		weapon_ik_nodes[1].start()
 	if current_weapon == "pistol":
 		weapon_ik_targets[0].position = pistol_rest_position + Vector3(0.0, -0.10, 0.035)
 		weapon_ik_targets[1].position = pistol_rest_position + Vector3(0.0, -0.075, -0.15)
@@ -1010,6 +1062,9 @@ func request_fire() -> void:
 
 func _fire_weapon() -> void:
 	if is_switching_weapon or is_reloading:
+		return
+	if current_weapon == "knife":
+		_perform_knife_attack()
 		return
 	fire_cooldown = 0.72 if current_weapon == "shotgun" else 0.34
 	if get_active_ammo() <= 0:
@@ -1109,6 +1164,53 @@ func _fire_weapon() -> void:
 			_play_3d_sound(hit_sound_stream, enemy_impact_positions[0], -8.0, 24.0)
 	if game_manager and game_manager.has_method("on_player_status_changed"):
 		game_manager.call("on_player_status_changed")
+
+func _perform_knife_attack() -> void:
+	# A knife is a short-range melee weapon: no ammo and no long-range aim assist.
+	fire_cooldown = 0.58
+	last_shot_hit_count = 0
+	var slash_tween := create_tween()
+	slash_tween.tween_property(knife_visual, "rotation:z", -0.95, 0.09).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	slash_tween.tween_property(knife_visual, "rotation:z", 0.82, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	slash_tween.tween_property(knife_visual, "rotation:z", 0.0, 0.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+	var attack_origin := global_position + Vector3.UP * 1.02
+	var forward := Vector3(0.0, 0.0, -1.0).rotated(Vector3.UP, rotation.y)
+	var nearest_enemy: Node3D = null
+	var nearest_distance := 1.95
+	for candidate in get_tree().get_nodes_in_group("infected"):
+		var enemy := candidate as Node3D
+		if not is_instance_valid(enemy) or bool(enemy.get("is_dying")):
+			continue
+		var to_enemy := enemy.global_position + Vector3.UP * 0.92 - attack_origin
+		var horizontal := Vector3(to_enemy.x, 0.0, to_enemy.z)
+		var distance := horizontal.length()
+		if distance < 0.35 or distance > nearest_distance:
+			continue
+		if forward.dot(horizontal.normalized()) < 0.35:
+			continue
+		var target_point := enemy.global_position + Vector3.UP * 0.92
+		var query := PhysicsRayQueryParameters3D.create(attack_origin, target_point)
+		query.exclude = [get_rid()]
+		query.collision_mask = 1
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty() and hit.get("collider") != enemy:
+			continue
+		nearest_enemy = enemy
+		nearest_distance = distance
+
+	if is_instance_valid(nearest_enemy):
+		nearest_enemy.call("take_hit", 7)
+		last_shot_hit_count = 1
+		shots_hit += 1
+		_spawn_impact_flash(nearest_enemy.global_position + Vector3.UP * 1.0, true)
+		_play_3d_sound(hit_sound_stream, nearest_enemy.global_position + Vector3.UP * 0.9, -5.0, 20.0)
+		_report_reload_result("小刀命中！")
+	else:
+		_report_reload_result("小刀揮空 — 靠近感染者再攻擊")
+	if game_manager and game_manager.has_method("on_player_status_changed"):
+		game_manager.call("on_player_status_changed")
+
 
 func _find_aim_assist_target(ray_origin: Vector3, aim_direction: Vector3) -> Node3D:
 	var nearest_target: Node3D = null
@@ -1277,7 +1379,7 @@ func _play_shot_effects(muzzle_position: Vector3, impact_position: Vector3) -> v
 
 	# Small mechanical recoil on the visible weapon.
 	var active_weapon_visual := _get_active_weapon_visual()
-	var active_rest := pistol_rest_position if current_weapon == "pistol" else gun_rest_position
+	var active_rest := _get_active_weapon_rest_position()
 	if is_instance_valid(active_weapon_visual):
 		var recoil_tween := create_tween()
 		recoil_tween.tween_property(active_weapon_visual, "position", active_rest + Vector3(0.0, 0.0, 0.18), 0.055)
@@ -1309,6 +1411,9 @@ func _spawn_impact_flash(position: Vector3, hit_enemy: bool) -> void:
 
 func reload_weapon() -> void:
 	if is_reloading or is_switching_weapon:
+		return
+	if current_weapon == "knife":
+		_report_reload_result("小刀不需要裝填")
 		return
 	if current_weapon == "pistol":
 		if pistol_ammo >= 12:
@@ -1360,7 +1465,7 @@ func _play_reload_animation() -> void:
 	var active_visual := _get_active_weapon_visual()
 	if not is_instance_valid(active_visual):
 		return
-	var rest_position := pistol_rest_position if current_weapon == "pistol" else gun_rest_position
+	var rest_position := _get_active_weapon_rest_position()
 	var tween := create_tween()
 	tween.tween_property(active_visual, "position", rest_position + Vector3(0.0, -0.20, 0.12), 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	tween.parallel().tween_property(active_visual, "rotation", Vector3(-0.16, 0.035, 0.0), 0.18)
