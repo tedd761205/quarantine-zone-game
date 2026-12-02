@@ -30,6 +30,9 @@ var inventory_capacity: int = 12
 var backpack_open: bool = false
 
 func _ready() -> void:
+	# The game root must keep receiving keyboard input while the SceneTree is
+	# paused, otherwise Escape/P cannot resume a paused browser session.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_input_actions()
 	_build_environment()
 	_build_chapter_layout()
@@ -44,6 +47,8 @@ func _ready() -> void:
 	_set_feedback("CHAPTER 01  /  ZERO WARD — 搜尋安全卡，找到撤離路線", 3.5)
 
 func _process(_delta: float) -> void:
+	if game_paused:
+		return
 	if is_instance_valid(player) and is_instance_valid(camera):
 		# Slight right-shoulder framing keeps the survivor and shotgun visible while
 		# the center reticle remains the exact firing direction.
@@ -64,6 +69,17 @@ func _process(_delta: float) -> void:
 			hud.call("set_interaction_prompt", next_prompt)
 
 func _input(event: InputEvent) -> void:
+	# Handle pause hotkeys at the always-processing game root. Do not depend
+	# on the HUD child receiving raw keyboard events from the browser canvas.
+	if event is InputEventKey:
+		var incoming_key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+		if event.pressed and not event.echo and incoming_key in [KEY_ESCAPE, KEY_P]:
+			toggle_pause()
+			get_viewport().set_input_as_handled()
+			return
+	if game_paused:
+		return
+
 	# Browser builds can miss the first canvas click; the player also listens
 	# independently, and Space provides a keyboard fallback.
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
@@ -135,6 +151,8 @@ func _apply_camera_motion(relative_motion: Vector2) -> void:
 	camera_pitch = clampf(camera_pitch - relative_motion.y * 0.003, -0.12, 0.22)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if game_paused:
+		return
 	if event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		_apply_camera_motion(event.relative)
 	if event is InputEventKey and event.pressed and not event.echo:
