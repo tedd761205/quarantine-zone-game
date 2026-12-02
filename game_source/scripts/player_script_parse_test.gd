@@ -86,8 +86,16 @@ func _check_player_script() -> void:
 		quit(1)
 		return
 
+	if body_mesh.lod_bias < 1000000.0 or get_tree().root.mesh_lod_threshold != 0.0:
+		push_error("PLAYER_FACE_LOD_TEST_FAILED: automatic mesh LOD is not disabled for the survivor")
+		player.queue_free()
+		await process_frame
+		quit(1)
+		return
+
 	print("PLAYER_SCRIPT_PARSE_TEST_OK: player.gd loaded and instantiated")
 	print("PLAYER_FACE_MATERIAL_TEST_OK: original textured character material preserved; no whole-body shader override")
+	print("PLAYER_FACE_LOD_TEST_OK: root LOD selection disabled and survivor mesh LOD bias set to 1000000")
 	print("PLAYER_HEAD_CLEAR_TEST_OK: no cap, brim, badge or other head-mounted accessory remains")
 	player.queue_free()
 	await process_frame

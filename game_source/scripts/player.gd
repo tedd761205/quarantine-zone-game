@@ -49,6 +49,10 @@ var movement_deceleration: float = 18.0
 func _ready() -> void:
 	process_priority = 100
 	add_to_group("player")
+	# The imported skinned survivor produces invalid-face warnings during Godot's
+	# automatic LOD generation. Disable LOD selection so the face is always drawn
+	# from the original full-resolution mesh instead of a broken decimated variant.
+	get_tree().root.mesh_lod_threshold = 0.0
 	_add_character_visuals()
 	shot_sound_stream = _make_procedural_sound(false)
 	hit_sound_stream = _make_procedural_sound(true)
@@ -188,6 +192,10 @@ func _add_character_visuals() -> void:
 	# skinned mesh for both skin and clothing; runtime shader recoloring can create
 	# mask-like artifacts around the mouth. Retain the mesh reference for diagnostics.
 	body_mesh = model_instance.find_child("char1", true, false) as MeshInstance3D
+	if is_instance_valid(body_mesh):
+		# Keep this high-poly skinned mesh on its original geometry. LOD decimation
+		# has already reported malformed face normals for this imported asset.
+		body_mesh.lod_bias = 1000000.0
 	_build_skeletal_uniform_layers()
 
 	# Clean, close-fitting police uniform. Do not add a raised chest carrier,
