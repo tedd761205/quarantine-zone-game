@@ -271,8 +271,22 @@ func _apply_field_fabric_material() -> void:
 	var right_lower_bone: int = _resolve_skin_bind_index(mesh_skin, "RightLeg")
 	var right_foot_bone: int = _resolve_skin_bind_index(mesh_skin, "RightFoot")
 	var right_toe_bone: int = _resolve_skin_bind_index(mesh_skin, "RightToeBase")
+
+	# Recolor only vertices weighted to the torso, shoulders and upper arms.
+	# The neck and head are deliberately not part of this palette, so face skin
+	# can never be mistaken for neutral fabric by a color/brightness heuristic.
+	var spine_bind: int = _resolve_skin_bind_index(mesh_skin, "Spine")
+	var spine01_bind: int = _resolve_skin_bind_index(mesh_skin, "Spine01")
+	var spine02_bind: int = _resolve_skin_bind_index(mesh_skin, "Spine02")
+	var left_shoulder_bind: int = _resolve_skin_bind_index(mesh_skin, "LeftShoulder")
+	var right_shoulder_bind: int = _resolve_skin_bind_index(mesh_skin, "RightShoulder")
+	var left_arm_bind: int = _resolve_skin_bind_index(mesh_skin, "LeftArm")
+	var right_arm_bind: int = _resolve_skin_bind_index(mesh_skin, "RightArm")
 	if min(left_upper_bone, left_lower_bone, left_foot_bone, left_toe_bone, right_upper_bone, right_lower_bone, right_foot_bone, right_toe_bone) < 0:
 		push_error("POLICE SKIN COVERAGE ERROR: Skin bind list does not map every leg/foot bone by name")
+		return
+	if min(spine_bind, spine01_bind, spine02_bind, left_shoulder_bind, right_shoulder_bind, left_arm_bind, right_arm_bind) < 0:
+		push_error("POLICE UNIFORM COLOR ERROR: torso/arm Skin bind list is incomplete; refusing broad texture recolor")
 		return
 
 	var shader := Shader.new()
@@ -293,7 +307,15 @@ uniform int right_upper_leg_bind = -1;
 uniform int right_lower_leg_bind = -1;
 uniform int right_foot_bind = -1;
 uniform int right_toe_bind = -1;
+uniform int spine_bind = -1;
+uniform int spine01_bind = -1;
+uniform int spine02_bind = -1;
+uniform int left_shoulder_bind = -1;
+uniform int right_shoulder_bind = -1;
+uniform int left_arm_bind = -1;
+uniform int right_arm_bind = -1;
 
+varying float upper_uniform_skin_weight;
 varying float trouser_skin_weight;
 varying float boot_skin_weight;
 
@@ -310,6 +332,14 @@ float influence_for_bind(uvec4 indices, vec4 weights, int bind_index) {
 }
 
 void vertex() {
+	upper_uniform_skin_weight =
+		influence_for_bind(BONE_INDICES, BONE_WEIGHTS, spine_bind) +
+		influence_for_bind(BONE_INDICES, BONE_WEIGHTS, spine01_bind) +
+		influence_for_bind(BONE_INDICES, BONE_WEIGHTS, spine02_bind) +
+		influence_for_bind(BONE_INDICES, BONE_WEIGHTS, left_shoulder_bind) +
+		influence_for_bind(BONE_INDICES, BONE_WEIGHTS, right_shoulder_bind) +
+		influence_for_bind(BONE_INDICES, BONE_WEIGHTS, left_arm_bind) +
+		influence_for_bind(BONE_INDICES, BONE_WEIGHTS, right_arm_bind);
 	trouser_skin_weight =
 		influence_for_bind(BONE_INDICES, BONE_WEIGHTS, left_upper_leg_bind) +
 		influence_for_bind(BONE_INDICES, BONE_WEIGHTS, left_lower_leg_bind) +
@@ -324,18 +354,14 @@ void vertex() {
 
 void fragment() {
 	vec4 texel = texture(base_texture, UV);
-	float high_value = max(max(texel.r, texel.g), texel.b);
-	float low_value = min(min(texel.r, texel.g), texel.b);
-	float saturation = (high_value - low_value) / max(high_value, 0.001);
 	float luminance = dot(texel.rgb, vec3(0.299, 0.587, 0.114));
 
-	// Retain the original textured upper uniform, face and hands.
-	float neutral_fabric = 1.0 - smoothstep(0.075, 0.225, saturation);
-	float fabric_range = smoothstep(0.27, 0.38, luminance) *
-		(1.0 - smoothstep(0.72, 0.86, luminance));
-	float fabric_mask = neutral_fabric * fabric_range;
+	// Bone weights, not texture hue, decide which vertices are uniform fabric.
+	// Only Spine/Shoulder/UpperArm weights are included: Neck and Head are
+	// intentionally excluded, preserving the entire face and jaw texture.
+	float upper_uniform_mask = smoothstep(0.32, 0.80, upper_uniform_skin_weight);
 	vec3 police_fabric = vec3(0.047, 0.086, 0.175) * (0.84 + luminance * 0.34);
-	vec3 final_color = mix(texel.rgb, police_fabric, fabric_mask * 0.96);
+	vec3 final_color = mix(texel.rgb, police_fabric, upper_uniform_mask * 0.94);
 
 	// The vertex mask uses bind-list indices from the imported Skin resource,
 	// matching the data stored in BONE_INDICES for this mesh surface.
@@ -372,6 +398,13 @@ void fragment() {
 	material.set_shader_parameter("right_lower_leg_bind", right_lower_bone)
 	material.set_shader_parameter("right_foot_bind", right_foot_bone)
 	material.set_shader_parameter("right_toe_bind", right_toe_bone)
+	material.set_shader_parameter("spine_bind", spine_bind)
+	material.set_shader_parameter("spine01_bind", spine01_bind)
+	material.set_shader_parameter("spine02_bind", spine02_bind)
+	material.set_shader_parameter("left_shoulder_bind", left_shoulder_bind)
+	material.set_shader_parameter("right_shoulder_bind", right_shoulder_bind)
+	material.set_shader_parameter("left_arm_bind", left_arm_bind)
+	material.set_shader_parameter("right_arm_bind", right_arm_bind)
 	if source_material.normal_texture != null:
 		material.set_shader_parameter("normal_texture", source_material.normal_texture)
 	var mr_texture := source_material.metallic_texture
@@ -379,7 +412,7 @@ void fragment() {
 	if mr_texture != null:
 		material.set_shader_parameter("metallic_roughness_texture", mr_texture)
 	body_mesh.set_surface_override_material(0, material)
-	print("POLICE_SKIN_BIND_PALETTE: trouser=%d,%d,%d,%d boot=%d,%d,%d,%d bind_count=%d" % [left_upper_bone, left_lower_bone, right_upper_bone, right_lower_bone, left_foot_bone, left_toe_bone, right_foot_bone, right_toe_bone, mesh_skin.get_bind_count()])
+	print("POLICE_SKIN_BIND_PALETTE: trouser=%d,%d,%d,%d boot=%d,%d,%d,%d uniform=%d,%d,%d,%d,%d,%d,%d bind_count=%d" % [left_upper_bone, left_lower_bone, right_upper_bone, right_lower_bone, left_foot_bone, left_toe_bone, right_foot_bone, right_toe_bone, spine_bind, spine01_bind, spine02_bind, left_shoulder_bind, right_shoulder_bind, left_arm_bind, right_arm_bind, mesh_skin.get_bind_count()])
 
 
 func _resolve_skin_bind_index(mesh_skin: Skin, skeleton_bone_name: String) -> int:
