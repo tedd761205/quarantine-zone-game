@@ -155,6 +155,22 @@ func _run_chapter_flow_test() -> void:
 	game.set("keyboard_move_vector", Vector2.ZERO)
 	await process_frame
 	print("TURN_TEST_OK: 90-degree turn eased over time; movement and facing stayed aligned")
+	# Verify both weapon meshes and their animated transition.
+	player.call("switch_weapon", "pistol")
+	for frame in range(24):
+		await process_frame
+	if String(player.get("current_weapon")) != "pistol" or not bool((player.get("pistol_visual") as Node3D).visible) or bool((player.get("gun_visual") as Node3D).visible):
+		push_error("WEAPON SWITCH TEST FAILED: pistol did not become visible")
+		quit(1)
+		return
+	player.call("switch_weapon", "shotgun")
+	for frame in range(24):
+		await process_frame
+	if String(player.get("current_weapon")) != "shotgun" or not bool((player.get("gun_visual") as Node3D).visible) or bool((player.get("pistol_visual") as Node3D).visible):
+		push_error("WEAPON SWITCH TEST FAILED: shotgun did not return as visible")
+		quit(1)
+		return
+	print("WEAPON_SWITCH_TEST_OK: pistol and shotgun visibility switched through animated transitions")
 	print("MOVEMENT_TEST_OK: smooth walk %.2fm/s -> sprint %.2fm/s -> idle %.2fm/s; correct walk/run clips" % [walk_speed, run_speed, stopped_speed])
 
 	# Verify browser input paths, then prove a shot actually damages a visible enemy.
@@ -195,7 +211,32 @@ func _run_chapter_flow_test() -> void:
 	camera.look_at(player.global_position + Vector3(0.16, 1.20, -20.0), Vector3.UP)
 	camera.current = true
 	await process_frame
-	var viewport_center := get_root().get_viewport().get_visible_rect().size * 0.5
+	# Confirm a pistol shot consumes one round and deals one precise 4-point hit.
+	var pistol_target := infected_list[0] as CharacterBody3D
+	pistol_target.set_physics_process(false)
+	var pistol_center := get_root().get_viewport().get_visible_rect().size * 0.5
+	var pistol_origin := camera.project_ray_origin(pistol_center)
+	var pistol_direction := camera.project_ray_normal(pistol_center)
+	pistol_target.global_position = pistol_origin + pistol_direction * 8.0 - Vector3.UP * 0.91
+	await physics_frame
+	var pistol_health_before := int(pistol_target.get("health"))
+	var pistol_ammo_before := int(player.get("pistol_ammo"))
+	player.call("switch_weapon", "pistol")
+	for frame in range(24):
+		await process_frame
+	player.set("fire_cooldown", 0.0)
+	player.call("request_fire")
+	var pistol_health_after := int(pistol_target.get("health"))
+	if int(player.get("pistol_ammo")) != pistol_ammo_before - 1 or pistol_health_after != pistol_health_before - 4 or int(player.get("last_shot_hit_count")) < 1:
+		push_error("PISTOL TEST FAILED: no confirmed single-round damage. ammo=%d health=%d->%d" % [int(player.get("pistol_ammo")), pistol_health_before, pistol_health_after])
+		quit(1)
+		return
+	player.call("switch_weapon", "shotgun")
+	for frame in range(24):
+		await process_frame
+	print("PISTOL_TEST_OK: one round consumed; target health %d -> %d" % [pistol_health_before, pistol_health_after])
+	var viewport_center
+ := get_root().get_viewport().get_visible_rect().size * 0.5
 	var ray_origin := camera.project_ray_origin(viewport_center)
 	var ray_direction := camera.project_ray_normal(viewport_center)
 	var test_distances := [6.0, 18.0, 24.0]
