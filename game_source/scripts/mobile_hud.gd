@@ -95,17 +95,14 @@ func _ready() -> void:
 	set_process(true)
 
 func _apply_ui_font() -> void:
-	# The browser build bundles this Taiwan Traditional Chinese subset so UI
-	# text does not depend on fonts installed on the player's computer.
-	var font_file := load("res://assets/fonts/NotoSansTC-VF.ttf") as FontFile
+	# Use a static Regular font instead of a variable font. This avoids
+	# variable-axis rendering differences in browser builds.
+	var font_file := load("res://assets/fonts/NotoSansTC-Regular.ttf") as FontFile
 	if font_file == null:
 		push_warning("Traditional Chinese UI font is missing; using engine fallback")
 		return
-	var variation := FontVariation.new()
-	variation.base_font = font_file
-	var text_server := TextServerManager.get_primary_interface()
-	variation.variation_opentype = {text_server.name_to_tag("wght"): 500}
-	add_theme_font_override("font", variation)
+	font_file.allow_system_fallback = false
+	add_theme_font_override("font", font_file)
 
 func _build_desktop_shortcuts() -> void:
 	var panel := PanelContainer.new()
