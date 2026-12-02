@@ -36,8 +36,17 @@ func _run_chapter_flow_test() -> void:
 		push_error("TRADITIONAL_CHINESE_FONT_TEST_FAILED: static CJK font is not applied to HUD")
 		quit(1)
 		return
-	var backpack_panel := hud_control.find_child("BackpackPanel", true, false) as Control
-	var backpack_grid := backpack_panel.find_child("GridContainer", true, false) as GridContainer if is_instance_valid(backpack_panel) else null
+	var backpack_panel := hud_control.get_node_or_null("BackpackPanel") as Control
+	if not is_instance_valid(backpack_panel) or backpack_panel.get_child_count() < 1:
+		push_error("TRADITIONAL_CHINESE_FONT_TEST_FAILED: backpack panel is missing")
+		quit(1)
+		return
+	var backpack_column := backpack_panel.get_child(0) as VBoxContainer
+	if not is_instance_valid(backpack_column) or backpack_column.get_child_count() < 3:
+		push_error("TRADITIONAL_CHINESE_FONT_TEST_FAILED: backpack content column is incomplete")
+		quit(1)
+		return
+	var backpack_grid := backpack_column.get_child(2) as GridContainer
 	if not is_instance_valid(backpack_grid) or backpack_grid.get_child_count() < 5:
 		push_error("TRADITIONAL_CHINESE_FONT_TEST_FAILED: backpack item grid is missing")
 		quit(1)
