@@ -244,6 +244,13 @@ func _run_chapter_flow_test() -> void:
 			break
 		await process_frame
 	print("PISTOL_TEST_OK: one round consumed; target health %d -> %d" % [pistol_health_before, pistol_health_after])
+	# Earlier test shots may have removed an enemy. Rebuild a live-only list
+	# before indexing targets for the independent distance checks.
+	var live_infected: Array[Node] = []
+	for candidate_node in get_nodes_in_group("infected"):
+		if is_instance_valid(candidate_node) and not bool(candidate_node.get("is_dying")):
+			live_infected.append(candidate_node)
+	infected_list = live_infected
 	var viewport_center := get_root().get_viewport().get_visible_rect().size * 0.5
 	var ray_origin := camera.project_ray_origin(viewport_center)
 	var ray_direction := camera.project_ray_normal(viewport_center)
