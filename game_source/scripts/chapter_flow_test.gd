@@ -157,16 +157,20 @@ func _run_chapter_flow_test() -> void:
 	print("TURN_TEST_OK: 90-degree turn eased over time; movement and facing stayed aligned")
 	# Verify both weapon meshes and their animated transition.
 	player.call("switch_weapon", "pistol")
-	for frame in range(24):
+	for frame in range(60):
+		if not bool(player.get("is_switching_weapon")):
+			break
 		await process_frame
-	if String(player.get("current_weapon")) != "pistol" or not bool((player.get("pistol_visual") as Node3D).visible) or bool((player.get("gun_visual") as Node3D).visible):
+	if bool(player.get("is_switching_weapon")) or String(player.get("current_weapon")) != "pistol" or not bool((player.get("pistol_visual") as Node3D).visible) or bool((player.get("gun_visual") as Node3D).visible):
 		push_error("WEAPON SWITCH TEST FAILED: pistol did not become visible")
 		quit(1)
 		return
 	player.call("switch_weapon", "shotgun")
-	for frame in range(24):
+	for frame in range(60):
+		if not bool(player.get("is_switching_weapon")):
+			break
 		await process_frame
-	if String(player.get("current_weapon")) != "shotgun" or not bool((player.get("gun_visual") as Node3D).visible) or bool((player.get("pistol_visual") as Node3D).visible):
+	if bool(player.get("is_switching_weapon")) or String(player.get("current_weapon")) != "shotgun" or not bool((player.get("gun_visual") as Node3D).visible) or bool((player.get("pistol_visual") as Node3D).visible):
 		push_error("WEAPON SWITCH TEST FAILED: shotgun did not return as visible")
 		quit(1)
 		return
@@ -222,7 +226,9 @@ func _run_chapter_flow_test() -> void:
 	var pistol_health_before := int(pistol_target.get("health"))
 	var pistol_ammo_before := int(player.get("pistol_ammo"))
 	player.call("switch_weapon", "pistol")
-	for frame in range(24):
+	for frame in range(60):
+		if not bool(player.get("is_switching_weapon")):
+			break
 		await process_frame
 	player.set("fire_cooldown", 0.0)
 	player.call("request_fire")
@@ -232,7 +238,9 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 	player.call("switch_weapon", "shotgun")
-	for frame in range(24):
+	for frame in range(60):
+		if not bool(player.get("is_switching_weapon")):
+			break
 		await process_frame
 	print("PISTOL_TEST_OK: one round consumed; target health %d -> %d" % [pistol_health_before, pistol_health_after])
 	var viewport_center := get_root().get_viewport().get_visible_rect().size * 0.5
