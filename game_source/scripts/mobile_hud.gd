@@ -57,6 +57,8 @@ func _ready() -> void:
 		add_child(desktop_fire_button)
 
 	status_label = _make_label(Vector2(24.0, 37.0), 24, Color(0.94, 0.95, 0.88))
+	if DisplayServer.is_touchscreen_available():
+		status_label.add_theme_font_size_override("font_size", 16)
 	add_child(status_label)
 
 	objective_label = _make_label(Vector2(24.0, 75.0), 18, Color(0.78, 0.86, 0.82))
@@ -109,9 +111,9 @@ func _build_backpack_panel() -> void:
 	backpack_panel = PanelContainer.new()
 	backpack_panel.name = "BackpackPanel"
 	backpack_panel.set_anchors_preset(Control.PRESET_CENTER)
-	backpack_panel.position = Vector2(-180.0, -205.0)
-	backpack_panel.size = Vector2(360.0, 410.0)
-	backpack_panel.custom_minimum_size = Vector2(360.0, 410.0)
+	backpack_panel.position = Vector2(-180.0, -215.0)
+	backpack_panel.size = Vector2(360.0, 430.0)
+	backpack_panel.custom_minimum_size = Vector2(360.0, 430.0)
 	backpack_panel.visible = false
 	backpack_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var panel_style := StyleBoxFlat.new()
@@ -146,7 +148,7 @@ func _build_backpack_panel() -> void:
 	column.add_child(grid)
 	for index in range(12):
 		var slot := Button.new()
-		slot.custom_minimum_size = Vector2(96.0, 70.0)
+		slot.custom_minimum_size = Vector2(96.0, 66.0)
 		slot.focus_mode = Control.FOCUS_NONE
 		slot.add_theme_font_size_override("font_size", 14)
 		if index == 0:
