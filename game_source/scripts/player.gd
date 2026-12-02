@@ -338,6 +338,41 @@ func _build_skeletal_uniform_layers() -> void:
 		thigh_pouch.name = "ThighUtilityPouch"
 		_add_character_box(character_root, Vector3(0.055, 0.018, 0.012), Vector3(side_x * 1.8, 0.79, -0.182), metal_material)
 
+	# Replace the exposed casual shorts/feet look with proper field trousers
+	# and rugged combat boots. Every piece follows its own leg bone so the
+	# clothing stays aligned during the imported walk/run animations.
+	var trouser_material := _character_material(Color(0.075, 0.105, 0.078), 0.96)
+	var trouser_trim := _character_material(Color(0.12, 0.15, 0.105), 0.92)
+	var boot_material := _character_material(Color(0.035, 0.042, 0.038), 0.84)
+	var boot_sole_material := _character_material(Color(0.018, 0.022, 0.020), 0.98)
+	for side in ["Left", "Right"]:
+		var upper_leg_bone := side + "UpLeg"
+		if model_skeleton.find_bone(upper_leg_bone) >= 0:
+			var upper_leg := _create_bone_attachment(upper_leg_bone)
+			var field_trouser := _add_character_capsule(upper_leg, 7.9, 31.0, Vector3(0.0, 10.5, 0.0), trouser_material)
+			field_trouser.name = side + "CombatTrouser"
+			var cargo_pocket := _add_character_box(upper_leg, Vector3(10.5, 11.5, 5.0), Vector3(7.0, 12.5, -1.5), trouser_trim)
+			cargo_pocket.name = side + "CargoPocket"
+
+		var lower_leg_bone := side + "Leg"
+		if model_skeleton.find_bone(lower_leg_bone) >= 0:
+			var lower_leg := _create_bone_attachment(lower_leg_bone)
+			var trouser_cuff := _add_character_capsule(lower_leg, 6.5, 28.0, Vector3(0.0, 10.0, 0.0), trouser_material)
+			trouser_cuff.name = side + "CombatTrouserLower"
+			var shin_guard := _add_character_box(lower_leg, Vector3(12.5, 16.0, 4.0), Vector3(0.0, 11.5, -5.0), guard_material)
+			shin_guard.name = side + "ShinGuard"
+
+		var foot_bone := side + "Foot"
+		if model_skeleton.find_bone(foot_bone) >= 0:
+			var foot := _create_bone_attachment(foot_bone)
+			var boot_upper := _add_character_capsule(foot, 7.2, 18.0, Vector3(0.0, 0.0, 3.5), boot_material)
+			boot_upper.name = side + "CombatBootUpper"
+			boot_upper.rotation.x = PI * 0.5
+			var boot_toe := _add_character_sphere(foot, Vector3(0.0, -1.5, 10.0), Vector3(0.16, 0.095, 0.20), boot_material)
+			boot_toe.name = side + "CombatBootToe"
+			var boot_sole := _add_character_box(foot, Vector3(14.5, 3.0, 25.0), Vector3(0.0, -5.0, 5.0), boot_sole_material)
+			boot_sole.name = side + "CombatBootSole"
+
 
 func _create_bone_attachment(bone_name: String) -> BoneAttachment3D:
 	var attachment := BoneAttachment3D.new()
