@@ -266,6 +266,9 @@ func _run_chapter_flow_test() -> void:
 	# animated skeleton pose. Presence-only tests previously passed even when
 	# detached gear rendered at the wrong location.
 	await process_frame
+	# This test coroutine can resume before the player's high-priority process
+	# callback. Refresh the clothing roots explicitly before comparing poses.
+	player.call("_update_skeletal_uniform_layers")
 	var character_root := player.get("character_root") as Node3D
 	var gear_bindings: Array = player.get("skeletal_uniform_bindings")
 	if not is_instance_valid(character_root) or gear_bindings.size() != 2:
