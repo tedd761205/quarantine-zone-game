@@ -190,27 +190,13 @@ func _add_character_visuals() -> void:
 	_apply_field_fabric_material()
 	_build_skeletal_uniform_layers()
 
-	# Modern police response vest, black duty belt and field equipment.
-	var vest_material := _character_material(Color(0.025, 0.040, 0.085), 0.92)
-	var vest_edge := _character_material(Color(0.075, 0.105, 0.18), 0.82)
+	# Clean, close-fitting police uniform. Do not add a raised chest carrier,
+	# shoulder pads, straps or chest pouches: the base shirt supplies the silhouette.
 	var strap_material := _character_material(Color(0.018, 0.024, 0.038), 0.96)
 	var pouch_material := _character_material(Color(0.045, 0.055, 0.075), 0.94)
 	var metal_material := _character_material(Color(0.62, 0.67, 0.72), 0.34, 0.72)
 	var badge_material := _character_material(Color(0.72, 0.56, 0.20), 0.30, 0.78)
 
-	var chest_carrier := _add_character_capsule(character_root, 0.205, 0.66, Vector3(0.0, 1.22, -0.13), vest_material)
-	chest_carrier.scale = Vector3(1.08, 1.0, 0.50)
-	var front_plate := _add_character_sphere(character_root, Vector3(0.0, 1.25, -0.204), Vector3(0.295, 0.33, 0.055), vest_edge)
-	front_plate.scale.z = 0.78
-	_add_character_box(character_root, Vector3(0.34, 0.045, 0.035), Vector3(0.0, 1.42, -0.20), metal_material)
-	_add_character_box(character_root, Vector3(0.30, 0.035, 0.035), Vector3(0.0, 1.08, -0.22), strap_material)
-	for pouch_x in [-0.115, 0.0, 0.115]:
-		var mag_pouch := _add_character_box(character_root, Vector3(0.082, 0.115, 0.075), Vector3(pouch_x, 1.13, -0.245), pouch_material)
-		mag_pouch.rotation.z = -pouch_x * 0.35
-		_add_character_box(character_root, Vector3(0.045, 0.018, 0.012), Vector3(pouch_x, 1.18, -0.285), metal_material)
-
-	# Keep the shoulder line clean: no bulky vertical strap tubes or rounded
-	# side pouches protruding over the uniform sleeves.
 
 	var belt := MeshInstance3D.new()
 	var belt_mesh := TorusMesh.new()
@@ -241,15 +227,15 @@ func _add_character_visuals() -> void:
 	police_marking.pixel_size = 0.0028
 	police_marking.outline_size = 8
 	police_marking.modulate = Color(0.86, 0.91, 1.0)
-	police_marking.position = Vector3(0.0, 1.285, -0.267)
+	police_marking.position = Vector3(0.0, 1.255, -0.17)
 	character_root.add_child(police_marking)
-	var chest_badge := _add_character_sphere(character_root, Vector3(-0.165, 1.34, -0.266), Vector3(0.042, 0.060, 0.012), badge_material)
+	var chest_badge := _add_character_sphere(character_root, Vector3(-0.155, 1.30, -0.17), Vector3(0.030, 0.042, 0.008), badge_material)
 	chest_badge.name = "PoliceChestBadge"
-	var badge_glint := _add_character_sphere(character_root, Vector3(-0.165, 1.345, -0.279), Vector3(0.012, 0.018, 0.005), metal_material)
+	var badge_glint := _add_character_sphere(character_root, Vector3(-0.155, 1.302, -0.179), Vector3(0.008, 0.012, 0.003), metal_material)
 	badge_glint.name = "PoliceChestBadgeGlint"
 
-	# Keep the shotgun visible across the chest while the character uses the
-	# imported skeletal locomotion clips.
+	# Keep weapon handling and the waist equipment; the shoulder/chest silhouette
+	# remains free of bulky armor, packs, straps and protruding rank tabs.
 	_build_attached_shotgun()
 	_build_attached_pistol()
 	_build_attached_knife()
@@ -457,14 +443,7 @@ func _build_skeletal_uniform_layers() -> void:
 			hand.add_child(glove)
 			arm_gear_nodes.append(hand)
 
-	# Shoulder tabs and restrained silver rank bars make the uniform read as police.
-	for side_x in [-0.245, 0.245]:
-		# Flat, short epaulettes sit on top of the shoulder without a rounded
-		# backpack-like bulge. Keep the silver rank detail very subtle.
-		var shoulder_tab := _add_character_box(character_root, Vector3(0.17, 0.035, 0.105), Vector3(side_x, 1.405, -0.015), uniform_material)
-		shoulder_tab.name = "PoliceShoulderTab"
-		var rank_bar := _add_character_box(character_root, Vector3(0.055, 0.009, 0.009), Vector3(side_x, 1.429, -0.045), metal_material)
-		rank_bar.name = "PoliceShoulderRank"
+	# No epaulettes or rank bars are attached to the shoulders.
 
 	# Build police trousers and combat boots as explicit bone-pose followers.
 	# Their roots live under character_root and are synchronized every frame from
