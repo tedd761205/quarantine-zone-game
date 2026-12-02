@@ -186,18 +186,20 @@ func set_backpack_open(value: bool) -> void:
 	if is_instance_valid(backpack_panel):
 		backpack_panel.visible = value
 
-func set_backpack_data(medkits: int, capacity: int, reserve: int, weapon_name: String, shotgun_ammo: int, pistol_ammo: int, pistol_reserve: int, active_weapon: String) -> void:
+func set_backpack_data(medkits: int, capacity: int, reserve: int, weapon_name: String, shotgun_ammo: int, pistol_ammo: int, pistol_reserve: int, active_weapon: String, has_access_card: bool, has_fuse: bool) -> void:
 	if not is_instance_valid(backpack_panel):
 		return
 	var summary := backpack_panel.find_child("BackpackSummary", true, false) as Label
 	if is_instance_valid(summary):
-		var used := (1 if medkits > 0 else 0) + 2
-		summary.text = "容量 %d / %d    ·    醫療包 %d" % [used, capacity, medkits]
-	if backpack_slots.size() >= 3:
+		var used := 2 + (1 if medkits > 0 else 0) + (1 if has_access_card else 0) + (1 if has_fuse else 0)
+		summary.text = "容量 %d / %d    ·    醫療包 %d    ·    任務道具 %d" % [used, capacity, medkits, int(has_access_card) + int(has_fuse)]
+	if backpack_slots.size() >= 5:
 		backpack_slots[0].text = "醫療包 ×%d\n點擊使用 [H]" % medkits if medkits > 0 else "醫療包\n目前沒有"
 		backpack_slots[0].disabled = medkits <= 0
 		backpack_slots[1].text = ("▶ 散彈槍\n%02d / %02d" % [shotgun_ammo, reserve]) if active_weapon == "shotgun" else ("散彈槍\n%02d / %02d" % [shotgun_ammo, reserve])
 		backpack_slots[2].text = ("▶ 手槍\n%02d / %02d" % [pistol_ammo, pistol_reserve]) if active_weapon == "pistol" else ("手槍\n%02d / %02d" % [pistol_ammo, pistol_reserve])
+		backpack_slots[3].text = "門禁卡\n已取得 ✓" if has_access_card else "門禁卡\n尚未取得"
+		backpack_slots[4].text = "備用保險絲\n×1" if has_fuse else "備用保險絲\n無"
 
 func _make_label(position: Vector2, font_size: int, color: Color) -> Label:
 	var label := Label.new()
