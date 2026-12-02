@@ -57,6 +57,27 @@ jobs:
           https://grab3d.com/dl/man-base-character-rigged/man-base-character-rigged.glb
           EOF
 
+      - name: Bundle Taiwan Traditional Chinese UI font
+        run: |
+          python3 -m pip install --disable-pip-version-check --no-input fonttools brotli
+          mkdir -p quarantine_zone/assets/fonts
+          curl -fL --retry 3 --retry-delay 2 --max-time 180 \
+            "https://raw.githubusercontent.com/googlefonts/noto-cjk/main/Sans/Variable/TTF/Subset/NotoSansTC-VF.ttf" \
+            -o /tmp/NotoSansTC-VF.ttf
+          curl -fL --retry 3 --retry-delay 2 --max-time 60 \
+            "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanstc/OFL.txt" \
+            -o quarantine_zone/assets/fonts/OFL.txt
+          cat game_source/scripts/*.gd > /tmp/quarantine-zone-ui-glyph-source.txt
+          python3 -m fontTools.subset /tmp/NotoSansTC-VF.ttf \
+            --text-file=/tmp/quarantine-zone-ui-glyph-source.txt \
+            --output-file=quarantine_zone/assets/fonts/NotoSansTC-VF.ttf \
+            --layout-features='*' \
+            --glyph-names --symbol-cmap --legacy-cmap \
+            --notdef-glyph --notdef-outline --recommended-glyphs
+          test -s quarantine_zone/assets/fonts/NotoSansTC-VF.ttf
+          test -s quarantine_zone/assets/fonts/OFL.txt
+          ls -lh quarantine_zone/assets/fonts/
+
       - name: Enable Android texture compression and package Godot project
         run: |
           python3 - <<'PY'
@@ -198,6 +219,27 @@ jobs:
           Downloaded from the rigged GLB endpoint during CI:
           https://grab3d.com/dl/man-base-character-rigged/man-base-character-rigged.glb
           EOF
+
+      - name: Bundle Taiwan Traditional Chinese UI font
+        run: |
+          python3 -m pip install --disable-pip-version-check --no-input fonttools brotli
+          mkdir -p quarantine_zone/assets/fonts
+          curl -fL --retry 3 --retry-delay 2 --max-time 180 \
+            "https://raw.githubusercontent.com/googlefonts/noto-cjk/main/Sans/Variable/TTF/Subset/NotoSansTC-VF.ttf" \
+            -o /tmp/NotoSansTC-VF.ttf
+          curl -fL --retry 3 --retry-delay 2 --max-time 60 \
+            "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanstc/OFL.txt" \
+            -o quarantine_zone/assets/fonts/OFL.txt
+          cat game_source/scripts/*.gd > /tmp/quarantine-zone-ui-glyph-source.txt
+          python3 -m fontTools.subset /tmp/NotoSansTC-VF.ttf \
+            --text-file=/tmp/quarantine-zone-ui-glyph-source.txt \
+            --output-file=quarantine_zone/assets/fonts/NotoSansTC-VF.ttf \
+            --layout-features='*' \
+            --glyph-names --symbol-cmap --legacy-cmap \
+            --notdef-glyph --notdef-outline --recommended-glyphs
+          test -s quarantine_zone/assets/fonts/NotoSansTC-VF.ttf
+          test -s quarantine_zone/assets/fonts/OFL.txt
+          ls -lh quarantine_zone/assets/fonts/
 
       - name: Set up Godot and export templates
         uses: chickensoft-games/setup-godot@v2
