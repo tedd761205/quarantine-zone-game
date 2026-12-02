@@ -17,6 +17,26 @@ func _run_chapter_flow_test() -> void:
 	await process_frame
 	print("CHAPTER_TEST_STAGE: game ready")
 
+	# Verify the bundled Taiwan Traditional Chinese glyph subset and HUD theme.
+	var ui_font_file := load("res://assets/fonts/NotoSansTC-VF.ttf") as FontFile
+	var hud_control := game.get("hud") as Control
+	if ui_font_file == null or not is_instance_valid(hud_control):
+		push_error("TRADITIONAL_CHINESE_FONT_TEST_FAILED: font file or HUD is missing")
+		quit(1)
+		return
+	var required_ui_text := "操作提示移動跑步轉視角左鍵開火換彈互動切槍背包醫療包生存者容量任務道具散彈槍手槍門禁卡已取得尚未取得備用保險絲點擊使用關閉"
+	for codepoint in required_ui_text.to_utf32_buffer():
+		if not ui_font_file.has_char(codepoint):
+			push_error("TRADITIONAL_CHINESE_FONT_TEST_FAILED: missing glyph U+%04X" % codepoint)
+			quit(1)
+			return
+	var applied_ui_font := hud_control.get_theme_font("font") as FontVariation
+	if applied_ui_font == null or applied_ui_font.base_font != ui_font_file:
+		push_error("TRADITIONAL_CHINESE_FONT_TEST_FAILED: CJK font is not applied to HUD controls")
+		quit(1)
+		return
+	print("TRADITIONAL_CHINESE_FONT_TEST_OK: required Taiwan Traditional Chinese glyphs loaded and applied")
+
 	var player := game.get("player") as CharacterBody3D
 	if not is_instance_valid(player):
 		push_error("CHAPTER TEST FAILED: player was not spawned")
