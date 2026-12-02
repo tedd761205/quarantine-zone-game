@@ -355,26 +355,26 @@ func _build_environment() -> void:
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = Color(0.012, 0.020, 0.024)
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.42, 0.49, 0.46)
-	environment.ambient_light_energy = 0.82
+	environment.ambient_light_color = Color(0.62, 0.70, 0.67)
+	environment.ambient_light_energy = 1.12
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.fog_enabled = true
-	environment.fog_light_color = Color(0.16, 0.22, 0.21)
-	environment.fog_density = 0.0045
+	environment.fog_light_color = Color(0.30, 0.39, 0.36)
+	environment.fog_density = 0.0032
 	environment.glow_enabled = true
 	environment.glow_intensity = 0.28
 	environment.glow_bloom = 0.06
 	environment.adjustment_enabled = true
-	environment.adjustment_brightness = 1.06
-	environment.adjustment_contrast = 1.08
-	environment.adjustment_saturation = 0.94
+	environment.adjustment_brightness = 1.13
+	environment.adjustment_contrast = 1.035
+	environment.adjustment_saturation = 1.04
 	world_environment.environment = environment
 	add_child(world_environment)
 
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48.0, -25.0, 0.0)
 	sun.light_color = Color(0.78, 0.88, 0.84)
-	sun.light_energy = 0.36
+	sun.light_energy = 0.58
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 42.0
 	add_child(sun)
@@ -524,7 +524,7 @@ func _add_point_light(position: Vector3, color: Color, energy: float, light_rang
 	light.position = position
 	light.add_to_group("emergency_lights")
 	light.light_color = color
-	light.light_energy = energy
+	light.light_energy = energy * 1.18
 	light.omni_range = light_range
 	light.omni_attenuation = 1.45
 	add_child(light)
