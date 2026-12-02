@@ -364,43 +364,52 @@ func _build_skeletal_uniform_layers() -> void:
 		var rank_bar := _add_character_box(character_root, Vector3(0.075, 0.014, 0.014), Vector3(side_x, 1.435, -0.105), metal_material)
 		rank_bar.name = "PoliceShoulderRank"
 
-	# Overlapping bone-following trouser legs close the knee and calf gaps.
-	# The extended lower panels deliberately run into the boot tops so bare
-	# skin cannot peek through while the original walk/run clips are playing.
+	# Build trousers along the actual hip->knee and knee->ankle vectors
+	# calculated from the imported skeleton's global rest poses. Never assume
+	# a bone's local +Y direction: this rig rotates its shin relative to the thigh.
 	for side in ["Left", "Right"]:
 		var upper_leg_bone: String = side + "UpLeg"
-		if model_skeleton.find_bone(upper_leg_bone) >= 0:
-			var upper_leg := _create_bone_attachment(upper_leg_bone)
-			var upper_trouser := _add_character_capsule(upper_leg, 9.2, 58.0, Vector3(0.0, 24.0, 0.0), trouser_material)
-			upper_trouser.name = side + "FullLengthTrouserUpper"
-			var outer_seam := _add_character_box(upper_leg, Vector3(1.2, 50.0, 1.0), Vector3(8.6, 24.0, 0.0), trouser_trim)
-			outer_seam.name = side + "PoliceTrouserOuterSeam"
-			var cargo_pocket := _add_character_box(upper_leg, Vector3(10.5, 13.0, 4.2), Vector3(7.0, 25.0, 4.5), trouser_trim)
-			cargo_pocket.name = side + "PoliceTrouserCargoPocket"
-
 		var lower_leg_bone: String = side + "Leg"
-		if model_skeleton.find_bone(lower_leg_bone) >= 0:
-			var lower_leg := _create_bone_attachment(lower_leg_bone)
-			# Unlike the thigh bone, the shin bone's local +Y points upward.
-			# Place the garment in -Y so it actually covers the calf and overlaps
-			# the combat boot, rather than sitting above the knee.
-			var lower_trouser := _add_character_capsule(lower_leg, 9.8, 68.0, Vector3(0.0, -30.0, 0.0), trouser_material)
-			lower_trouser.name = side + "FullLengthTrouserLower"
-			var lower_seam := _add_character_box(lower_leg, Vector3(1.2, 58.0, 1.0), Vector3(8.0, -30.0, 0.0), trouser_trim)
-			lower_seam.name = side + "PoliceTrouserLowerSeam"
-			var knee_pad := _add_character_box(lower_leg, Vector3(13.0, 13.0, 4.0), Vector3(0.0, -4.0, 7.0), guard_material)
-			knee_pad.name = side + "PoliceKneeGuard"
-
 		var foot_bone: String = side + "Foot"
-		if model_skeleton.find_bone(foot_bone) >= 0:
-			var foot := _create_bone_attachment(foot_bone)
-			var boot_upper := _add_character_capsule(foot, 8.0, 20.0, Vector3(0.0, 0.0, 4.0), boot_material)
-			boot_upper.name = side + "PoliceCombatBootUpper"
-			boot_upper.rotation.x = PI * 0.5
-			var boot_toe := _add_character_sphere(foot, Vector3(0.0, -1.5, 10.0), Vector3(0.17, 0.10, 0.21), boot_material)
-			boot_toe.name = side + "PoliceCombatBootToe"
-			var boot_sole := _add_character_box(foot, Vector3(15.5, 3.2, 27.0), Vector3(0.0, -5.0, 5.0), boot_sole_material)
-			boot_sole.name = side + "PoliceCombatBootSole"
+		var upper_leg_index: int = model_skeleton.find_bone(upper_leg_bone)
+		var lower_leg_index: int = model_skeleton.find_bone(lower_leg_bone)
+		var foot_index: int = model_skeleton.find_bone(foot_bone)
+		if upper_leg_index < 0 or lower_leg_index < 0 or foot_index < 0:
+			push_error("POLICE TROUSER RIG ERROR: missing leg chain for " + side)
+			continue
+
+		var upper_leg := _create_bone_attachment(upper_leg_bone)
+		var upper_trouser := _add_bone_aligned_trouser(upper_leg, upper_leg_bone, lower_leg_bone, 12.5, trouser_material, side + "FullLengthTrouserUpper")
+		if not is_instance_valid(upper_trouser):
+			continue
+		var upper_capsule := upper_trouser.mesh as CapsuleMesh
+		var outer_seam := _add_character_box(upper_leg, Vector3(1.3, upper_capsule.height - 5.0, 1.2), upper_trouser.position + upper_trouser.quaternion * Vector3(8.8, 0.0, 0.0), trouser_trim)
+		outer_seam.quaternion = upper_trouser.quaternion
+		outer_seam.name = side + "PoliceTrouserOuterSeam"
+		var cargo_pocket := _add_character_box(upper_leg, Vector3(10.5, 13.0, 4.2), upper_trouser.position + upper_trouser.quaternion * Vector3(7.0, -2.0, 4.5), trouser_trim)
+		cargo_pocket.quaternion = upper_trouser.quaternion
+		cargo_pocket.name = side + "PoliceTrouserCargoPocket"
+
+		var lower_leg := _create_bone_attachment(lower_leg_bone)
+		var lower_trouser := _add_bone_aligned_trouser(lower_leg, lower_leg_bone, foot_bone, 11.8, trouser_material, side + "FullLengthTrouserLower")
+		if not is_instance_valid(lower_trouser):
+			continue
+		var lower_capsule := lower_trouser.mesh as CapsuleMesh
+		var lower_seam := _add_character_box(lower_leg, Vector3(1.3, lower_capsule.height - 5.0, 1.2), lower_trouser.position + lower_trouser.quaternion * Vector3(8.2, 0.0, 0.0), trouser_trim)
+		lower_seam.quaternion = lower_trouser.quaternion
+		lower_seam.name = side + "PoliceTrouserLowerSeam"
+		var knee_pad := _add_character_box(lower_leg, Vector3(13.0, 13.0, 4.0), lower_trouser.position - lower_trouser.quaternion * Vector3(0.0, lower_capsule.height * 0.43, -7.0), guard_material)
+		knee_pad.quaternion = lower_trouser.quaternion
+		knee_pad.name = side + "PoliceKneeGuard"
+
+		var foot := _create_bone_attachment(foot_bone)
+		var boot_upper := _add_character_capsule(foot, 8.0, 20.0, Vector3(0.0, 0.0, 4.0), boot_material)
+		boot_upper.name = side + "PoliceCombatBootUpper"
+		boot_upper.rotation.x = PI * 0.5
+		var boot_toe := _add_character_sphere(foot, Vector3(0.0, -1.5, 10.0), Vector3(0.17, 0.10, 0.21), boot_material)
+		boot_toe.name = side + "PoliceCombatBootToe"
+		var boot_sole := _add_character_box(foot, Vector3(15.5, 3.2, 27.0), Vector3(0.0, -5.0, 5.0), boot_sole_material)
+		boot_sole.name = side + "PoliceCombatBootSole"
 
 	# A patrol cap, attached to the animated head instead of floating above it.
 	if model_skeleton.find_bone("Head") >= 0:
@@ -422,6 +431,36 @@ func _build_skeletal_uniform_layers() -> void:
 		cap_band.name = "PoliceCapBand"
 		var cap_badge := _add_character_sphere(head, Vector3(0.0, 8.0, 13.5), Vector3(3.8, 3.8, 1.2), metal_material)
 		cap_badge.name = "PoliceCapBadge"
+
+
+func _add_bone_aligned_trouser(attachment: BoneAttachment3D, start_bone_name: String, end_bone_name: String, radius: float, material: Material, object_name: String) -> MeshInstance3D:
+	var start_index: int = model_skeleton.find_bone(start_bone_name)
+	var end_index: int = model_skeleton.find_bone(end_bone_name)
+	if start_index < 0 or end_index < 0:
+		push_error("POLICE TROUSER ERROR: cannot find segment " + start_bone_name + " -> " + end_bone_name)
+		return null
+
+	var start_pose: Transform3D = model_skeleton.get_bone_global_pose(start_index)
+	var end_pose: Transform3D = model_skeleton.get_bone_global_pose(end_index)
+	var segment_in_skeleton_space: Vector3 = end_pose.origin - start_pose.origin
+	var segment_in_bone_space: Vector3 = start_pose.basis.orthonormalized().inverse() * segment_in_skeleton_space
+	var segment_length: float = segment_in_bone_space.length()
+	if segment_length < 1.0:
+		push_error("POLICE TROUSER ERROR: bone segment is too short: " + start_bone_name + " -> " + end_bone_name)
+		return null
+
+	var segment_direction: Vector3 = segment_in_bone_space / segment_length
+	# Add extra coverage at both ends so the knee and boot top cannot reveal
+	# the source skin mesh during a running stride or deep animation pose.
+	var end_overlap: float = maxf(10.0, radius * 0.9)
+	var trouser := _add_character_capsule(attachment, radius, segment_length + end_overlap * 2.0, segment_direction * (segment_length * 0.5), material)
+	trouser.name = object_name
+	trouser.quaternion = Quaternion(Vector3.UP, segment_direction)
+	trouser.set_meta("coverage_start_bone", start_bone_name)
+	trouser.set_meta("coverage_end_bone", end_bone_name)
+	trouser.set_meta("coverage_segment_length", segment_length)
+	trouser.set_meta("coverage_direction", segment_direction)
+	return trouser
 
 
 func _create_bone_attachment(bone_name: String) -> BoneAttachment3D:
