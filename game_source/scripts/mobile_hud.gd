@@ -105,7 +105,6 @@ func _apply_ui_font() -> void:
 	if ui_font == null:
 		push_warning("Traditional Chinese UI font is missing; using engine fallback")
 		return
-	ui_font.allow_system_fallback = false
 	add_theme_font_override("font", ui_font)
 
 func _apply_control_font(control: Control) -> void:
@@ -257,6 +256,7 @@ func set_backpack_data(medkits: int, capacity: int, reserve: int, weapon_name: S
 
 func _make_label(position: Vector2, font_size: int, color: Color) -> Label:
 	var label := Label.new()
+	_apply_control_font(label)
 	label.position = position
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
