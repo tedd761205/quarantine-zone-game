@@ -1004,6 +1004,14 @@ func apply_supply(supply_type: String, amount: int) -> bool:
 		reserve_ammo += added
 		_report_reload_result("AMMO CACHE +%d" % added)
 		return true
+	if supply_type == "pistol_ammo":
+		if pistol_reserve_ammo >= 72:
+			_report_reload_result("PISTOL AMMO FULL")
+			return false
+		var pistol_added: int = mini(amount, 72 - pistol_reserve_ammo)
+		pistol_reserve_ammo += pistol_added
+		_report_reload_result("手槍彈藥補給 +%d" % pistol_added)
+		return true
 	return false
 
 func take_damage(amount: int) -> void:
