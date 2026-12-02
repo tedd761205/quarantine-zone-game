@@ -223,8 +223,8 @@ func _add_character_visuals() -> void:
 	var police_marking := Label3D.new()
 	police_marking.name = "PoliceVestMarking"
 	police_marking.text = "POLICE"
-	police_marking.font_size = 42
-	police_marking.pixel_size = 0.0028
+	police_marking.font_size = 34
+	police_marking.pixel_size = 0.0022
 	police_marking.outline_size = 8
 	police_marking.modulate = Color(0.86, 0.91, 1.0)
 	police_marking.position = Vector3(0.0, 1.255, -0.17)
@@ -334,14 +334,14 @@ void fragment() {
 	float fabric_range = smoothstep(0.27, 0.38, luminance) *
 		(1.0 - smoothstep(0.72, 0.86, luminance));
 	float fabric_mask = neutral_fabric * fabric_range;
-	vec3 police_fabric = vec3(0.035, 0.060, 0.125) * (0.82 + luminance * 0.32);
+	vec3 police_fabric = vec3(0.047, 0.086, 0.175) * (0.84 + luminance * 0.34);
 	vec3 final_color = mix(texel.rgb, police_fabric, fabric_mask * 0.96);
 
 	// The vertex mask uses bind-list indices from the imported Skin resource,
 	// matching the data stored in BONE_INDICES for this mesh surface.
 	float trouser_mask = smoothstep(0.005, 0.12, trouser_skin_weight);
 	float boot_mask = smoothstep(0.005, 0.12, boot_skin_weight);
-	vec3 trouser_color = vec3(0.025, 0.043, 0.090) * (0.84 + luminance * 0.26);
+	vec3 trouser_color = vec3(0.022, 0.038, 0.080) * (0.82 + luminance * 0.24);
 	vec3 boot_color = vec3(0.009, 0.012, 0.018) * (0.74 + luminance * 0.20);
 	final_color = mix(final_color, trouser_color, trouser_mask);
 	final_color = mix(final_color, boot_color, boot_mask);
@@ -401,15 +401,18 @@ func _resolve_skin_bind_index(mesh_skin: Skin, skeleton_bone_name: String) -> in
 func _build_skeletal_uniform_layers() -> void:
 	if not is_instance_valid(model_skeleton):
 		return
-	var uniform_material := _character_material(Color(0.045, 0.075, 0.15), 0.90)
-	var sleeve_trim := _character_material(Color(0.075, 0.11, 0.21), 0.86)
-	var guard_material := _character_material(Color(0.025, 0.035, 0.055), 0.72)
+	var uniform_material := _character_material(Color(0.055, 0.105, 0.205), 0.90)
+	var sleeve_trim := _character_material(Color(0.075, 0.145, 0.265), 0.86)
+	var guard_material := _character_material(Color(0.020, 0.030, 0.052), 0.72)
 	var glove_material := _character_material(Color(0.018, 0.022, 0.032), 0.88)
-	var metal_material := _character_material(Color(0.58, 0.65, 0.74), 0.34, 0.64)
-	var trouser_material := _character_material(Color(0.028, 0.045, 0.095), 0.96)
-	var trouser_trim := _character_material(Color(0.075, 0.105, 0.18), 0.92)
+	var metal_material := _character_material(Color(0.58, 0.68, 0.82), 0.34, 0.64)
+	var trouser_material := _character_material(Color(0.022, 0.038, 0.082), 0.96)
+	var trouser_trim := _character_material(Color(0.055, 0.090, 0.16), 0.92)
 	var boot_material := _character_material(Color(0.018, 0.022, 0.028), 0.78)
 	var boot_sole_material := _character_material(Color(0.008, 0.010, 0.014), 0.98)
+	var patch_material := _character_material(Color(0.018, 0.035, 0.075), 0.88)
+	var accent_material := _character_material(Color(0.12, 0.28, 0.48), 0.48, 0.18)
+	var hardware_material := _character_material(Color(0.50, 0.60, 0.72), 0.34, 0.58)
 
 	# Tailored navy sleeves, black duty gloves and discreet protective guards.
 	for side in ["Left", "Right"]:
@@ -418,6 +421,11 @@ func _build_skeletal_uniform_layers() -> void:
 			var upper := _create_bone_attachment(upper_bone)
 			var upper_sleeve := _add_character_capsule(upper, 7.7, 31.0, Vector3(0.0, 8.0, 0.0), uniform_material)
 			upper_sleeve.name = side + "PoliceUniformSleeve"
+			var sleeve_patch_border := _add_character_box(upper, Vector3(7.0, 6.0, 0.9), Vector3(0.0, 8.0, 7.1), patch_material)
+			sleeve_patch_border.name = side + "TacticalSleevePatch"
+			var sleeve_patch_inner := _add_character_box(upper, Vector3(5.0, 4.2, 0.35), Vector3(0.0, 8.0, 7.75), accent_material)
+			sleeve_patch_inner.name = side + "TacticalSleevePatchInset"
+			_add_character_box(upper, Vector3(2.8, 0.7, 0.22), Vector3(0.0, 8.0, 8.02), hardware_material)
 			arm_gear_nodes.append(upper)
 
 		var forearm_bone: String = side + "ForeArm"
@@ -425,8 +433,10 @@ func _build_skeletal_uniform_layers() -> void:
 			var forearm := _create_bone_attachment(forearm_bone)
 			var forearm_sleeve := _add_character_capsule(forearm, 6.2, 28.0, Vector3(0.0, 13.0, 0.0), sleeve_trim)
 			forearm_sleeve.name = side + "PoliceForearmSleeve"
-			var forearm_guard := _add_character_box(forearm, Vector3(8.5, 13.0, 3.0), Vector3(0.0, 12.0, 5.0), guard_material)
+			var forearm_guard := _add_character_box(forearm, Vector3(7.2, 10.0, 1.2), Vector3(0.0, 12.0, 5.2), guard_material)
 			forearm_guard.name = side + "ForearmGuard"
+			var forearm_cuff := _add_character_box(forearm, Vector3(11.0, 1.1, 0.7), Vector3(0.0, 23.0, 5.1), accent_material)
+			forearm_cuff.name = side + "TacticalForearmCuff"
 			arm_gear_nodes.append(forearm)
 
 		var hand_bone: String = side + "Hand"
@@ -469,7 +479,7 @@ func _build_skeletal_uniform_layers() -> void:
 		upper_trouser.name = side + "FullLengthTrouserUpper"
 		var upper_seam := _add_character_box(upper_root, Vector3(1.2, 100.0, 1.0), Vector3.ZERO, trouser_trim)
 		upper_seam.name = side + "PoliceTrouserOuterSeam"
-		var cargo_pocket := _add_character_box(upper_root, Vector3(10.0, 12.0, 4.0), Vector3.ZERO, trouser_trim)
+		var cargo_pocket := _add_character_box(upper_root, Vector3(9.0, 10.0, 2.2), Vector3.ZERO, trouser_trim)
 		cargo_pocket.name = side + "PoliceTrouserCargoPocket"
 
 		var lower_root := Node3D.new()
@@ -481,7 +491,7 @@ func _build_skeletal_uniform_layers() -> void:
 		lower_seam.name = side + "PoliceTrouserLowerSeam"
 		var knee_rear_cover := _add_character_capsule(lower_root, 12.0, 25.0, Vector3.ZERO, trouser_material)
 		knee_rear_cover.name = side + "PoliceKneeRearCoverage"
-		var knee_pad := _add_character_box(lower_root, Vector3(14.0, 13.0, 3.5), Vector3.ZERO, guard_material)
+		var knee_pad := _add_character_box(lower_root, Vector3(12.0, 10.5, 1.8), Vector3.ZERO, guard_material)
 		knee_pad.name = side + "PoliceKneeGuard"
 
 		var foot_root := Node3D.new()
@@ -533,20 +543,73 @@ func _build_skeletal_uniform_layers() -> void:
 		var cap := MeshInstance3D.new()
 		cap.name = "PolicePatrolCap"
 		var cap_mesh := CylinderMesh.new()
-		cap_mesh.top_radius = 11.0
-		cap_mesh.bottom_radius = 14.0
-		cap_mesh.height = 8.0
+		cap_mesh.top_radius = 10.5
+		cap_mesh.bottom_radius = 12.5
+		cap_mesh.height = 6.5
 		cap_mesh.radial_segments = 24
 		cap.mesh = cap_mesh
 		cap.position = Vector3(0.0, 8.0, 0.0)
 		cap.material_override = guard_material
 		head.add_child(cap)
-		var cap_brim := _add_character_box(head, Vector3(28.0, 2.2, 16.0), Vector3(0.0, 5.0, 10.0), guard_material)
+		var cap_brim := _add_character_box(head, Vector3(25.0, 1.6, 12.0), Vector3(0.0, 4.5, 9.0), guard_material)
 		cap_brim.name = "PoliceCapBrim"
-		var cap_band := _add_character_box(head, Vector3(25.0, 2.0, 2.0), Vector3(0.0, 5.0, -1.0), uniform_material)
+		var cap_band := _add_character_box(head, Vector3(22.0, 1.5, 1.5), Vector3(0.0, 4.0, -1.0), sleeve_trim)
 		cap_band.name = "PoliceCapBand"
 		var cap_badge := _add_character_sphere(head, Vector3(0.0, 8.0, 13.5), Vector3(3.8, 3.8, 1.2), metal_material)
 		cap_badge.name = "PoliceCapBadge"
+
+	_build_tactical_uniform_details()
+
+
+
+func _build_tactical_uniform_details() -> void:
+	if not is_instance_valid(model_skeleton):
+		return
+	if model_skeleton.find_bone("Spine02") < 0:
+		push_warning("TACTICAL_UNIFORM_DETAILS_SKIPPED: Spine02 bone is unavailable")
+		return
+
+	var chest := _create_bone_attachment("Spine02")
+	chest.name = "TacticalShirtDetails"
+	arm_gear_nodes.append(chest)
+
+	var panel_material := _character_material(Color(0.018, 0.034, 0.072), 0.88)
+	var panel_edge := _character_material(Color(0.080, 0.155, 0.255), 0.72, 0.12)
+	var zipper_material := _character_material(Color(0.42, 0.52, 0.66), 0.38, 0.58)
+	var badge_material := _character_material(Color(0.72, 0.60, 0.34), 0.36, 0.62)
+
+	# Fitted shirt-front details: flat panels, a narrow zip and a clean collar.
+	var zip_track := _add_character_box(chest, Vector3(0.85, 25.0, 0.55), Vector3(0.0, -2.0, 13.0), panel_material)
+	zip_track.name = "TacticalChestZipTrack"
+	var zip_teeth := _add_character_box(chest, Vector3(0.28, 23.0, 0.30), Vector3(0.0, -2.0, 13.38), zipper_material)
+	zip_teeth.name = "TacticalChestZipTeeth"
+	var zip_pull := _add_character_box(chest, Vector3(1.5, 2.4, 0.45), Vector3(0.0, -12.8, 13.55), zipper_material)
+	zip_pull.name = "TacticalChestZipPull"
+
+	for side in [-1.0, 1.0]:
+		var pocket_name := "Left" if side < 0.0 else "Right"
+		var pocket := _add_character_box(chest, Vector3(8.6, 8.8, 0.72), Vector3(side * 7.8, -2.4, 12.6), panel_material)
+		pocket.name = "TacticalChestPocket" + pocket_name
+		var pocket_flap := _add_character_box(chest, Vector3(8.9, 2.0, 0.75), Vector3(side * 7.8, 1.9, 13.05), panel_edge)
+		pocket_flap.name = "TacticalChestPocketFlap" + pocket_name
+		var pocket_button := _add_character_sphere(chest, Vector3(side * 7.8, 1.8, 13.48), Vector3(1.0, 1.0, 0.45), zipper_material)
+		pocket_button.name = "TacticalChestPocketButton" + pocket_name
+		var pocket_stitch := _add_character_box(chest, Vector3(0.45, 6.2, 0.25), Vector3(side * 11.1, -2.8, 13.02), panel_edge)
+		pocket_stitch.name = "TacticalChestPocketStitch" + pocket_name
+
+	var left_collar := _add_character_box(chest, Vector3(7.6, 3.2, 1.1), Vector3(-4.0, 10.6, 10.8), panel_material)
+	left_collar.name = "TacticalCollarLeft"
+	left_collar.rotation.z = -0.28
+	var right_collar := _add_character_box(chest, Vector3(7.6, 3.2, 1.1), Vector3(4.0, 10.6, 10.8), panel_material)
+	right_collar.name = "TacticalCollarRight"
+	right_collar.rotation.z = 0.28
+
+	var chest_yoke := _add_character_box(chest, Vector3(19.0, 0.8, 0.42), Vector3(0.0, 6.0, 11.6), panel_edge)
+	chest_yoke.name = "TacticalChestYokeSeam"
+	var service_badge := _add_character_sphere(chest, Vector3(-12.0, 5.6, 12.9), Vector3(3.2, 3.8, 0.7), badge_material)
+	service_badge.name = "TacticalServiceBadge"
+	var name_strip := _add_character_box(chest, Vector3(7.4, 2.0, 0.65), Vector3(8.3, 5.6, 12.7), panel_edge)
+	name_strip.name = "TacticalNameStrip"
 
 
 func _update_skeletal_uniform_layers() -> void:
