@@ -267,6 +267,13 @@ func _apply_field_fabric_material() -> void:
 	if source_material == null or source_material.albedo_texture == null:
 		return
 
+	# Use the imported mesh's own bounds to classify lower-body vertices.
+	# This recolors the original skinned skin surface as well as the added gear,
+	# so small gaps between separate cloth meshes can never reveal bare skin.
+	var body_bounds: AABB = body_mesh.mesh.get_aabb()
+	var body_height: float = maxf(body_bounds.size.y, 0.001)
+	print("POLICE_BODY_MESH_BOUNDS: min_y=%.4f height=%.4f" % [body_bounds.position.y, body_height])
+
 	var shader := Shader.new()
 	shader.code = """
 shader_type spatial;
@@ -277,6 +284,14 @@ uniform sampler2D normal_texture : hint_normal, filter_linear_mipmap;
 uniform sampler2D metallic_roughness_texture : filter_linear_mipmap;
 uniform bool has_normal_map = false;
 uniform bool has_metallic_roughness = false;
+uniform float body_min_y = 0.0;
+uniform float body_height = 1.0;
+
+varying float body_height_ratio;
+
+void vertex() {
+	body_height_ratio = clamp((VERTEX.y - body_min_y) / max(body_height, 0.001), 0.0, 1.0);
+}
 
 void fragment() {
 	vec4 texel = texture(base_texture, UV);
@@ -285,14 +300,23 @@ void fragment() {
 	float saturation = (high_value - low_value) / max(high_value, 0.001);
 	float luminance = dot(texel.rgb, vec3(0.299, 0.587, 0.114));
 
-	// Neutral grey islands in the source atlas are shirt fabric.
-	// Skin is warmer and more saturated, so it remains untouched.
+	// Keep the original texture on the face, hands and upper uniform.
 	float neutral_fabric = 1.0 - smoothstep(0.075, 0.225, saturation);
 	float fabric_range = smoothstep(0.27, 0.38, luminance) *
 		(1.0 - smoothstep(0.72, 0.86, luminance));
 	float fabric_mask = neutral_fabric * fabric_range;
-	vec3 police_fabric = vec3(0.045, 0.075, 0.155) * (0.80 + luminance * 0.38);
-	ALBEDO = mix(texel.rgb, police_fabric, fabric_mask * 0.96);
+	vec3 police_fabric = vec3(0.035, 0.060, 0.125) * (0.82 + luminance * 0.32);
+	vec3 final_color = mix(texel.rgb, police_fabric, fabric_mask * 0.96);
+
+	// Hard visual coverage for every lower-body pixel, including exposed skin
+	// around knees, calves and ankles. The height ratios come from the mesh AABB.
+	float trouser_mask = 1.0 - smoothstep(0.485, 0.585, body_height_ratio);
+	float boot_mask = 1.0 - smoothstep(0.085, 0.155, body_height_ratio);
+	vec3 trouser_color = vec3(0.025, 0.043, 0.090) * (0.78 + luminance * 0.34);
+	vec3 boot_color = vec3(0.010, 0.014, 0.022) * (0.70 + luminance * 0.25);
+	final_color = mix(final_color, trouser_color, trouser_mask * 0.995);
+	final_color = mix(final_color, boot_color, boot_mask * 0.998);
+	ALBEDO = final_color;
 
 	if (has_normal_map) {
 		NORMAL_MAP = texture(normal_texture, UV).rgb;
@@ -302,7 +326,7 @@ void fragment() {
 		ROUGHNESS = mr.g;
 		METALLIC = mr.b;
 	} else {
-		ROUGHNESS = 0.82;
+		ROUGHNESS = 0.84;
 		METALLIC = 0.0;
 	}
 }
@@ -311,6 +335,8 @@ void fragment() {
 	material.shader = shader
 	material.set_shader_parameter("base_texture", source_material.albedo_texture)
 	material.set_shader_parameter("has_normal_map", source_material.normal_texture != null)
+	material.set_shader_parameter("body_min_y", body_bounds.position.y)
+	material.set_shader_parameter("body_height", body_height)
 	if source_material.normal_texture != null:
 		material.set_shader_parameter("normal_texture", source_material.normal_texture)
 	var mr_texture := source_material.metallic_texture
@@ -392,7 +418,7 @@ func _build_skeletal_uniform_layers() -> void:
 		var upper_root := Node3D.new()
 		upper_root.name = side + "PoliceUpperTrouserRoot"
 		character_root.add_child(upper_root)
-		var upper_trouser := _add_character_capsule(upper_root, 10.2, 100.0, Vector3.ZERO, trouser_material)
+		var upper_trouser := _add_character_capsule(upper_root, 11.8, 100.0, Vector3.ZERO, trouser_material)
 		upper_trouser.name = side + "FullLengthTrouserUpper"
 		var upper_seam := _add_character_box(upper_root, Vector3(1.2, 100.0, 1.0), Vector3.ZERO, trouser_trim)
 		upper_seam.name = side + "PoliceTrouserOuterSeam"
@@ -402,11 +428,11 @@ func _build_skeletal_uniform_layers() -> void:
 		var lower_root := Node3D.new()
 		lower_root.name = side + "PoliceLowerTrouserRoot"
 		character_root.add_child(lower_root)
-		var lower_trouser := _add_character_capsule(lower_root, 9.0, 100.0, Vector3.ZERO, trouser_material)
+		var lower_trouser := _add_character_capsule(lower_root, 10.2, 100.0, Vector3.ZERO, trouser_material)
 		lower_trouser.name = side + "FullLengthTrouserLower"
 		var lower_seam := _add_character_box(lower_root, Vector3(1.2, 100.0, 1.0), Vector3.ZERO, trouser_trim)
 		lower_seam.name = side + "PoliceTrouserLowerSeam"
-		var knee_rear_cover := _add_character_capsule(lower_root, 10.2, 25.0, Vector3.ZERO, trouser_material)
+		var knee_rear_cover := _add_character_capsule(lower_root, 12.0, 25.0, Vector3.ZERO, trouser_material)
 		knee_rear_cover.name = side + "PoliceKneeRearCoverage"
 		var knee_pad := _add_character_box(lower_root, Vector3(14.0, 13.0, 3.5), Vector3.ZERO, guard_material)
 		knee_pad.name = side + "PoliceKneeGuard"
@@ -414,13 +440,13 @@ func _build_skeletal_uniform_layers() -> void:
 		var foot_root := Node3D.new()
 		foot_root.name = side + "PoliceCombatBootRoot"
 		character_root.add_child(foot_root)
-		var boot_upper := _add_character_box(foot_root, Vector3(14.0, 8.5, 28.0), Vector3.ZERO, boot_material)
+		var boot_upper := _add_character_box(foot_root, Vector3(16.0, 10.0, 28.0), Vector3.ZERO, boot_material)
 		boot_upper.name = side + "PoliceCombatBootUpper"
-		var boot_ankle := _add_character_box(foot_root, Vector3(13.0, 16.0, 12.0), Vector3.ZERO, boot_material)
+		var boot_ankle := _add_character_box(foot_root, Vector3(15.0, 18.0, 13.0), Vector3.ZERO, boot_material)
 		boot_ankle.name = side + "PoliceCombatBootAnkle"
-		var boot_toe := _add_character_sphere(foot_root, Vector3.ZERO, Vector3(8.0, 5.0, 7.5), boot_material)
+		var boot_toe := _add_character_sphere(foot_root, Vector3.ZERO, Vector3(9.0, 6.0, 8.5), boot_material)
 		boot_toe.name = side + "PoliceCombatBootToe"
-		var boot_sole := _add_character_box(foot_root, Vector3(15.5, 2.8, 30.0), Vector3.ZERO, boot_sole_material)
+		var boot_sole := _add_character_box(foot_root, Vector3(17.5, 3.6, 30.0), Vector3.ZERO, boot_sole_material)
 		boot_sole.name = side + "PoliceCombatBootSole"
 		var boot_laces: Array[MeshInstance3D] = []
 		var lace_material := _character_material(Color(0.22, 0.24, 0.28), 0.78)
@@ -566,7 +592,7 @@ func _update_skeletal_uniform_layers() -> void:
 
 		var boot_upper := binding["boot_upper"] as MeshInstance3D
 		var upper_box := boot_upper.mesh as BoxMesh
-		upper_box.size = Vector3(14.0, 8.5, shoe_length)
+		upper_box.size = Vector3(16.0, 10.0, shoe_length)
 		boot_upper.basis = shoe_basis
 		boot_upper.position = shoe_center
 
@@ -580,7 +606,7 @@ func _update_skeletal_uniform_layers() -> void:
 
 		var boot_sole := binding["boot_sole"] as MeshInstance3D
 		var sole_box := boot_sole.mesh as BoxMesh
-		sole_box.size = Vector3(15.5, 2.8, shoe_length + 2.0)
+		sole_box.size = Vector3(17.5, 3.6, shoe_length + 2.0)
 		boot_sole.basis = shoe_basis
 		boot_sole.position = shoe_center + foot_up * -5.4
 

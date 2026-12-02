@@ -353,22 +353,32 @@ func _build_environment() -> void:
 	var world_environment := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color(0.018, 0.027, 0.03)
+	environment.background_color = Color(0.012, 0.020, 0.024)
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.32, 0.37, 0.35)
-	environment.ambient_light_energy = 0.62
+	environment.ambient_light_color = Color(0.42, 0.49, 0.46)
+	environment.ambient_light_energy = 0.82
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.fog_enabled = true
-	environment.fog_light_color = Color(0.20, 0.25, 0.24)
-	environment.fog_density = 0.006
+	environment.fog_light_color = Color(0.16, 0.22, 0.21)
+	environment.fog_density = 0.0045
+	environment.glow_enabled = true
+	environment.glow_intensity = 0.28
+	environment.glow_bloom = 0.06
+	environment.adjustment_enabled = true
+	environment.adjustment_brightness = 1.06
+	environment.adjustment_contrast = 1.08
+	environment.adjustment_saturation = 0.94
 	world_environment.environment = environment
 	add_child(world_environment)
 
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48.0, -25.0, 0.0)
-	sun.light_energy = 0.48
+	sun.light_color = Color(0.78, 0.88, 0.84)
+	sun.light_energy = 0.36
 	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 42.0
 	add_child(sun)
+
 
 func _build_chapter_layout() -> void:
 	var floor_material := Color(0.17, 0.19, 0.18)
@@ -381,6 +391,22 @@ func _build_chapter_layout() -> void:
 	_make_box("Outer east wall", Vector3(0.55, 4.2, 46.0), Vector3(15.5, 2.1, -0.75), wall_material)
 	_make_box("Outer entrance wall", Vector3(31.0, 4.2, 0.55), Vector3(0.0, 2.1, 22.25), wall_material)
 	_make_box("Outer quarantine wall", Vector3(31.0, 4.2, 0.55), Vector3(0.0, 2.1, -23.75), wall_material)
+
+	# A continuous ceiling closes the black void above the corridor and gives
+	# the fluorescent fixtures a real architectural mounting surface.
+	_make_box("Hospital corridor ceiling", Vector3(31.0, 0.30, 46.0), Vector3(0.0, 4.32, -0.75), Color(0.055, 0.070, 0.073), false)
+	_make_box("Ceiling central service spine", Vector3(1.45, 0.10, 45.0), Vector3(0.0, 4.105, -0.75), Color(0.075, 0.095, 0.092), false)
+
+	# Hospital wall cladding, protective bump rails and floor tile joints.
+	for side_x in [-3.16, 3.16]:
+		_make_box("Corridor lower wall cladding", Vector3(0.075, 0.78, 40.0), Vector3(side_x, 0.52, -0.75), Color(0.13, 0.17, 0.16), false)
+		_make_box("Corridor mid wall rail", Vector3(0.10, 0.075, 40.0), Vector3(side_x, 1.10, -0.75), Color(0.29, 0.34, 0.30), false)
+		_make_box("Corridor upper wall trim", Vector3(0.075, 0.10, 40.0), Vector3(side_x, 2.72, -0.75), Color(0.20, 0.27, 0.24), false)
+		_make_box("Corridor floor skirting", Vector3(0.11, 0.18, 40.0), Vector3(side_x, 0.10, -0.75), Color(0.075, 0.095, 0.092), false)
+	for z_joint in range(-21, 23, 3):
+		_make_box("Floor tile expansion joint", Vector3(6.25, 0.008, 0.018), Vector3(0.0, 0.006, float(z_joint)), Color(0.12, 0.145, 0.14), false)
+	for x_joint in [-2.4, -1.2, 0.0, 1.2, 2.4]:
+		_make_box("Floor tile guide seam", Vector3(0.016, 0.008, 43.0), Vector3(x_joint, 0.006, -0.75), Color(0.145, 0.16, 0.15), false)
 
 	# The long central corridor is divided from four explorable clinical areas.
 	for side_x in [-3.4, 3.4]:
@@ -445,10 +471,18 @@ func _build_chapter_layout() -> void:
 	_add_point_light(Vector3(0.0, 3.2, -16.0), Color(0.88, 0.24, 0.16), 1.4, 8.0)
 	_add_point_light(Vector3(0.0, 3.2, 20.0), Color(0.55, 0.78, 0.68), 1.35, 9.0)
 
-	# Ceiling lamps along the corridor.
+	# Recessed fluorescent light units with dark housings and soft mint diffusers.
 	for z_pos in [17.0, 11.0, 2.0, -5.0, -12.0, -17.0]:
-		_make_box("Ceiling lamp", Vector3(1.7, 0.08, 0.38), Vector3(0.0, 3.88, z_pos), Color(0.48, 0.62, 0.58), false)
-		_add_point_light(Vector3(0.0, 3.25, z_pos), Color(0.62, 0.78, 0.72), 0.85, 7.0)
+		_make_box("Fluorescent light housing", Vector3(2.05, 0.10, 0.72), Vector3(0.0, 3.98, z_pos), Color(0.025, 0.038, 0.040), false)
+		_make_emissive_box("Fluorescent diffuser", Vector3(1.78, 0.035, 0.48), Vector3(0.0, 3.915, z_pos), Color(0.60, 0.91, 0.80), 1.8)
+		_add_point_light(Vector3(0.0, 3.32, z_pos), Color(0.58, 0.88, 0.75), 1.08, 8.5)
+
+	# Small room-number and emergency-direction signs make the corridor readable.
+	_make_room_sign("01  /  TRIAGE", Vector3(-3.00, 2.55, 8.7), Color(0.60, 0.94, 0.78))
+	_make_room_sign("02  /  RECORDS", Vector3(3.00, 2.55, 8.7), Color(0.88, 0.83, 0.58))
+	_make_room_sign("03  /  GENERATOR", Vector3(-3.00, 2.55, -4.2), Color(0.94, 0.63, 0.39))
+	_make_room_sign("04  /  SUPPLY", Vector3(3.00, 2.55, -4.2), Color(0.70, 0.90, 0.57))
+	_make_room_sign("EXIT  →", Vector3(0.0, 3.20, -17.8), Color(0.96, 0.36, 0.27))
 
 	# Scattered blood smears and warning marks.
 	_make_box("Blood smear A", Vector3(1.1, 0.012, 0.42), Vector3(-1.2, 0.012, 3.0), Color(0.22, 0.035, 0.028), false)
@@ -495,6 +529,25 @@ func _add_point_light(position: Vector3, color: Color, energy: float, light_rang
 	light.omni_attenuation = 1.45
 	add_child(light)
 
+func _make_emissive_box(object_name: String, size: Vector3, position: Vector3, color: Color, energy: float = 1.5) -> MeshInstance3D:
+	var panel := MeshInstance3D.new()
+	panel.name = object_name
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	panel.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = color
+	material.emission_enabled = true
+	material.emission = color
+	material.emission_energy_multiplier = energy
+	material.roughness = 0.36
+	panel.material_override = material
+	panel.position = position
+	add_child(panel)
+	return panel
+
+
 func _make_box(object_name: String, size: Vector3, position: Vector3, color: Color, solid: bool = true) -> Node3D:
 	var holder: Node3D = StaticBody3D.new() if solid else Node3D.new()
 	holder.name = object_name
@@ -506,7 +559,8 @@ func _make_box(object_name: String, size: Vector3, position: Vector3, color: Col
 	mesh_instance.mesh = mesh
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
-	material.roughness = 0.9
+	material.roughness = 0.78
+	material.metallic = 0.045
 	mesh_instance.material_override = material
 	holder.add_child(mesh_instance)
 	if solid:

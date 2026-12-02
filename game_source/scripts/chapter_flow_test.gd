@@ -177,6 +177,14 @@ func _run_chapter_flow_test() -> void:
 		push_error("SURVIVOR_TEST_FAILED: police navy uniform shader was not applied")
 		quit(1)
 		return
+	var lower_body_shader := body_mesh.get_surface_override_material(0) as ShaderMaterial
+	var shader_body_height: float = float(lower_body_shader.get_shader_parameter("body_height"))
+	var shader_body_min_y: float = float(lower_body_shader.get_shader_parameter("body_min_y"))
+	if shader_body_height <= 0.01 or not lower_body_shader.shader.code.contains("trouser_mask") or not lower_body_shader.shader.code.contains("boot_mask"):
+		push_error("POLICE_SKIN_COVERAGE_TEST_FAILED: original skinned mesh is not applying trouser and boot coverage masks")
+		quit(1)
+		return
+	print("POLICE_SKIN_COVERAGE_TEST_OK: original skinned mesh trouser/boot masks active; bounds min_y=%.3f height=%.3f" % [shader_body_min_y, shader_body_height])
 	if model_skeleton.find_bone("LeftArm") < 0 or model_skeleton.find_bone("RightForeArm") < 0:
 		push_error("SURVIVOR_TEST_FAILED: expected arm bones are missing")
 		quit(1)
