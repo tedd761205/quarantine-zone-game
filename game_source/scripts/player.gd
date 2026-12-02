@@ -349,17 +349,17 @@ func _build_skeletal_uniform_layers() -> void:
 		var upper_leg_bone: String = side + "UpLeg"
 		if model_skeleton.find_bone(upper_leg_bone) >= 0:
 			var upper_leg := _create_bone_attachment(upper_leg_bone)
-			var field_trouser := _add_character_capsule(upper_leg, 7.9, 31.0, Vector3(0.0, 10.5, 0.0), trouser_material)
+			var field_trouser := _add_character_capsule(upper_leg, 8.6, 43.0, Vector3(0.0, 20.0, 0.0), trouser_material)
 			field_trouser.name = side + "CombatTrouser"
-			var cargo_pocket := _add_character_box(upper_leg, Vector3(10.5, 11.5, 5.0), Vector3(7.0, 12.5, -1.5), trouser_trim)
+			var cargo_pocket := _add_character_box(upper_leg, Vector3(10.5, 13.0, 5.0), Vector3(7.0, 17.0, -1.5), trouser_trim)
 			cargo_pocket.name = side + "CargoPocket"
 
 		var lower_leg_bone: String = side + "Leg"
 		if model_skeleton.find_bone(lower_leg_bone) >= 0:
 			var lower_leg := _create_bone_attachment(lower_leg_bone)
-			var trouser_cuff := _add_character_capsule(lower_leg, 6.5, 28.0, Vector3(0.0, 10.0, 0.0), trouser_material)
+			var trouser_cuff := _add_character_capsule(lower_leg, 7.2, 42.0, Vector3(0.0, 20.0, 0.0), trouser_material)
 			trouser_cuff.name = side + "CombatTrouserLower"
-			var shin_guard := _add_character_box(lower_leg, Vector3(12.5, 16.0, 4.0), Vector3(0.0, 11.5, -5.0), guard_material)
+			var shin_guard := _add_character_box(lower_leg, Vector3(12.5, 17.0, 4.0), Vector3(0.0, 21.0, -5.0), guard_material)
 			shin_guard.name = side + "ShinGuard"
 
 		var foot_bone: String = side + "Foot"
