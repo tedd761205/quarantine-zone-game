@@ -68,9 +68,7 @@ func _build_infected_model() -> void:
 	var wound := _make_material(Color(0.48, 0.27, 0.25), 0.9)
 	var bone := _make_material(Color(0.92, 0.84, 0.67), 0.85)
 	var eye := _make_material(Color(0.10, 0.16, 0.14), 0.24)
-	var eye_glint := _make_material(Color(1.0, 0.97, 0.82), 0.18)
-	var blush := _make_material(Color(0.92, 0.48, 0.48), 0.92)
-	var mouth := _make_material(Color(0.25, 0.12, 0.12), 0.95)
+	var blush := _make_material(Color(0.92, 0.58, 0.56), 0.92)
 
 	# Uneven torso, torn clothing and exposed collar.
 	_add_capsule(visual_root, 0.34 if variant != "brute" else 0.44, 0.92, Vector3(0.0, 1.16, 0.0), shirt)
@@ -84,18 +82,12 @@ func _build_infected_model() -> void:
 	head_pivot = Node3D.new()
 	head_pivot.position = Vector3(0.0, 1.83, -0.015)
 	visual_root.add_child(head_pivot)
-	# Oversized rounded chibi head, soft facial features and friendly spooky expression.
+	# Rounded, oversized head and larger dark eyes keep the infected cute at gameplay distance.
 	_add_sphere(head_pivot, Vector3(0.0, 0.05, 0.0), Vector3(0.34, 0.37, 0.31), skin)
-	_add_sphere(head_pivot, Vector3(-0.145, -0.035, -0.255), Vector3(0.075, 0.045, 0.025), blush)
-	_add_sphere(head_pivot, Vector3(0.145, -0.035, -0.255), Vector3(0.075, 0.045, 0.025), blush)
-	_add_sphere(head_pivot, Vector3(-0.115, 0.105, -0.276), Vector3(0.075, 0.092, 0.045), eye)
-	_add_sphere(head_pivot, Vector3(0.115, 0.105, -0.276), Vector3(0.075, 0.092, 0.045), eye)
-	_add_sphere(head_pivot, Vector3(-0.132, 0.142, -0.315), Vector3(0.022, 0.027, 0.012), eye_glint)
-	_add_sphere(head_pivot, Vector3(0.098, 0.142, -0.315), Vector3(0.022, 0.027, 0.012), eye_glint)
-	_add_sphere(head_pivot, Vector3(0.0, -0.015, -0.298), Vector3(0.035, 0.026, 0.018), wound)
-	_add_box(head_pivot, Vector3(0.105, 0.025, 0.025), Vector3(0.0, -0.135, -0.286), mouth)
-	# A tiny pastel bandage gives each infected a playful, recognizable silhouette.
-	_add_box(head_pivot, Vector3(0.16, 0.055, 0.025), Vector3(-0.13, 0.285, -0.12), bone)
+	_add_box(head_pivot, Vector3(0.32, 0.12, 0.25), Vector3(0.0, -0.18, -0.015), blush)
+	_add_box(head_pivot, Vector3(0.19, 0.045, 0.04), Vector3(0.0, -0.10, -0.235), bone)
+	_add_sphere(head_pivot, Vector3(-0.115, 0.08, -0.276), Vector3(0.075, 0.085, 0.045), eye)
+	_add_sphere(head_pivot, Vector3(0.115, 0.08, -0.276), Vector3(0.075, 0.085, 0.045), eye)
 
 	# Uneven shoulders, long forearms and hooked fingers.
 	left_arm = _make_limb_pivot(Vector3(-0.39, 1.42, 0.0))
