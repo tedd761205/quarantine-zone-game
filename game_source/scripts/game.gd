@@ -199,7 +199,7 @@ func _update_backpack_hud() -> void:
 	var pistol_reserve := int(player.get("pistol_reserve_ammo")) if is_instance_valid(player) else 0
 	var active_name := String(player.call("get_active_weapon_name")) if is_instance_valid(player) else "散彈槍"
 	var active_id := String(player.get("current_weapon")) if is_instance_valid(player) else "shotgun"
-	hud.call("set_backpack_data", inventory_medkits, inventory_capacity, shotgun_reserve, active_name, shotgun_ammo, pistol_ammo, pistol_reserve, active_id)
+	hud.call("set_backpack_data", inventory_medkits, inventory_capacity, shotgun_reserve, active_name, shotgun_ammo, pistol_ammo, pistol_reserve, active_id, has_access_card, has_emergency_fuse)
 
 func request_interact() -> void:
 	if game_finished:
