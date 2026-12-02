@@ -82,6 +82,16 @@ func _input(event: InputEvent) -> void:
 		elif event.pressed and not event.echo and key_code == KEY_H:
 			use_inventory_item("medkit")
 			get_viewport().set_input_as_handled()
+		if event.pressed and not event.echo and key_code == KEY_1:
+			request_weapon_switch("shotgun")
+			get_viewport().set_input_as_handled()
+		elif event.pressed and not event.echo and key_code == KEY_2:
+			request_weapon_switch("pistol")
+			get_viewport().set_input_as_handled()
+		elif event.pressed and not event.echo and key_code == KEY_Q:
+			var target_weapon := "pistol" if is_instance_valid(player) and String(player.get("current_weapon")) == "shotgun" else "shotgun"
+			request_weapon_switch(target_weapon)
+			get_viewport().set_input_as_handled()
 		if key_code in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
 			if event.pressed:
 				pressed_move_keys[key_code] = true
@@ -138,6 +148,13 @@ func request_player_reload() -> void:
 	if not game_finished and is_instance_valid(player):
 		player.call("reload_weapon")
 
+func request_weapon_switch(weapon_id: String) -> void:
+	if game_finished or not is_instance_valid(player) or not player.has_method("switch_weapon"):
+		return
+	player.call("switch_weapon", weapon_id)
+	if backpack_open:
+		toggle_backpack()
+
 func toggle_backpack() -> void:
 	backpack_open = not backpack_open
 	if is_instance_valid(hud):
@@ -174,9 +191,15 @@ func use_inventory_item(item_id: String) -> void:
 	_update_backpack_hud()
 
 func _update_backpack_hud() -> void:
-	if is_instance_valid(hud):
-		var reserve := int(player.get("reserve_ammo")) if is_instance_valid(player) else 0
-		hud.call("set_backpack_data", inventory_medkits, inventory_capacity, reserve)
+	if not is_instance_valid(hud):
+		return
+	var shotgun_ammo := int(player.get("ammo")) if is_instance_valid(player) else 0
+	var shotgun_reserve := int(player.get("reserve_ammo")) if is_instance_valid(player) else 0
+	var pistol_ammo := int(player.get("pistol_ammo")) if is_instance_valid(player) else 0
+	var pistol_reserve := int(player.get("pistol_reserve_ammo")) if is_instance_valid(player) else 0
+	var active_name := String(player.call("get_active_weapon_name")) if is_instance_valid(player) else "散彈槍"
+	var active_id := String(player.get("current_weapon")) if is_instance_valid(player) else "shotgun"
+	hud.call("set_backpack_data", inventory_medkits, inventory_capacity, shotgun_reserve, active_name, shotgun_ammo, pistol_ammo, pistol_reserve, active_id)
 
 func request_interact() -> void:
 	if game_finished:
@@ -656,7 +679,10 @@ func _update_hud() -> void:
 	if not is_instance_valid(hud):
 		return
 	if is_instance_valid(player):
-		hud.call("set_status", int(player.get("health")), int(player.get("ammo")), int(player.get("reserve_ammo")), remaining_infected)
+		var active_ammo := int(player.call("get_active_ammo"))
+		var active_reserve := int(player.call("get_active_reserve_ammo"))
+		var active_name := String(player.call("get_active_weapon_name"))
+		hud.call("set_status", int(player.get("health")), active_ammo, active_reserve, remaining_infected, active_name)
 	hud.call("set_chapter", "CHAPTER 01  /  ZERO WARD")
 	var objective := ""
 	if not has_access_card:
