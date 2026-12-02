@@ -110,11 +110,19 @@ func _apply_ui_font() -> void:
 func _build_desktop_shortcuts() -> void:
 	var panel := PanelContainer.new()
 	panel.name = "DesktopShortcutPanel"
-	panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	panel.offset_left = -410.0
-	panel.offset_top = 14.0
-	panel.offset_right = -20.0
-	panel.offset_bottom = 88.0
+	var viewport_width := get_viewport_rect().size.x
+	if viewport_width < 980.0:
+		panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		panel.offset_left = 20.0
+		panel.offset_right = maxf(20.0, viewport_width - 20.0)
+		panel.offset_top = 184.0
+		panel.offset_bottom = 258.0
+	else:
+		panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		panel.offset_left = -430.0
+		panel.offset_right = -20.0
+		panel.offset_top = 14.0
+		panel.offset_bottom = 88.0
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var panel_style := StyleBoxFlat.new()
 	panel_style.bg_color = Color(0.025, 0.045, 0.042, 0.84)
