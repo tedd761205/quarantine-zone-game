@@ -461,12 +461,8 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo:
-		var key_code: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-		if key_code == KEY_ESCAPE or key_code == KEY_P:
-			_request_pause()
-			get_viewport().set_input_as_handled()
-			return
+	# Keyboard pause shortcuts are handled by the always-processing game root.
+	# This HUD only owns touch controls and the on-screen pause button.
 	if is_instance_valid(game_manager) and bool(game_manager.get("game_paused")):
 		return
 
