@@ -57,6 +57,379 @@ jobs:
           https://grab3d.com/dl/man-base-character-rigged/man-base-character-rigged.glb
           EOF
 
+      - name: Disable automatic LOD generation for the skinned survivor
+        run: |
+          cat > quarantine_zone/assets/player_base.glb.import <<'EOF'
+          [remap]
+          importer="scene"
+          importer_version=1
+          type="PackedScene"
+          uid="uid://xy2yptn5a7be"
+          path="res://.godot/imported/player_base.glb-4421c1843fa49635ddb38a2070a3aaff.scn"
+
+          [deps]
+          source_file="res://assets/player_base.glb"
+          dest_files=["res://.godot/imported/player_base.glb-4421c1843fa49635ddb38a2070a3aaff.scn"]
+
+          [params]
+          nodes/root_type=""
+          nodes/root_name=""
+          nodes/apply_root_scale=true
+          nodes/root_scale=1.0
+          nodes/import_as_skeleton_bones=false
+          meshes/ensure_tangents=true
+          meshes/generate_lods=false
+          meshes/create_shadow_meshes=true
+          meshes/light_baking=1
+          meshes/lightmap_texel_size=0.2
+          meshes/force_disable_compression=false
+          skins/use_named_skins=true
+          animation/import=true
+          animation/fps=30
+          animation/trimming=false
+          animation/remove_immutable_tracks=true
+          animation/import_rest_as_RESET=false
+          import_script/path=""
+          _subresources={}
+          gltf/naming_version=1
+          gltf/embedded_image_handling=1
+          EOF
+          grep -q '^meshes/generate_lods=false        run: |
+          python3 -m pip install --disable-pip-version-check --no-input fonttools brotli
+          mkdir -p quarantine_zone/assets/fonts
+          curl -fL --retry 3 --retry-delay 2 --max-time 180 \
+            "https://raw.githubusercontent.com/googlefonts/noto-cjk/main/Sans/Variable/TTF/Subset/NotoSansTC-VF.ttf" \
+            -o /tmp/NotoSansTC-VF.ttf
+          curl -fL --retry 3 --retry-delay 2 --max-time 60 \
+            "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanstc/OFL.txt" \
+            -o quarantine_zone/assets/fonts/OFL.txt
+          cat game_source/scripts/*.gd > /tmp/quarantine-zone-ui-glyph-source.txt
+          python3 - <<'PY'
+          from fontTools.ttLib import TTFont
+          from fontTools.varLib.instancer import instantiateVariableFont
+          variable_font = TTFont("/tmp/NotoSansTC-VF.ttf")
+          static_font = instantiateVariableFont(variable_font, {"wght": 400}, inplace=True)
+          static_font.save("/tmp/NotoSansTC-Regular.ttf")
+          PY
+          python3 -m fontTools.subset /tmp/NotoSansTC-Regular.ttf \
+            --text-file=/tmp/quarantine-zone-ui-glyph-source.txt \
+            --output-file=quarantine_zone/assets/fonts/NotoSansTC-Regular.ttf \
+            --layout-features='*' \
+            --glyph-names --symbol-cmap --legacy-cmap \
+            --notdef-glyph --notdef-outline --recommended-glyphs
+          python3 - <<'PY'
+          from fontTools.ttLib import TTFont
+          path = "quarantine_zone/assets/fonts/NotoSansTC-Regular.ttf"
+          font = TTFont(path)
+          assert "fvar" not in font and "gvar" not in font, "Font must be static, not variable"
+          assert "glyf" in font, "Expected TrueType outlines"
+          cmap = font.getBestCmap()
+          for char in "背包醫療包散彈槍手槍門禁卡備用保險絲":
+              glyph_name = cmap.get(ord(char))
+              assert glyph_name, f"Missing glyph: {char}"
+              glyph = font["glyf"][glyph_name]
+              assert glyph.numberOfContours != 0 or glyph.components, f"Blank glyph: {char}"
+          print(f"Static TTF verified: {len(cmap)} Unicode characters, TrueType outlines present")
+          PY
+          test -s quarantine_zone/assets/fonts/NotoSansTC-Regular.ttf
+          test -s quarantine_zone/assets/fonts/OFL.txt
+          ls -lh quarantine_zone/assets/fonts/
+
+      - name: Enable Android texture compression and package Godot project
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("quarantine_zone/project.godot")
+          content = path.read_text(encoding="utf-8")
+          setting = "textures/vram_compression/import_etc2_astc=true"
+          if setting not in content:
+              if "[rendering]" in content:
+                  content = content.replace("[rendering]\n", "[rendering]\n" + setting + "\n", 1)
+              else:
+                  content += "\n[rendering]\n" + setting + "\n"
+          path.write_text(content, encoding="utf-8")
+          assert setting in path.read_text(encoding="utf-8")
+          PY
+          mkdir -p build
+          cd quarantine_zone && zip -qr ../build/QuarantineZone-Godot-Project.zip .
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-34" \
+            "build-tools;34.0.0"
+
+      - name: Set up Godot and export templates
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.3.0
+          use-dotnet: false
+          include-templates: true
+
+      - name: Prepare temporary Android debug signing key
+        run: |
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -v \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Configure Godot Android SDK paths
+        run: |
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.3.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          export/android/force_system_user = false
+          EOF
+          cat "$HOME/.config/godot/editor_settings-4.3.tres"
+
+      - name: Import and validate Godot project
+        working-directory: quarantine_zone
+        run: |
+          godot --version
+          godot --headless --editor --path . --quit
+
+      - name: Export Android debug APK
+        working-directory: quarantine_zone
+        run: |
+          mkdir -p build
+          godot --headless --verbose --path . --export-debug "Android Debug" build/QuarantineZone-debug.apk
+          test -s build/QuarantineZone-debug.apk
+          file build/QuarantineZone-debug.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: quarantine-zone-android-debug
+          path: quarantine_zone/build/QuarantineZone-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload Godot source project
+        uses: actions/upload-artifact@v4
+        with:
+          name: quarantine-zone-godot-project
+          path: build/QuarantineZone-Godot-Project.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  build-and-deploy-web:
+    name: Export and publish browser game
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Rebuild and unpack Godot source
+        run: |
+          cat source_parts/part*.b64 | base64 --decode > quarantine-zone-source.tar.gz
+          echo "c0760e8acb60360ffc75e7b349b526a8f4f5a7d6f7003132880bd8df929241dc  quarantine-zone-source.tar.gz" | sha256sum --check -
+          tar -xzf quarantine-zone-source.tar.gz
+          mkdir -p quarantine_zone/scripts
+          cp game_source/scripts/*.gd quarantine_zone/scripts/
+          test -s quarantine_zone/scripts/pickup.gd
+          test -s quarantine_zone/project.godot
+          test -s quarantine_zone/main.tscn
+          test -s quarantine_zone/scripts/game.gd
+
+      - name: Download real 3D survivor character
+        run: |
+          mkdir -p quarantine_zone/assets
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://grab3d.com/dl/man-base-character-rigged/man-base-character-rigged.glb" \
+            -o quarantine_zone/assets/player_base.glb
+          test "$(stat -c%s quarantine_zone/assets/player_base.glb)" -gt 1000000
+          test "$(head -c 4 quarantine_zone/assets/player_base.glb)" = "glTF"
+          cat > quarantine_zone/assets/PLAYER_MODEL_LICENSE.txt <<'EOF'
+          Player base mesh: Grab3D, "Man Base Character" rigged GLB.
+          License: CC0 1.0 (public domain dedication); free for personal and commercial use.
+          Source: https://grab3d.com/models/characters/man-base-character/
+          Downloaded from the rigged GLB endpoint during CI:
+          https://grab3d.com/dl/man-base-character-rigged/man-base-character-rigged.glb
+          EOF
+
+      - name: Bundle Taiwan Traditional Chinese UI font
+        run: |
+          python3 -m pip install --disable-pip-version-check --no-input fonttools brotli
+          mkdir -p quarantine_zone/assets/fonts
+          curl -fL --retry 3 --retry-delay 2 --max-time 180 \
+            "https://raw.githubusercontent.com/googlefonts/noto-cjk/main/Sans/Variable/TTF/Subset/NotoSansTC-VF.ttf" \
+            -o /tmp/NotoSansTC-VF.ttf
+          curl -fL --retry 3 --retry-delay 2 --max-time 60 \
+            "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanstc/OFL.txt" \
+            -o quarantine_zone/assets/fonts/OFL.txt
+          cat game_source/scripts/*.gd > /tmp/quarantine-zone-ui-glyph-source.txt
+          python3 - <<'PY'
+          from fontTools.ttLib import TTFont
+          from fontTools.varLib.instancer import instantiateVariableFont
+          variable_font = TTFont("/tmp/NotoSansTC-VF.ttf")
+          static_font = instantiateVariableFont(variable_font, {"wght": 400}, inplace=True)
+          static_font.save("/tmp/NotoSansTC-Regular.ttf")
+          PY
+          python3 -m fontTools.subset /tmp/NotoSansTC-Regular.ttf \
+            --text-file=/tmp/quarantine-zone-ui-glyph-source.txt \
+            --output-file=quarantine_zone/assets/fonts/NotoSansTC-Regular.ttf \
+            --layout-features='*' \
+            --glyph-names --symbol-cmap --legacy-cmap \
+            --notdef-glyph --notdef-outline --recommended-glyphs
+          python3 - <<'PY'
+          from fontTools.ttLib import TTFont
+          path = "quarantine_zone/assets/fonts/NotoSansTC-Regular.ttf"
+          font = TTFont(path)
+          assert "fvar" not in font and "gvar" not in font, "Font must be static, not variable"
+          assert "glyf" in font, "Expected TrueType outlines"
+          cmap = font.getBestCmap()
+          for char in "背包醫療包散彈槍手槍門禁卡備用保險絲":
+              glyph_name = cmap.get(ord(char))
+              assert glyph_name, f"Missing glyph: {char}"
+              glyph = font["glyf"][glyph_name]
+              assert glyph.numberOfContours != 0 or glyph.components, f"Blank glyph: {char}"
+          print(f"Static TTF verified: {len(cmap)} Unicode characters, TrueType outlines present")
+          PY
+          test -s quarantine_zone/assets/fonts/NotoSansTC-Regular.ttf
+          test -s quarantine_zone/assets/fonts/OFL.txt
+          ls -lh quarantine_zone/assets/fonts/
+
+      - name: Set up Godot and export templates
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.3.0
+          use-dotnet: false
+          include-templates: true
+
+      - name: Configure Web export preset
+        working-directory: quarantine_zone
+        run: |
+          cat > export_presets.cfg <<'EOF'
+          [preset.0]
+          name="Web"
+          platform="Web"
+          runnable=true
+          dedicated_server=false
+          custom_features=""
+          export_filter="all_resources"
+          include_filter=""
+          exclude_filter=""
+          export_path="build/web/index.html"
+          encryption_include_filters=""
+          encryption_exclude_filters=""
+          encrypt_pck=false
+          encrypt_directory=false
+
+          [preset.0.options]
+          custom_template/debug=""
+          custom_template/release=""
+          variant/extensions_support=false
+          vram_texture_compression/for_desktop=true
+          vram_texture_compression/for_mobile=false
+          html/export_icon=true
+          html/custom_html_shell=""
+          html/head_include=""
+          html/canvas_resize_policy=2
+          html/focus_canvas_on_start=true
+          html/experimental_virtual_keyboard=false
+          progressive_web_app/enabled=false
+          EOF
+          mkdir -p build/web
+
+      - name: Import and validate Godot project
+        working-directory: quarantine_zone
+        run: godot --headless --editor --path . --quit
+
+      - name: Inspect imported survivor rig and animations
+        working-directory: quarantine_zone
+        run: godot --headless --path . --script res://scripts/character_model_inspect_test.gd
+
+      - name: Validate player script independently
+        working-directory: quarantine_zone
+        run: godot --headless --path . --script res://scripts/player_script_parse_test.gd
+
+      - name: Run game startup smoke test
+        working-directory: quarantine_zone
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --path . --quit-after 3 2>&1 | tee runtime-smoke.log
+          if grep -E "SCRIPT ERROR|Parse Error:|Compile Error" runtime-smoke.log; then
+            echo "Godot startup script errors detected."
+            exit 1
+          fi
+
+      - name: Verify complete chapter progression
+        timeout-minutes: 2
+        working-directory: quarantine_zone
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout --signal=TERM --kill-after=5s 30s godot --headless --path . --script res://scripts/chapter_flow_test.gd 2>&1 | tee chapter-flow.log
+          if [ "${PIPESTATUS[0]}" -ne 0 ]; then
+            echo "Chapter progression test did not finish successfully."
+            tail -n 80 chapter-flow.log
+            exit 1
+          fi
+
+      - name: Export Web build
+        working-directory: quarantine_zone
+        run: |
+          godot --headless --verbose --path . --export-release "Web" build/web/index.html
+          test -s build/web/index.html
+          find build/web -maxdepth 1 -type f -printf '%f %s bytes\\n'
+
+      - name: Package source snapshot for development
+        run: |
+          mkdir -p build
+          cd quarantine_zone && zip -qr ../build/QuarantineZone-Source.zip .
+
+      - name: Upload source snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: quarantine-zone-source-snapshot
+          path: build/QuarantineZone-Source.zip
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: quarantine_zone/build/web
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+ quarantine_zone/assets/player_base.glb.import
+
       - name: Bundle Taiwan Traditional Chinese UI font
         run: |
           python3 -m pip install --disable-pip-version-check --no-input fonttools brotli
@@ -240,6 +613,195 @@ jobs:
           Downloaded from the rigged GLB endpoint during CI:
           https://grab3d.com/dl/man-base-character-rigged/man-base-character-rigged.glb
           EOF
+
+      - name: Disable automatic LOD generation for the skinned survivor
+        run: |
+          cat > quarantine_zone/assets/player_base.glb.import <<'EOF'
+          [remap]
+          importer="scene"
+          importer_version=1
+          type="PackedScene"
+          uid="uid://xy2yptn5a7be"
+          path="res://.godot/imported/player_base.glb-4421c1843fa49635ddb38a2070a3aaff.scn"
+
+          [deps]
+          source_file="res://assets/player_base.glb"
+          dest_files=["res://.godot/imported/player_base.glb-4421c1843fa49635ddb38a2070a3aaff.scn"]
+
+          [params]
+          nodes/root_type=""
+          nodes/root_name=""
+          nodes/apply_root_scale=true
+          nodes/root_scale=1.0
+          nodes/import_as_skeleton_bones=false
+          meshes/ensure_tangents=true
+          meshes/generate_lods=false
+          meshes/create_shadow_meshes=true
+          meshes/light_baking=1
+          meshes/lightmap_texel_size=0.2
+          meshes/force_disable_compression=false
+          skins/use_named_skins=true
+          animation/import=true
+          animation/fps=30
+          animation/trimming=false
+          animation/remove_immutable_tracks=true
+          animation/import_rest_as_RESET=false
+          import_script/path=""
+          _subresources={}
+          gltf/naming_version=1
+          gltf/embedded_image_handling=1
+          EOF
+          grep -q '^meshes/generate_lods=false        run: |
+          python3 -m pip install --disable-pip-version-check --no-input fonttools brotli
+          mkdir -p quarantine_zone/assets/fonts
+          curl -fL --retry 3 --retry-delay 2 --max-time 180 \
+            "https://raw.githubusercontent.com/googlefonts/noto-cjk/main/Sans/Variable/TTF/Subset/NotoSansTC-VF.ttf" \
+            -o /tmp/NotoSansTC-VF.ttf
+          curl -fL --retry 3 --retry-delay 2 --max-time 60 \
+            "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanstc/OFL.txt" \
+            -o quarantine_zone/assets/fonts/OFL.txt
+          cat game_source/scripts/*.gd > /tmp/quarantine-zone-ui-glyph-source.txt
+          python3 - <<'PY'
+          from fontTools.ttLib import TTFont
+          from fontTools.varLib.instancer import instantiateVariableFont
+          variable_font = TTFont("/tmp/NotoSansTC-VF.ttf")
+          static_font = instantiateVariableFont(variable_font, {"wght": 400}, inplace=True)
+          static_font.save("/tmp/NotoSansTC-Regular.ttf")
+          PY
+          python3 -m fontTools.subset /tmp/NotoSansTC-Regular.ttf \
+            --text-file=/tmp/quarantine-zone-ui-glyph-source.txt \
+            --output-file=quarantine_zone/assets/fonts/NotoSansTC-Regular.ttf \
+            --layout-features='*' \
+            --glyph-names --symbol-cmap --legacy-cmap \
+            --notdef-glyph --notdef-outline --recommended-glyphs
+          python3 - <<'PY'
+          from fontTools.ttLib import TTFont
+          path = "quarantine_zone/assets/fonts/NotoSansTC-Regular.ttf"
+          font = TTFont(path)
+          assert "fvar" not in font and "gvar" not in font, "Font must be static, not variable"
+          assert "glyf" in font, "Expected TrueType outlines"
+          cmap = font.getBestCmap()
+          for char in "背包醫療包散彈槍手槍門禁卡備用保險絲":
+              glyph_name = cmap.get(ord(char))
+              assert glyph_name, f"Missing glyph: {char}"
+              glyph = font["glyf"][glyph_name]
+              assert glyph.numberOfContours != 0 or glyph.components, f"Blank glyph: {char}"
+          print(f"Static TTF verified: {len(cmap)} Unicode characters, TrueType outlines present")
+          PY
+          test -s quarantine_zone/assets/fonts/NotoSansTC-Regular.ttf
+          test -s quarantine_zone/assets/fonts/OFL.txt
+          ls -lh quarantine_zone/assets/fonts/
+
+      - name: Set up Godot and export templates
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.3.0
+          use-dotnet: false
+          include-templates: true
+
+      - name: Configure Web export preset
+        working-directory: quarantine_zone
+        run: |
+          cat > export_presets.cfg <<'EOF'
+          [preset.0]
+          name="Web"
+          platform="Web"
+          runnable=true
+          dedicated_server=false
+          custom_features=""
+          export_filter="all_resources"
+          include_filter=""
+          exclude_filter=""
+          export_path="build/web/index.html"
+          encryption_include_filters=""
+          encryption_exclude_filters=""
+          encrypt_pck=false
+          encrypt_directory=false
+
+          [preset.0.options]
+          custom_template/debug=""
+          custom_template/release=""
+          variant/extensions_support=false
+          vram_texture_compression/for_desktop=true
+          vram_texture_compression/for_mobile=false
+          html/export_icon=true
+          html/custom_html_shell=""
+          html/head_include=""
+          html/canvas_resize_policy=2
+          html/focus_canvas_on_start=true
+          html/experimental_virtual_keyboard=false
+          progressive_web_app/enabled=false
+          EOF
+          mkdir -p build/web
+
+      - name: Import and validate Godot project
+        working-directory: quarantine_zone
+        run: godot --headless --editor --path . --quit
+
+      - name: Inspect imported survivor rig and animations
+        working-directory: quarantine_zone
+        run: godot --headless --path . --script res://scripts/character_model_inspect_test.gd
+
+      - name: Validate player script independently
+        working-directory: quarantine_zone
+        run: godot --headless --path . --script res://scripts/player_script_parse_test.gd
+
+      - name: Run game startup smoke test
+        working-directory: quarantine_zone
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --path . --quit-after 3 2>&1 | tee runtime-smoke.log
+          if grep -E "SCRIPT ERROR|Parse Error:|Compile Error" runtime-smoke.log; then
+            echo "Godot startup script errors detected."
+            exit 1
+          fi
+
+      - name: Verify complete chapter progression
+        timeout-minutes: 2
+        working-directory: quarantine_zone
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout --signal=TERM --kill-after=5s 30s godot --headless --path . --script res://scripts/chapter_flow_test.gd 2>&1 | tee chapter-flow.log
+          if [ "${PIPESTATUS[0]}" -ne 0 ]; then
+            echo "Chapter progression test did not finish successfully."
+            tail -n 80 chapter-flow.log
+            exit 1
+          fi
+
+      - name: Export Web build
+        working-directory: quarantine_zone
+        run: |
+          godot --headless --verbose --path . --export-release "Web" build/web/index.html
+          test -s build/web/index.html
+          find build/web -maxdepth 1 -type f -printf '%f %s bytes\\n'
+
+      - name: Package source snapshot for development
+        run: |
+          mkdir -p build
+          cd quarantine_zone && zip -qr ../build/QuarantineZone-Source.zip .
+
+      - name: Upload source snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: quarantine-zone-source-snapshot
+          path: build/QuarantineZone-Source.zip
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: quarantine_zone/build/web
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+ quarantine_zone/assets/player_base.glb.import
 
       - name: Bundle Taiwan Traditional Chinese UI font
         run: |
