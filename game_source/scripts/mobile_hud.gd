@@ -584,6 +584,7 @@ func _draw() -> void:
 	var fire_center := Vector2(viewport_size.x - 105.0, viewport_size.y - 112.0)
 	var reload_center := Vector2(viewport_size.x - 232.0, viewport_size.y - 91.0)
 	var interact_center := Vector2(viewport_size.x - 359.0, viewport_size.y - 91.0)
+	var weapon_center := Vector2(viewport_size.x - 232.0, viewport_size.y - 202.0)
 
 	# Center reticle.
 	var center := viewport_size * 0.5
