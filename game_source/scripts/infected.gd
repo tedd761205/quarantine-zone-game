@@ -375,7 +375,6 @@ func _create_ground_hazard_disc(node_name: String, radius: float, tint: Color, g
 	material.emission_enabled = true
 	material.emission = glow
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.no_depth_test = false
 	disc.material_override = material
 	disc.position.y = 0.045
 	add_child(disc)
