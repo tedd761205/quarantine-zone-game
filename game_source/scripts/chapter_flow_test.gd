@@ -1273,7 +1273,7 @@ func _run_chapter_flow_test() -> void:
 		return
 	chapter_two_game.call("_update_backpack_hud")
 	var chapter_two_slots: Array = chapter_two_hud.get("backpack_slots")
-	var weakpoint_hint := chapter_two_hud.get_node_or_null("BossHealthPanel/BossWeakpointHint") as Label
+	var weakpoint_hint := chapter_two_hud.find_child("BossWeakpointHint", true, false) as Label
 	if chapter_two_slots.size() < 8 or not String(chapter_two_slots[6].text).contains("電磁步槍") or not String(chapter_two_slots[7].text).contains("已裝備") or not is_instance_valid(weakpoint_hint) or not weakpoint_hint.visible or not weakpoint_hint.text.contains("雙倍傷害"):
 		push_error("CHAPTER_TWO_GEAR_TEST_FAILED: backpack equipment slots or Omega weakpoint hint are missing")
 		quit(1)
