@@ -1062,21 +1062,20 @@ func _spawn_pickups() -> void:
 	_create_pickup("StorageShellCache", "ammo", 24, Vector3(11.3, 0.0, -6.8))
 	_create_pickup("StoragePistolAmmo", "pistol_ammo", 24, Vector3(12.8, 0.0, -10.2))
 	if chapter_id == 2:
-		chapter_pulse_rifle_pickup = _create_pickup("ResearchPulseRifle", "pulse_rifle", 0, Vector3(-13.4, 0.05, 5.1))
-		chapter_pulse_rifle_pickup.set("auto_collect", false)
+		chapter_pulse_rifle_pickup = _create_pickup("ResearchPulseRifle", "pulse_rifle", 0, Vector3(-13.4, 0.05, 5.1), false)
 		interaction_points.append({"type": "special_equipment", "supply_type": "pulse_rifle", "prompt": "領取電磁步槍", "position": chapter_pulse_rifle_pickup.global_position, "node": chapter_pulse_rifle_pickup, "used": false})
-		chapter_acid_guard_pickup = _create_pickup("CryoAcidGuard", "acid_suit", 0, Vector3(13.5, 0.05, 5.1))
-		chapter_acid_guard_pickup.set("auto_collect", false)
+		chapter_acid_guard_pickup = _create_pickup("CryoAcidGuard", "acid_suit", 0, Vector3(13.5, 0.05, 5.1), false)
 		interaction_points.append({"type": "special_equipment", "supply_type": "acid_suit", "prompt": "裝備防腐蝕模組", "position": chapter_acid_guard_pickup.global_position, "node": chapter_acid_guard_pickup, "used": false})
 		print("CHAPTER_TWO_EQUIPMENT_SPAWNED: pulse=%s acid_guard=%s (manual interaction)" % [str(is_instance_valid(chapter_pulse_rifle_pickup)), str(is_instance_valid(chapter_acid_guard_pickup))])
 
-func _create_pickup(item_name: String, supply_type: String, amount: int, spawn_position: Vector3) -> Area3D:
+func _create_pickup(item_name: String, supply_type: String, amount: int, spawn_position: Vector3, auto_collect: bool = true) -> Area3D:
 	var pickup := Area3D.new()
 	pickup.name = item_name
 	pickup.set_script(PICKUP_SCRIPT)
 	pickup.set("supply_type", supply_type)
 	pickup.set("amount", amount)
 	pickup.set("game_manager", self)
+	pickup.set("auto_collect", auto_collect)
 	pickup.position = spawn_position
 	add_child(pickup)
 	return pickup
