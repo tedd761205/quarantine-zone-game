@@ -14,7 +14,7 @@ func _run_chapter_flow_test() -> void:
 	var campaign_progress := ConfigFile.new()
 	campaign_progress.set_value("campaign", "chapter_2_unlocked", false)
 	campaign_progress.save("user://quarantine_progress.cfg")
-	root.set_meta("quarantine_chapter", 1)
+	set_meta("quarantine_chapter", 1)
 	print("CHAPTER_TEST_STAGE: instantiating game")
 	var game := packed_scene.instantiate()
 	root.add_child(game)
@@ -1217,7 +1217,7 @@ func _run_chapter_flow_test() -> void:
 	await process_frame
 
 	# Load the newly unlocked chapter from metadata just as the title button does.
-	root.set_meta("quarantine_chapter", 2)
+	set_meta("quarantine_chapter", 2)
 	var chapter_two_game := packed_scene.instantiate()
 	root.add_child(chapter_two_game)
 	current_scene = chapter_two_game
