@@ -962,10 +962,20 @@ func _run_chapter_flow_test() -> void:
 	# Restore the deterministic torso-test health before the obstruction test.
 	pistol_target.set("health", pistol_health_after)
 
-	# The center ray can clip a small prop even while the enemy remains visible
-	# just beside it. Aim assist must still hit that clearly visible enemy.
-	pistol_target.set("health", 4)
-	pistol_target.global_position = pistol_origin + pistol_direction * 8.0 + camera.global_basis.x * 0.9 - Vector3.UP * 0.91
+	# Use a dedicated temporary target so this regression test cannot change
+	# the order or health of the six real chapter enemies used by range tests.
+	var aim_assist_test_enemy := CharacterBody3D.new()
+	aim_assist_test_enemy.name = "AimAssistOcclusionTestEnemy"
+	aim_assist_test_enemy.set_script(load("res://scripts/infected.gd"))
+	aim_assist_test_enemy.set("variant", "shambler")
+	aim_assist_test_enemy.set("player", player)
+	game.add_child(aim_assist_test_enemy)
+	await process_frame
+	aim_assist_test_enemy.set_physics_process(false)
+	aim_assist_test_enemy.set("health", 4)
+	# The center ray can clip a small prop while this enemy remains visible
+	# just beside it. Aim assist must still hit the visible target.
+	aim_assist_test_enemy.global_position = pistol_origin + pistol_direction * 8.0 + camera.global_basis.x * 0.9 - Vector3.UP * 0.91
 	var aim_test_obstruction := StaticBody3D.new()
 	aim_test_obstruction.name = "AimAssistTestObstruction"
 	var obstruction_shape := CollisionShape3D.new()
@@ -973,16 +983,17 @@ func _run_chapter_flow_test() -> void:
 	obstruction_sphere.radius = 0.08
 	obstruction_shape.shape = obstruction_sphere
 	aim_test_obstruction.add_child(obstruction_shape)
-	get_root().add_child(aim_test_obstruction)
+	game.add_child(aim_test_obstruction)
 	aim_test_obstruction.global_position = pistol_origin + pistol_direction * 2.0
 	await physics_frame
 	player.set("fire_cooldown", 0.0)
 	player.call("request_fire")
-	if int(pistol_target.get("health")) != 0 or not bool(pistol_target.get("is_dying")) or int(player.get("last_shot_hit_count")) != 1:
+	if int(aim_assist_test_enemy.get("health")) != 0 or not bool(aim_assist_test_enemy.get("is_dying")) or int(player.get("last_shot_hit_count")) != 1:
 		push_error("AIM ASSIST OCCLUSION TEST FAILED: visible enemy beside a ray-clipping prop did not take lethal pistol damage")
 		quit(1)
 		return
 	aim_test_obstruction.queue_free()
+	aim_assist_test_enemy.queue_free()
 	print("AIM_ASSIST_OCCLUSION_TEST_OK: precision shot hits a visible enemy when the center ray clips a nearby prop")
 
 	player.call("switch_weapon", "shotgun")
