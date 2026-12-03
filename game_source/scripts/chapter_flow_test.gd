@@ -166,6 +166,53 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 
+	var ai_test_enemy := pause_enemy as CharacterBody3D
+	if not is_instance_valid(ai_test_enemy):
+		push_error("INFECTED_AI_TEST_FAILED: no live infected available")
+		quit(1)
+		return
+	var ai_original_variant: String = str(ai_test_enemy.get("variant"))
+	var ai_original_health: int = int(ai_test_enemy.get("health"))
+	var ai_original_physics: bool = ai_test_enemy.is_physics_processing()
+	ai_test_enemy.set_physics_process(false)
+	ai_test_enemy.set("variant", "runner")
+	var runner_windup := float(ai_test_enemy.call("_get_attack_windup_duration"))
+	var runner_cooldown := float(ai_test_enemy.call("_get_attack_cooldown_duration"))
+	ai_test_enemy.set("variant", "shambler")
+	var shambler_windup := float(ai_test_enemy.call("_get_attack_windup_duration"))
+	var shambler_cooldown := float(ai_test_enemy.call("_get_attack_cooldown_duration"))
+	ai_test_enemy.set("variant", "brute")
+	var brute_windup := float(ai_test_enemy.call("_get_attack_windup_duration"))
+	var brute_cooldown := float(ai_test_enemy.call("_get_attack_cooldown_duration"))
+	ai_test_enemy.set("variant", ai_original_variant)
+	if not (runner_windup < shambler_windup and shambler_windup < brute_windup and runner_cooldown < shambler_cooldown and shambler_cooldown < brute_cooldown):
+		push_error("INFECTED_AI_TEST_FAILED: runner, shambler and brute attack timings are not distinct")
+		quit(1)
+		return
+	var attack_warning := ai_test_enemy.find_child("AttackWarning", true, false) as Label3D
+	if not is_instance_valid(attack_warning):
+		push_error("INFECTED_AI_TEST_FAILED: overhead attack warning marker is missing")
+		quit(1)
+		return
+	ai_test_enemy.set("health", maxi(20, ai_original_health))
+	ai_test_enemy.set("attack_timer", 0.0)
+	ai_test_enemy.set("stagger_timer", 0.0)
+	ai_test_enemy.call("_begin_attack_windup")
+	if float(ai_test_enemy.get("attack_windup")) <= 0.0 or not attack_warning.visible:
+		push_error("INFECTED_AI_TEST_FAILED: attack wind-up did not show its warning")
+		quit(1)
+		return
+	ai_test_enemy.call("take_hit", 1)
+	if float(ai_test_enemy.get("attack_windup")) > 0.0 or attack_warning.visible or float(ai_test_enemy.get("stagger_timer")) <= 0.0:
+		push_error("INFECTED_AI_TEST_FAILED: taking a hit did not interrupt the attack warning and wind-up")
+		quit(1)
+		return
+	ai_test_enemy.set("health", ai_original_health)
+	ai_test_enemy.set("attack_timer", 0.0)
+	ai_test_enemy.set("stagger_timer", 0.0)
+	ai_test_enemy.set_physics_process(ai_original_physics)
+	print("INFECTED_AI_TEST_OK: readable attack warning, distinct runner/shambler/brute timings, and hit interruption confirmed")
+
 	# Verify the live navigation hint follows every mission stage and points to a target.
 	var navigation_label := hud_control.get_node_or_null("NavigationLabel") as Label
 	if not is_instance_valid(navigation_label):
