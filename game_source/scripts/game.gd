@@ -544,6 +544,28 @@ func request_interact() -> void:
 				_update_backpack_hud()
 	_update_hud()
 
+func _route_navigation_target(final_position: Vector3, final_label: String, route_points: Array = []) -> Dictionary:
+	if not is_instance_valid(player):
+		return {"position": final_position, "label": final_label}
+
+	var player_flat := Vector2(player.global_position.x, player.global_position.z)
+	var final_flat := Vector2(final_position.x, final_position.z)
+	# If the player is already close enough to interact, never route them away
+	# from the objective just because they entered the room from another side.
+	if player_flat.distance_to(final_flat) <= 3.1:
+		return {"position": final_position, "label": final_label}
+
+	for route_point in route_points:
+		var waypoint: Vector3 = route_point["position"]
+		var waypoint_flat := Vector2(waypoint.x, waypoint.z)
+		if player_flat.distance_to(waypoint_flat) > 1.8:
+			return {
+				"position": waypoint,
+				"label": "%s → %s" % [String(route_point["label"]), final_label]
+			}
+	return {"position": final_position, "label": final_label}
+
+
 func _get_navigation_target() -> Dictionary:
 	if not is_instance_valid(player) or game_finished:
 		return {}
@@ -551,11 +573,28 @@ func _get_navigation_target() -> Dictionary:
 	if boss_reward_available and not boss_reward_claimed:
 		return {"position": boss_reward_position, "label": "Boss 戰利品"}
 	if not has_access_card:
-		return {"position": Vector3(-9.4, 0.95, 6.7), "label": "研究所通行晶片" if chapter_id == 2 else "安全卡"}
+		var card_label := "研究所通行晶片" if chapter_id == 2 else "安全卡"
+		var card_entry := "SECURITY 入口" if chapter_id == 2 else "TRIAGE 入口"
+		var card_route: Array[Dictionary] = [
+			{"position": Vector3(-1.7, 0.0, 7.5), "label": card_entry}
+		]
+		return _route_navigation_target(Vector3(-9.4, 0.95, 6.7), card_label, card_route)
 	if not has_emergency_fuse and not generator_active:
-		return {"position": Vector3(9.6, 0.88, 6.4), "label": "冷卻模組" if chapter_id == 2 else "備用保險絲"}
+		var fuse_label := "冷卻模組" if chapter_id == 2 else "備用保險絲"
+		var fuse_entry := "CRYO 入口" if chapter_id == 2 else "RECORDS 入口"
+		var fuse_route: Array[Dictionary] = [
+			{"position": Vector3(1.7, 0.0, 7.5), "label": fuse_entry}
+		]
+		return _route_navigation_target(Vector3(9.6, 0.88, 6.4), fuse_label, fuse_route)
 	if has_emergency_fuse:
-		return {"position": Vector3(-8.4, 0.82, -7.7), "label": "淨化核心" if chapter_id == 2 else "發電機"}
+		var core_label := "淨化核心" if chapter_id == 2 else "發電機"
+		var room_exit := "CRYO 出口" if chapter_id == 2 else "RECORDS 出口"
+		var core_entry := "PURGE 入口" if chapter_id == 2 else "GENERATOR 入口"
+		var core_route: Array[Dictionary] = [
+			{"position": Vector3(1.7, 0.0, 7.5), "label": room_exit},
+			{"position": Vector3(-1.7, 0.0, -8.0), "label": core_entry}
+		]
+		return _route_navigation_target(Vector3(-8.4, 0.82, -7.7), core_label, core_route)
 	if generator_active and remaining_infected > 0:
 		var nearest_infected: Node3D
 		var nearest_distance_squared := INF
