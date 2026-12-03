@@ -3,6 +3,7 @@ extends Area3D
 @export var supply_type: String = "ammo"
 @export var amount: int = 24
 @export var pickup_radius: float = 2.25
+@export var auto_collect: bool = true
 
 var game_manager: Node
 var visual_root: Node3D
@@ -43,9 +44,11 @@ func _process(delta: float) -> void:
 		visual_root.rotation.y += delta * 0.75
 		visual_root.position.y = 0.58 + sin(bob_time * 2.4) * 0.10
 
-	# Reliable proximity fallback: Web exports can occasionally miss a brief
-	# Area3D body_entered edge while the player moves quickly across the trigger.
-	# Keep the same automatic pickup behavior, but verify distance every frame.
+	# Standard supplies are collected automatically. Rare Chapter 2 equipment
+	# must be explicitly interacted with so it cannot be scooped up during a
+	# nearby mission-object interaction.
+	if not auto_collect:
+		return
 	for player_node in get_tree().get_nodes_in_group("player"):
 		if not player_node is Node3D:
 			continue
@@ -139,7 +142,8 @@ func _add_glow(color: Color) -> void:
 	visual_root.add_child(light)
 
 func _on_body_entered(body: Node3D) -> void:
-	try_collect_from_player(body)
+	if auto_collect:
+		try_collect_from_player(body)
 
 
 func try_collect_from_player(body: Node) -> void:
