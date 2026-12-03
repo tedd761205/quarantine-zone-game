@@ -3,6 +3,8 @@ extends CharacterBody3D
 @export var variant: String = "shambler"
 @export var health: int = 5
 @export var move_speed: float = 1.45
+@export var is_elite_commander: bool = false
+@export_range(0, 2) var difficulty_id: int = 0
 
 var player: CharacterBody3D
 var game_manager: Node
@@ -26,9 +28,20 @@ var attack_visual_tween: Tween
 var attack_animation_active: bool = false
 var attack_warning_phase: float = 0.0
 var attack_recovery_timer: float = 0.0
+var rally_cooldown: float = 5.0
+var rally_windup: float = 0.0
+var rally_buff_timer: float = 0.0
+var rally_buff_speed_multiplier: float = 1.0
+var rally_buff_damage_multiplier: float = 1.0
+var base_health: int = 0
+var max_health: int = 0
+var base_move_speed: float = 0.0
+var base_attack_damage: int = 0
 var pack_slot_index: int = 0
 var pack_slot_total: int = 1
 var variant_mark: MeshInstance3D
+var elite_badge_label: Label3D
+var rally_warning_label: Label3D
 var hit_reaction_tween: Tween
 var body_flash_tween: Tween
 var death_tween: Tween
@@ -43,6 +56,11 @@ func _ready() -> void:
 	for member in pack_members:
 		member.set("pack_slot_total", pack_slot_total)
 	_apply_variant()
+	base_health = health
+	max_health = health
+	base_move_speed = move_speed
+	base_attack_damage = attack_damage
+	apply_difficulty(difficulty_id)
 	_build_infected_model()
 
 	collision_shape = CollisionShape3D.new()
@@ -81,6 +99,26 @@ func _apply_variant() -> void:
 			health = 6
 			move_speed = 1.48
 			attack_damage = 11
+
+func _get_difficulty_profile() -> Dictionary:
+	match difficulty_id:
+		1:
+			return {"health": 1.28, "speed": 1.10, "damage": 1.18, "cooldown": 0.92}
+		2:
+			return {"health": 1.55, "speed": 1.20, "damage": 1.38, "cooldown": 0.82}
+		_:
+			return {"health": 1.0, "speed": 1.0, "damage": 1.0, "cooldown": 1.0}
+
+func apply_difficulty(value: int) -> void:
+	var health_ratio := 1.0
+	if max_health > 0:
+		health_ratio = clampf(float(health) / float(max_health), 0.0, 1.0)
+	difficulty_id = clampi(value, 0, 2)
+	var profile := _get_difficulty_profile()
+	max_health = maxi(1, roundi(float(base_health) * float(profile["health"])))
+	health = clampi(roundi(float(max_health) * health_ratio), 0, max_health)
+	move_speed = base_move_speed * float(profile["speed"])
+	attack_damage = maxi(1, roundi(float(base_attack_damage) * float(profile["damage"])))
 
 func _build_infected_model() -> void:
 	visual_root = Node3D.new()
@@ -217,6 +255,33 @@ func _build_infected_model() -> void:
 	attack_warning_label.visible = false
 	visual_root.add_child(attack_warning_label)
 
+	if is_elite_commander:
+		var elite_material := _make_material(Color(1.0, 0.78, 0.28), 0.55, Color(1.0, 0.48, 0.08))
+		_add_box(head_pivot, Vector3(0.60, 0.11, 0.11), Vector3(0.0, 0.46, -0.02), elite_material)
+		var badge := _add_box(visual_root, Vector3(0.34, 0.25, 0.075), Vector3(0.0, 1.40, -0.40), elite_material)
+		badge.name = "EliteBadge"
+		elite_badge_label = Label3D.new()
+		elite_badge_label.name = "EliteBadgeLabel"
+		elite_badge_label.text = "ELITE"
+		elite_badge_label.font_size = 42
+		elite_badge_label.pixel_size = 0.0045
+		elite_badge_label.outline_size = 8
+		elite_badge_label.modulate = Color(1.0, 0.84, 0.40, 1.0)
+		elite_badge_label.position = Vector3(0.0, 3.08, 0.0)
+		elite_badge_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		visual_root.add_child(elite_badge_label)
+		rally_warning_label = Label3D.new()
+		rally_warning_label.name = "RallyWarning"
+		rally_warning_label.text = "召集！"
+		rally_warning_label.font_size = 74
+		rally_warning_label.pixel_size = 0.005
+		rally_warning_label.outline_size = 10
+		rally_warning_label.modulate = Color(1.0, 0.38, 0.10, 0.0)
+		rally_warning_label.position = Vector3(0.0, 3.62, 0.0)
+		rally_warning_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		rally_warning_label.visible = false
+		visual_root.add_child(rally_warning_label)
+
 func _get_attack_start_range() -> float:
 	match variant:
 		"runner":
@@ -245,13 +310,67 @@ func _get_attack_windup_duration() -> float:
 			return 0.55
 
 func _get_attack_cooldown_duration() -> float:
+	var base_cooldown := 1.52
 	match variant:
 		"runner":
-			return 1.08
+			base_cooldown = 1.08
 		"brute":
-			return 2.10
-		_:
-			return 1.52
+			base_cooldown = 2.10
+	var profile := _get_difficulty_profile()
+	return base_cooldown * float(profile["cooldown"])
+
+func _begin_commander_rally() -> void:
+	if not is_elite_commander or rally_windup > 0.0 or is_dying:
+		return
+	rally_windup = 1.25
+	if is_instance_valid(rally_warning_label):
+		rally_warning_label.visible = true
+		rally_warning_label.scale = Vector3.ONE
+	if is_instance_valid(game_manager) and game_manager.has_method("_set_feedback"):
+		game_manager.call("_set_feedback", "精英感染者正在召集支援！攻擊隊長可打斷技能", 1.5)
+
+func _cancel_commander_rally(show_feedback: bool = false) -> void:
+	if rally_windup <= 0.0:
+		return
+	rally_windup = 0.0
+	rally_cooldown = 2.8
+	if is_instance_valid(rally_warning_label):
+		rally_warning_label.visible = false
+	if show_feedback and is_instance_valid(game_manager) and game_manager.has_method("on_commander_rally_interrupted"):
+		game_manager.call("on_commander_rally_interrupted")
+
+func _complete_commander_rally() -> void:
+	rally_windup = 0.0
+	rally_cooldown = 10.0
+	if is_instance_valid(rally_warning_label):
+		rally_warning_label.visible = false
+	if is_instance_valid(game_manager) and game_manager.has_method("on_commander_rally"):
+		game_manager.call("on_commander_rally", self)
+
+func receive_rally_buff(duration: float, speed_multiplier: float = 1.18, damage_multiplier: float = 1.18) -> void:
+	rally_buff_timer = maxf(rally_buff_timer, duration)
+	rally_buff_speed_multiplier = maxf(rally_buff_speed_multiplier, speed_multiplier)
+	rally_buff_damage_multiplier = maxf(rally_buff_damage_multiplier, damage_multiplier)
+
+func _update_commander_rally(delta: float, distance_to_player: float) -> void:
+	rally_buff_timer = maxf(0.0, rally_buff_timer - delta)
+	if rally_buff_timer <= 0.0:
+		rally_buff_speed_multiplier = 1.0
+		rally_buff_damage_multiplier = 1.0
+	if not is_elite_commander:
+		return
+	if rally_windup > 0.0:
+		rally_windup = maxf(0.0, rally_windup - delta)
+		if is_instance_valid(rally_warning_label):
+			var pulse := 1.0 + absf(sin(Time.get_ticks_msec() * 0.012)) * 0.18
+			rally_warning_label.scale = Vector3.ONE * pulse
+			rally_warning_label.modulate = Color(1.0, 0.36, 0.08, 1.0)
+		if rally_windup <= 0.0:
+			_complete_commander_rally()
+		return
+	rally_cooldown = maxf(0.0, rally_cooldown - delta)
+	if rally_cooldown <= 0.0 and distance_to_player <= 14.0:
+		_begin_commander_rally()
 
 func _get_pack_slot_target() -> Vector3:
 	if not is_instance_valid(player):
@@ -325,7 +444,10 @@ func _resolve_attack() -> void:
 		var pounce := to_player.normalized() * 3.7
 		velocity.x = pounce.x
 		velocity.z = pounce.z
-	player.call("take_damage", attack_damage)
+	var final_damage := attack_damage
+	if rally_buff_timer > 0.0:
+		final_damage = roundi(float(attack_damage) * rally_buff_damage_multiplier)
+	player.call("take_damage", final_damage)
 
 func _play_attack_animation() -> void:
 	if is_instance_valid(attack_visual_tween):
@@ -368,7 +490,9 @@ func _physics_process(delta: float) -> void:
 	var to_player := player.global_position - global_position
 	to_player.y = 0.0
 	var distance := to_player.length()
+	_update_commander_rally(delta, distance)
 	var attack_range := _get_attack_start_range()
+	var current_move_speed := move_speed * (rally_buff_speed_multiplier if rally_buff_timer > 0.0 else 1.0)
 	var pack_target := _get_pack_slot_target()
 	var to_pack_slot := pack_target - global_position
 	to_pack_slot.y = 0.0
@@ -391,8 +515,8 @@ func _physics_process(delta: float) -> void:
 		var separation := _get_pack_separation_vector()
 		if separation.length_squared() > 0.0001:
 			approach_direction = (approach_direction + separation * 1.15).normalized()
-		velocity.x = approach_direction.x * move_speed
-		velocity.z = approach_direction.z * move_speed
+		velocity.x = approach_direction.x * current_move_speed
+		velocity.z = approach_direction.z * current_move_speed
 		if distance > 0.05:
 			rotation.y = lerp_angle(rotation.y, atan2(to_player.x, -to_player.z), 7.0 * delta)
 	else:
@@ -476,6 +600,8 @@ func take_hit(damage: int, headshot: bool = false) -> void:
 	health -= damage
 	if attack_windup > 0.0:
 		_cancel_attack_windup()
+	if rally_windup > 0.0:
+		_cancel_commander_rally(true)
 	stagger_timer = 0.46 if headshot else 0.24
 	_play_hit_reaction(headshot)
 	if headshot:
@@ -535,6 +661,7 @@ func _die() -> void:
 	if is_instance_valid(head_collision_shape):
 		head_collision_shape.set_deferred("disabled", true)
 	_cancel_attack_windup()
+	_cancel_commander_rally(false)
 	if is_instance_valid(hit_reaction_tween):
 		hit_reaction_tween.kill()
 	if is_instance_valid(body_flash_tween):
