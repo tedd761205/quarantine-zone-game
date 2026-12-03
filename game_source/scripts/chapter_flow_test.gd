@@ -1101,6 +1101,55 @@ func _run_chapter_flow_test() -> void:
 		push_error("BOSS_PHASE_TEST_FAILED: HUD phase label did not update to final rage phase")
 		quit(1)
 		return
+
+	# Exercise the real damage results: the slam hits inside its radius but
+	# misses a player who has moved beyond the warning ring.
+	var saved_boss_position := elite_commander.global_position
+	var saved_player_position := player.global_position
+	var saved_player_health := int(player.get("health"))
+	player.set("health", 100)
+	elite_commander.global_position = Vector3(0.0, 0.05, -10.0)
+	player.global_position = elite_commander.global_position + Vector3(0.0, 0.0, 2.0)
+	elite_commander.set("boss_phase", 3)
+	elite_commander.set("boss_attack_kind", "slam")
+	elite_commander.call("_resolve_boss_attack")
+	if int(player.get("health")) >= 100:
+		push_error("BOSS_ATTACK_TEST_FAILED: phase-three slam did not damage a player inside its radius")
+		quit(1)
+		return
+	player.set("health", 100)
+	player.global_position = elite_commander.global_position + Vector3(0.0, 0.0, 5.0)
+	elite_commander.set("boss_attack_kind", "slam")
+	elite_commander.call("_resolve_boss_attack")
+	if int(player.get("health")) != 100:
+		push_error("BOSS_ATTACK_TEST_FAILED: player outside the slam radius was still damaged")
+		quit(1)
+		return
+
+	# Verify the charge actually moves the boss and applies its contact damage.
+	elite_commander.set("boss_phase", 2)
+	player.global_position = elite_commander.global_position + Vector3(0.0, 0.0, 1.2)
+	player.set("health", 100)
+	elite_commander.set("boss_attack_kind", "charge")
+	elite_commander.call("_resolve_boss_attack")
+	if float(elite_commander.get("boss_charge_timer")) <= 0.0:
+		push_error("BOSS_ATTACK_TEST_FAILED: charge did not enter its movement state")
+		quit(1)
+		return
+	elite_commander.set_physics_process(true)
+	await physics_frame
+	elite_commander.set_physics_process(false)
+	if int(player.get("health")) >= 100:
+		push_error("BOSS_ATTACK_TEST_FAILED: boss charge did not apply contact damage")
+		quit(1)
+		return
+	player.set("health", saved_player_health)
+	player.global_position = saved_player_position
+	elite_commander.global_position = saved_boss_position
+	elite_commander.set("velocity", Vector3.ZERO)
+	elite_commander.set("boss_charge_timer", 0.0)
+	print("BOSS_ATTACK_DAMAGE_TEST_OK: slam hits inside its radius, misses outside it, and charge movement can inflict contact damage")
+
 	elite_commander.set("health", int(elite_commander.get("max_health")))
 	elite_commander.call("_update_boss_phase")
 	game.call("on_boss_health_changed", elite_commander)
