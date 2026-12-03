@@ -552,16 +552,33 @@ func _route_navigation_target(final_position: Vector3, final_label: String, rout
 	var final_flat := Vector2(final_position.x, final_position.z)
 	# If the player is already close enough to interact, never route them away
 	# from the objective just because they entered the room from another side.
-	if player_flat.distance_to(final_flat) <= 3.1:
+	if player_flat.distance_to(final_flat) <= 3.1 or route_points.is_empty():
 		return {"position": final_position, "label": final_label}
 
-	for route_point in route_points:
+	# Choose the nearest doorway waypoint. This is important for multi-door
+	# routes: after reaching the first doorway, the next one must become active
+	# rather than sending the player back to the first doorway again.
+	var nearest_waypoint_index := -1
+	var nearest_waypoint_distance := INF
+	for index in range(route_points.size()):
+		var route_point: Dictionary = route_points[index]
 		var waypoint: Vector3 = route_point["position"]
 		var waypoint_flat := Vector2(waypoint.x, waypoint.z)
-		if player_flat.distance_to(waypoint_flat) > 1.8:
+		var waypoint_distance := player_flat.distance_to(waypoint_flat)
+		if waypoint_distance < nearest_waypoint_distance:
+			nearest_waypoint_distance = waypoint_distance
+			nearest_waypoint_index = index
+
+	if nearest_waypoint_index >= 0:
+		var target_waypoint_index := nearest_waypoint_index
+		if nearest_waypoint_distance <= 1.8:
+			target_waypoint_index += 1
+		if target_waypoint_index < route_points.size():
+			var next_route_point: Dictionary = route_points[target_waypoint_index]
+			var next_waypoint: Vector3 = next_route_point["position"]
 			return {
-				"position": waypoint,
-				"label": "%s → %s" % [String(route_point["label"]), final_label]
+				"position": next_waypoint,
+				"label": "%s → %s" % [String(next_route_point["label"]), final_label]
 			}
 	return {"position": final_position, "label": final_label}
 
