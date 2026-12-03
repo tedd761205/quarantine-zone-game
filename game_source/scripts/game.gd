@@ -10,6 +10,7 @@ var player: CharacterBody3D
 var camera: Camera3D
 var hud: Control
 var remaining_infected: int = 0
+var difficulty_id: int = 0
 var game_finished: bool = false
 var game_paused: bool = false
 var camera_yaw: float = 0.0
@@ -31,6 +32,8 @@ var inventory_capacity: int = 12
 var backpack_open: bool = false
 
 func _ready() -> void:
+	difficulty_id = clampi(int(get_tree().get_meta("quarantine_difficulty", 0)), 0, 2)
+	get_tree().set_meta("quarantine_difficulty", difficulty_id)
 	_setup_input_actions()
 	_create_pause_input_router()
 	_build_environment()
@@ -210,9 +213,44 @@ func set_game_paused(value: bool) -> void:
 		hud.call("set_pause_menu_visible", value)
 
 func restart_chapter() -> void:
+	get_tree().set_meta("quarantine_difficulty", difficulty_id)
 	game_paused = false
 	get_tree().paused = false
 	get_tree().reload_current_scene()
+
+func get_difficulty_name() -> String:
+	match difficulty_id:
+		1:
+			return "困難"
+		2:
+			return "生存"
+		_:
+			return "普通"
+
+func set_difficulty(value: int) -> void:
+	difficulty_id = clampi(value, 0, 2)
+	get_tree().set_meta("quarantine_difficulty", difficulty_id)
+	for candidate in get_tree().get_nodes_in_group("infected"):
+		if is_instance_valid(candidate) and candidate.has_method("apply_difficulty"):
+			candidate.call("apply_difficulty", difficulty_id)
+	if is_instance_valid(hud) and hud.has_method("set_difficulty_selection"):
+		hud.call("set_difficulty_selection", difficulty_id)
+	_set_feedback("戰鬥難度已切換：%s" % get_difficulty_name(), 2.0)
+	_update_hud()
+
+func on_commander_rally(commander: Node3D) -> void:
+	var buffed_count := 0
+	for candidate in get_tree().get_nodes_in_group("infected"):
+		var infected := candidate as Node3D
+		if not is_instance_valid(infected) or bool(infected.get("is_dying")):
+			continue
+		if infected == commander or infected.global_position.distance_to(commander.global_position) <= 10.0:
+			infected.call("receive_rally_buff", 4.5, 1.18, 1.18)
+			buffed_count += 1
+	_set_feedback("精英隊長發出召集！附近 %d 隻感染者獲得強化" % buffed_count, 2.6)
+
+func on_commander_rally_interrupted() -> void:
+	_set_feedback("成功打斷精英隊長的召集！", 1.8)
 
 func toggle_backpack() -> void:
 	if game_paused:
@@ -699,7 +737,7 @@ func _spawn_infected() -> void:
 		{"name": "SupplyWalker", "position": Vector3(9.3, 0.05, -8.0), "variant": "shambler"},
 		{"name": "GeneratorBrute", "position": Vector3(-9.0, 0.05, -8.7), "variant": "brute"},
 		{"name": "IsolationPatient", "position": Vector3(-1.8, 0.05, -15.3), "variant": "runner"},
-		{"name": "WardBrute", "position": Vector3(1.7, 0.05, -16.5), "variant": "brute"}
+		{"name": "WardBrute", "position": Vector3(1.7, 0.05, -16.5), "variant": "brute", "elite": true}
 	]
 	remaining_infected = enemy_specs.size()
 	for spec in enemy_specs:
@@ -707,6 +745,8 @@ func _spawn_infected() -> void:
 		infected.name = String(spec["name"])
 		infected.set_script(ENEMY_SCRIPT)
 		infected.set("variant", String(spec["variant"]))
+		infected.set("difficulty_id", difficulty_id)
+		infected.set("is_elite_commander", bool(spec.get("elite", false)))
 		infected.set("player", player)
 		infected.set("game_manager", self)
 		infected.position = spec["position"]
@@ -859,7 +899,7 @@ func _update_hud() -> void:
 		var active_reserve := int(player.call("get_active_reserve_ammo"))
 		var active_name := String(player.call("get_active_weapon_name"))
 		hud.call("set_status", int(player.get("health")), active_ammo, active_reserve, remaining_infected, active_name)
-	hud.call("set_chapter", "CHAPTER 01  /  ZERO WARD")
+	hud.call("set_chapter", "CHAPTER 01  /  ZERO WARD  ·  " + get_difficulty_name())
 	var objective := ""
 	if not has_access_card:
 		objective = "任務 1：進入 TRIAGE 護理站，尋找安全門禁卡"
