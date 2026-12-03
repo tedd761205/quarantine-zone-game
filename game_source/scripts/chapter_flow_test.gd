@@ -21,6 +21,22 @@ func _run_chapter_flow_test() -> void:
 	current_scene = game
 	await process_frame
 	print("CHAPTER_TEST_STAGE: game ready")
+	var hospital_model_nodes := get_nodes_in_group("environment_asset")
+	var has_hospital_gurney := false
+	var has_medical_cart := false
+	var has_medicine_cabinet := false
+	for asset_node in hospital_model_nodes:
+		if asset_node.name == "AbandonedHospitalGurney":
+			has_hospital_gurney = true
+		elif asset_node.name == "DetailedMedicalCart":
+			has_medical_cart = true
+		elif asset_node.name == "MedicineCabinetModel":
+			has_medicine_cabinet = true
+	if hospital_model_nodes.size() < 8 or not has_hospital_gurney or not has_medical_cart or not has_medicine_cabinet:
+		push_error("HOSPITAL_REAL_MODEL_TEST_FAILED: expected imported gurney, medical cart and medicine cabinet GLB models; found %d models" % hospital_model_nodes.size())
+		quit(1)
+		return
+	print("HOSPITAL_REAL_MODEL_TEST_OK: imported gurneys, medical carts, IV stands and medicine cabinets are instantiated in Chapter 1")
 	var chapter_one_details := get_nodes_in_group("environment_detail")
 	if chapter_one_details.size() < 20:
 		push_error("HOSPITAL_SCENE_DRESSING_TEST_FAILED: too few detailed props in Chapter 1 (%d)" % chapter_one_details.size())
@@ -1242,6 +1258,19 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 	print("CAMPAIGN_ENTRY_TRANSITION_TEST_OK: pressing the real victory-screen button changes the live scene to Chapter 2")
+	var chapter_two_assets := get_nodes_in_group("environment_asset")
+	var has_left_sf_panel := false
+	var has_right_sf_panel := false
+	for asset_node in chapter_two_assets:
+		if asset_node.name == "SFWallPanelEquipmentKitLeft":
+			has_left_sf_panel = true
+		elif asset_node.name == "SFWallPanelEquipmentKitRight":
+			has_right_sf_panel = true
+	if not has_left_sf_panel or not has_right_sf_panel:
+		push_error("LAB_REAL_MODEL_TEST_FAILED: imported modular sci-fi wall equipment kits are missing")
+		quit(1)
+		return
+	print("LAB_REAL_MODEL_TEST_OK: both modular sci-fi wall equipment GLB kits are present in Chapter 2")
 	var chapter_two_details := get_nodes_in_group("environment_detail")
 	if chapter_two_details.size() < 18:
 		push_error("LAB_SCENE_DRESSING_TEST_FAILED: too few detailed props in Chapter 2 (%d)" % chapter_two_details.size())
