@@ -1253,7 +1253,74 @@ func _run_chapter_flow_test() -> void:
 		push_error("CHAPTER_TWO_TEST_FAILED: purge core did not awaken the Omega boss")
 		quit(1)
 		return
-	print("CHAPTER_TWO_TEST_OK: separate research-lab map, access key, cryo module and Omega boss flow initialized")
+
+	# Validate the Omega-only bio-silhouette and its readable, targeted acid attack.
+	if String(chapter_two_boss.get("boss_archetype")) != "omega" or not is_instance_valid(chapter_two_boss.find_child("OmegaCore", true, false)) or not is_instance_valid(chapter_two_boss.find_child("OmegaBackVial", true, false)) or is_instance_valid(chapter_two_boss.find_child("RallyWarning", true, false)):
+		push_error("OMEGA_VISUAL_TEST_FAILED: unique core/vial silhouette or disabled rally visual is missing")
+		quit(1)
+		return
+	for omega_enemy in chapter_two_game.get_nodes_in_group("infected"):
+		if is_instance_valid(omega_enemy):
+			omega_enemy.set_physics_process(false)
+			omega_enemy.set("attack_windup", 0.0)
+			omega_enemy.set("attack_recovery_timer", 0.0)
+			omega_enemy.set("stagger_timer", 0.0)
+			omega_enemy.set("attack_timer", 0.0)
+	chapter_two_boss.set("boss_phase", 1)
+	chapter_two_boss.set("attack_timer", 0.0)
+	chapter_two_boss.call("_begin_attack_windup")
+	var omega_warning := chapter_two_boss.get("boss_acid_warning") as MeshInstance3D
+	var omega_attack_label := chapter_two_boss.get("attack_warning_label") as Label3D
+	if String(chapter_two_boss.get("boss_attack_kind")) != "acid" or not is_instance_valid(omega_warning) or not omega_warning.visible or not is_instance_valid(omega_attack_label) or not omega_attack_label.text.contains("酸液"):
+		push_error("OMEGA_ATTACK_TEST_FAILED: phase one did not show its targeted acid warning")
+		quit(1)
+		return
+	chapter_two_boss.call("_resolve_boss_attack")
+	var omega_pool := chapter_two_boss.get("boss_acid_pool") as MeshInstance3D
+	if not is_instance_valid(omega_pool) or not omega_pool.visible or float(chapter_two_boss.get("boss_acid_pool_timer")) <= 0.0:
+		push_error("OMEGA_ATTACK_TEST_FAILED: acid attack did not create a timed ground hazard")
+		quit(1)
+		return
+	var omega_acid_target: Vector3 = chapter_two_boss.get("boss_acid_target")
+	chapter_two_player.set("health", 100)
+	chapter_two_player.global_position = omega_acid_target + Vector3(0.0, 0.0, 1.0)
+	chapter_two_boss.set("boss_acid_tick_timer", 0.0)
+	chapter_two_boss.call("_update_omega_acid_pool", 0.01)
+	if int(chapter_two_player.get("health")) != 93:
+		push_error("OMEGA_DAMAGE_TEST_FAILED: player inside acid pool did not receive 7 damage")
+		quit(1)
+		return
+	chapter_two_player.set("health", 100)
+	chapter_two_player.global_position = omega_acid_target + Vector3(0.0, 0.0, 4.0)
+	chapter_two_boss.set("boss_acid_tick_timer", 0.0)
+	chapter_two_boss.call("_update_omega_acid_pool", 0.01)
+	if int(chapter_two_player.get("health")) != 100:
+		push_error("OMEGA_DAMAGE_TEST_FAILED: player outside acid pool was damaged")
+		quit(1)
+		return
+	chapter_two_boss.set("boss_phase", 2)
+	chapter_two_boss.set("attack_timer", 0.0)
+	chapter_two_boss.call("_begin_attack_windup")
+	if String(chapter_two_boss.get("boss_attack_kind")) != "charge":
+		push_error("OMEGA_PHASE_TEST_FAILED: phase two did not switch to a forward charge")
+		quit(1)
+		return
+	chapter_two_boss.call("_cancel_attack_windup")
+	chapter_two_boss.set("boss_phase", 3)
+	chapter_two_boss.set("boss_special_cycle", 0)
+	chapter_two_boss.set("attack_timer", 0.0)
+	chapter_two_boss.call("_begin_attack_windup")
+	if String(chapter_two_boss.get("boss_attack_kind")) != "acid":
+		push_error("OMEGA_PHASE_TEST_FAILED: final phase did not return to acid area control")
+		quit(1)
+		return
+	chapter_two_boss.call("_cancel_attack_windup")
+	print("OMEGA_VISUAL_TEST_OK: Omega has a unique glowing core, sample vials and no commander rally badge")
+	print("OMEGA_ATTACK_TEST_OK: phase one acid warning creates a timed, avoidable corrosion pool")
+	print("OMEGA_DAMAGE_TEST_OK: acid damages inside its radius and misses outside it")
+	print("OMEGA_PHASE_TEST_OK: phase two charges and phase three alternates back to acid")
+
+	print("CHAPTER_TWO_TEST_OK: research-lab map, story objects and unique Omega combat initialized")
 	print("CHAPTER_TEST_STAGE: complete")
 	chapter_two_game.queue_free()
 	await process_frame
