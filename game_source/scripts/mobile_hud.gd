@@ -35,6 +35,8 @@ var boss_panel: PanelContainer
 var boss_name_label: Label
 var boss_phase_label: Label
 var boss_health_bar: ProgressBar
+var chapter_two_button: Button
+var chapter_next_button: Button
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -105,6 +107,15 @@ func _ready() -> void:
 	end_label.add_theme_constant_override("shadow_offset_y", 3)
 	end_label.visible = false
 	add_child(end_label)
+	chapter_next_button = _make_pause_button("進入第二章  /  UNDERGROUND LAB", _start_chapter_two)
+	chapter_next_button.name = "ChapterNextButton"
+	chapter_next_button.set_anchors_preset(Control.PRESET_CENTER)
+	chapter_next_button.position = Vector2(-132.0, 92.0)
+	chapter_next_button.custom_minimum_size = Vector2(264.0, 50.0)
+	chapter_next_button.size = Vector2(264.0, 50.0)
+	chapter_next_button.visible = false
+	chapter_next_button.z_index = 90
+	add_child(chapter_next_button)
 
 	var backpack_button := Button.new()
 	_apply_control_font(backpack_button)
@@ -473,6 +484,12 @@ func _build_pause_overlay() -> void:
 	column.add_child(title_restart)
 	title_action_buttons.append(title_restart)
 
+	chapter_two_button = _make_pause_button("進入第二章  /  UNDERGROUND LAB", _start_chapter_two)
+	chapter_two_button.name = "ChapterTwoButton"
+	chapter_two_button.visible = false
+	column.add_child(chapter_two_button)
+	title_action_buttons.append(chapter_two_button)
+
 	var title_back := _make_pause_button("返回暫停選單  /  BACK", _show_pause_menu)
 	title_back.name = "TitleBackButton"
 	title_back.visible = false
@@ -535,6 +552,12 @@ func _show_pause_controls() -> void:
 
 func _show_title_screen() -> void:
 	_set_pause_page("封鎖區：零號病房", "QUARANTINE ZONE  /  ZERO WARD", false, true, false)
+	if is_instance_valid(chapter_two_button):
+		chapter_two_button.visible = is_instance_valid(game_manager) and bool(game_manager.get("chapter2_unlocked"))
+
+func _start_chapter_two() -> void:
+	if is_instance_valid(game_manager) and game_manager.has_method("start_chapter_two"):
+		game_manager.call("start_chapter_two")
 
 func set_pause_menu_visible(value: bool) -> void:
 	if is_instance_valid(pause_overlay):
@@ -718,14 +741,18 @@ func set_reload_feedback(value: String) -> void:
 		feedback_label.text = value
 		feedback_timer = 2.5
 
-func show_end_screen(victory: bool) -> void:
+func show_end_screen(victory: bool, chapter: int = 1, chapter_unlocked: bool = false) -> void:
 	ended = true
 	if is_instance_valid(end_label):
 		end_label.visible = true
-		if victory:
-			end_label.text = "AREA SECURED\n你成功逃離零號病房\n按 ENTER 重新開始"
+		if victory and chapter == 1:
+			end_label.text = "CHAPTER 01 COMPLETE\n你已成功逃離零號病房\n地下研究所座標已解密"
+		elif victory:
+			end_label.text = "CHAPTER 02 COMPLETE\n淨化程序完成，研究所暫時解除封鎖\n求救訊號已成功送出"
 		else:
 			end_label.text = "YOU DIED\n封鎖區任務失敗\n按 ENTER 再試一次"
+	if is_instance_valid(chapter_next_button):
+		chapter_next_button.visible = victory and chapter == 1 and chapter_unlocked
 
 func _draw() -> void:
 	var viewport_size := get_viewport_rect().size
