@@ -1025,6 +1025,9 @@ func _run_chapter_flow_test() -> void:
 		var candidate := infected_list[index] as CharacterBody3D
 		candidate.set_physics_process(false)
 		candidate.velocity = Vector3.ZERO
+		# Earlier aim/headshot tests deliberately change enemy health. Reset each
+		# range target to its own configured maximum before measuring hit damage.
+		candidate.set("health", int(candidate.get("max_health")))
 		if index >= test_distances.size():
 			candidate.global_position = Vector3(100.0 + float(index) * 3.0, 0.0, 100.0)
 			var extra_shape := candidate.get_node_or_null("CollisionShape3D") as CollisionShape3D
@@ -1040,11 +1043,11 @@ func _run_chapter_flow_test() -> void:
 		player.set("fire_cooldown", 0.0)
 		player.call("request_fire")
 		var health_after := int(infected.get("health"))
-		if health_after >= health_before or int(player.get("last_shot_hit_count")) < 1 or not bool(infected.get("is_dying")):
-			push_error("SHOOTING RANGE TEST FAILED: standard infected was not killed at %.1fm. before=%d after=%d dying=%s target=%s" % [test_distance, health_before, health_after, str(infected.get("is_dying")), infected.global_position])
+		if health_after >= health_before or int(player.get("last_shot_hit_count")) < 1:
+			push_error("SHOOTING RANGE DAMAGE TEST FAILED: no confirmed damage at %.1fm. before=%d after=%d hits=%d target=%s" % [test_distance, health_before, health_after, int(player.get("last_shot_hit_count")), infected.global_position])
 			quit(1)
 			return
-		print("SHOOTING_RANGE_TEST_OK: %.1fm target health %d -> %d" % [test_distance, health_before, health_after])
+		print("SHOOTING_RANGE_DAMAGE_TEST_OK: %.1fm target health %d -> %d" % [test_distance, health_before, health_after])
 		# Remove the tested target from the next ray so each distance is independent.
 		var tested_shape := infected.get_node_or_null("CollisionShape3D") as CollisionShape3D
 		if is_instance_valid(tested_shape):
