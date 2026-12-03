@@ -57,6 +57,43 @@ jobs:
           https://grab3d.com/dl/man-base-character-rigged/man-base-character-rigged.glb
           EOF
 
+      - name: Download real environment asset models
+        run: |
+          mkdir -p quarantine_zone/assets/environment
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://grab3d.com/dl/hospital-gurney/hospital-gurney.glb" \
+            -o quarantine_zone/assets/environment/hospital-gurney.glb
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://grab3d.com/dl/medical-cart/medical-cart.glb" \
+            -o quarantine_zone/assets/environment/medical-cart.glb
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://grab3d.com/dl/medicine-cabinet/medicine-cabinet.glb" \
+            -o quarantine_zone/assets/environment/medicine-cabinet.glb
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://grab3d.com/dl/iv-stand/iv-stand.glb" \
+            -o quarantine_zone/assets/environment/iv-stand.glb
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://3d-api.freegameui.net/files/models/sf-wall-panel-equipment-kit/8da084297e9f/glb.glb?dl=1" \
+            -o quarantine_zone/assets/environment/sf-wall-panel-equipment-kit.glb
+          for asset in quarantine_zone/assets/environment/*.glb; do
+            test "$(head -c 4 "$asset")" = "glTF"
+            test "$(stat -c%s "$asset")" -gt 100000
+          done
+          cat > quarantine_zone/assets/environment/LICENSES.txt <<'EOF'
+          Environment asset sources included in the exported game:
+          - Abandoned Hospital Gurney: Grab3D, CC0 1.0
+            https://grab3d.com/models/furniture/hospital-gurney/
+          - Medical Cart: Grab3D, CC0 1.0
+            https://grab3d.com/models/furniture/medical-cart/
+          - Medicine Cabinet: Grab3D, CC0 1.0
+            https://grab3d.com/models/furniture/medicine-cabinet/
+          - IV Stand: Grab3D, CC0 1.0
+            https://grab3d.com/models/props/iv-stand/
+          - SF Wall Panel Equipment Kit: Free Game 3D Assets, CC0 1.0
+            https://3d.freegameui.net/en/models/sf-wall-panel-equipment-kit
+          All listed models are CC0 1.0 public-domain assets.
+          EOF
+          ls -lh quarantine_zone/assets/environment/
       - name: Bundle Taiwan Traditional Chinese UI font
         run: |
           python3 -m pip install --disable-pip-version-check --no-input fonttools brotli
@@ -241,6 +278,43 @@ jobs:
           https://grab3d.com/dl/man-base-character-rigged/man-base-character-rigged.glb
           EOF
 
+      - name: Download real environment asset models
+        run: |
+          mkdir -p quarantine_zone/assets/environment
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://grab3d.com/dl/hospital-gurney/hospital-gurney.glb" \
+            -o quarantine_zone/assets/environment/hospital-gurney.glb
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://grab3d.com/dl/medical-cart/medical-cart.glb" \
+            -o quarantine_zone/assets/environment/medical-cart.glb
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://grab3d.com/dl/medicine-cabinet/medicine-cabinet.glb" \
+            -o quarantine_zone/assets/environment/medicine-cabinet.glb
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://grab3d.com/dl/iv-stand/iv-stand.glb" \
+            -o quarantine_zone/assets/environment/iv-stand.glb
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://3d-api.freegameui.net/files/models/sf-wall-panel-equipment-kit/8da084297e9f/glb.glb?dl=1" \
+            -o quarantine_zone/assets/environment/sf-wall-panel-equipment-kit.glb
+          for asset in quarantine_zone/assets/environment/*.glb; do
+            test "$(head -c 4 "$asset")" = "glTF"
+            test "$(stat -c%s "$asset")" -gt 100000
+          done
+          cat > quarantine_zone/assets/environment/LICENSES.txt <<'EOF'
+          Environment asset sources included in the exported game:
+          - Abandoned Hospital Gurney: Grab3D, CC0 1.0
+            https://grab3d.com/models/furniture/hospital-gurney/
+          - Medical Cart: Grab3D, CC0 1.0
+            https://grab3d.com/models/furniture/medical-cart/
+          - Medicine Cabinet: Grab3D, CC0 1.0
+            https://grab3d.com/models/furniture/medicine-cabinet/
+          - IV Stand: Grab3D, CC0 1.0
+            https://grab3d.com/models/props/iv-stand/
+          - SF Wall Panel Equipment Kit: Free Game 3D Assets, CC0 1.0
+            https://3d.freegameui.net/en/models/sf-wall-panel-equipment-kit
+          All listed models are CC0 1.0 public-domain assets.
+          EOF
+          ls -lh quarantine_zone/assets/environment/
       - name: Disable automatic LOD generation for the skinned survivor
         run: |
           cat > quarantine_zone/assets/player_base.glb.import <<'EOF'
