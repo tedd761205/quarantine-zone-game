@@ -463,9 +463,6 @@ func request_interact() -> void:
 
 	var point: Dictionary = interaction_points[nearest_index]
 	var item_type: String = String(point["type"])
-	if chapter_id == 2:
-		var debug_distance := Vector2(player.global_position.x - float(point["position"].x), player.global_position.z - float(point["position"].z)).length()
-		print("CHAPTER_TWO_INTERACT_TRACE: type=%s distance=%.2f position=%s" % [item_type, debug_distance, str(point["position"])])
 	match item_type:
 		"security_card":
 			has_access_card = true
@@ -1064,7 +1061,6 @@ func _spawn_pickups() -> void:
 	if chapter_id == 2:
 		chapter_pulse_rifle_pickup = _create_special_equipment_prop("ResearchPulseRifle", "pulse_rifle", "領取電磁步槍", Vector3(-13.4, 0.05, 5.1))
 		chapter_acid_guard_pickup = _create_special_equipment_prop("CryoAcidGuard", "acid_suit", "裝備防腐蝕模組", Vector3(13.5, 0.05, 5.1))
-		print("CHAPTER_TWO_EQUIPMENT_SPAWNED: pulse=%s acid_guard=%s (interactive 3D props)" % [str(is_instance_valid(chapter_pulse_rifle_pickup)), str(is_instance_valid(chapter_acid_guard_pickup))])
 
 func _create_pickup(item_name: String, supply_type: String, amount: int, spawn_position: Vector3, auto_collect: bool = true) -> Area3D:
 	var pickup := Area3D.new()
