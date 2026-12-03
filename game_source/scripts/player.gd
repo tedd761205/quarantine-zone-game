@@ -1163,31 +1163,32 @@ func _fire_weapon() -> void:
 			precision_query.collision_mask = 1
 			var precision_hit := get_world_3d().direct_space_state.intersect_ray(precision_query)
 			var precision_damage := 12 if current_weapon == "pulse_rifle" else 4
-			if not precision_hit.is_empty():
-				center_impact = precision_hit.get("position", center_impact)
-				var precision_collider := precision_hit.get("collider") as Node
-				if precision_collider != null and precision_collider.is_in_group("infected"):
-					var precision_target_id := precision_collider.get_instance_id()
-					damage_by_enemy[precision_target_id] = precision_damage
-					enemy_targets[precision_target_id] = precision_collider
-					var precision_hit_height := float(precision_hit.get("position", center_impact).y) - (precision_collider as Node3D).global_position.y
-					if precision_hit_height >= 1.82:
-						headshot_by_enemy[precision_target_id] = true
-					if current_weapon == "pulse_rifle" and precision_collider.has_method("is_weakpoint_hit") and bool(precision_collider.call("is_weakpoint_hit", center_impact)):
-						weakpoint_multiplier_by_enemy[precision_target_id] = 2.0
-					enemy_impact_positions.append(center_impact)
-				else:
-					world_impact_positions.append(center_impact)
+			var precision_collider := precision_hit.get("collider") as Node if not precision_hit.is_empty() else null
+			var precision_target: Node3D = null
+			if precision_collider != null and precision_collider.is_in_group("infected"):
+				precision_target = precision_collider as Node3D
 			elif is_instance_valid(assisted_target):
-				var assisted_precision_id := assisted_target.get_instance_id()
-				damage_by_enemy[assisted_precision_id] = precision_damage
-				enemy_targets[assisted_precision_id] = assisted_target
-				center_impact = assisted_target.global_position + Vector3.UP * 0.95
-				if current_weapon == "pulse_rifle" and assisted_target.has_method("get_weakpoint_world_position"):
-					center_impact = assisted_target.call("get_weakpoint_world_position")
-					if assisted_target.has_method("is_weakpoint_hit") and bool(assisted_target.call("is_weakpoint_hit", center_impact)):
-						weakpoint_multiplier_by_enemy[assisted_precision_id] = 2.0
+				# If the center ray clips a nearby prop, keep the verified aim-assist
+				# target. _find_aim_assist_target has already checked a clear line of
+				# sight to this enemy, so this cannot shoot through a blocking wall.
+				precision_target = assisted_target
+			if is_instance_valid(precision_target):
+				var precision_target_id := precision_target.get_instance_id()
+				damage_by_enemy[precision_target_id] = precision_damage
+				enemy_targets[precision_target_id] = precision_target
+				if precision_target == precision_collider and not precision_hit.is_empty():
+					center_impact = precision_hit.get("position", center_impact)
+				else:
+					center_impact = precision_target.global_position + Vector3.UP * 0.95
+				var precision_hit_height := center_impact.y - precision_target.global_position.y
+				if precision_hit_height >= 1.82:
+					headshot_by_enemy[precision_target_id] = true
+				if current_weapon == "pulse_rifle" and precision_target.has_method("is_weakpoint_hit") and bool(precision_target.call("is_weakpoint_hit", center_impact)):
+					weakpoint_multiplier_by_enemy[precision_target_id] = 2.0
 				enemy_impact_positions.append(center_impact)
+		elif not precision_hit.is_empty():
+			center_impact = precision_hit.get("position", center_impact)
+			world_impact_positions.append(center_impact)
 		for target_id in damage_by_enemy.keys():
 			var target := enemy_targets[target_id] as Node
 			if is_instance_valid(target):
