@@ -1269,8 +1269,8 @@ func _run_chapter_flow_test() -> void:
 		push_error("CHAPTER_TWO_GEAR_TEST_FAILED: equipment reference was invalid before manual pickup")
 		quit(1)
 		return
-	var pulse_pickup := pulse_pickup_node as Area3D
-	var acid_suit_pickup := acid_suit_pickup_node as Area3D
+	var pulse_pickup := pulse_pickup_node as Node3D
+	var acid_suit_pickup := acid_suit_pickup_node as Node3D
 	chapter_two_player.global_position = pulse_pickup.global_position + Vector3(0.0, 0.0, 2.0)
 	chapter_two_game.call("request_interact")
 	chapter_two_player.global_position = acid_suit_pickup.global_position + Vector3(0.0, 0.0, 2.0)
