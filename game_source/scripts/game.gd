@@ -299,9 +299,11 @@ func on_boss_phase_changed(boss_node: Node3D, phase: int) -> void:
 	on_boss_health_changed(boss_node)
 	match phase:
 		2:
-			_set_feedback("%s 進入第二階段：衝鋒！注意側向閃避" % chapter_boss_title, 2.8)
+			var phase_two_message := "%s 進入第二階段：腐蝕液與高速突進！注意綠色警戒區" if chapter_id == 2 else "%s 進入第二階段：衝鋒！注意側向閃避"
+			_set_feedback(phase_two_message % chapter_boss_title, 2.8)
 		3:
-			_set_feedback("%s 進入最終階段：狂暴震地與連續衝鋒！" % chapter_boss_title, 3.0)
+			var phase_three_message := "%s 進入最終階段：連續噴射腐蝕液與突進！" if chapter_id == 2 else "%s 進入最終階段：狂暴震地與連續衝鋒！"
+			_set_feedback(phase_three_message % chapter_boss_title, 3.0)
 
 func on_boss_defeated(boss_node: Node3D) -> void:
 	if boss_node != chapter_boss or chapter_boss_defeated:
@@ -1011,7 +1013,7 @@ func _spawn_infected() -> void:
 			{"name": "ArchiveSpecimen", "position": Vector3(9.3, 0.05, -8.0), "variant": "shambler"},
 			{"name": "PurgeBrute", "position": Vector3(-9.0, 0.05, -8.7), "variant": "brute"},
 			{"name": "CoreRunner", "position": Vector3(-1.8, 0.05, -15.3), "variant": "runner"},
-			{"name": "PrototypeOmega", "position": Vector3(1.7, 0.05, -16.5), "variant": "brute", "elite": true, "boss": true}
+			{"name": "PrototypeOmega", "position": Vector3(1.7, 0.05, -16.5), "variant": "brute", "elite": true, "boss": true, "boss_archetype": "omega"}
 		]
 	remaining_infected = enemy_specs.size()
 	for spec in enemy_specs:
@@ -1022,6 +1024,7 @@ func _spawn_infected() -> void:
 		infected.set("difficulty_id", difficulty_id)
 		infected.set("is_elite_commander", bool(spec.get("elite", false)))
 		infected.set("is_boss", bool(spec.get("boss", false)))
+		infected.set("boss_archetype", String(spec.get("boss_archetype", "ward")))
 		infected.set("player", player)
 		infected.set("game_manager", self)
 		infected.position = spec["position"]
