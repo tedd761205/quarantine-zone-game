@@ -809,6 +809,7 @@ func _build_chapter_layout() -> void:
 	_make_box("Blood smear A", Vector3(1.1, 0.012, 0.42), Vector3(-1.2, 0.012, 3.0), Color(0.22, 0.035, 0.028), false)
 	_make_box("Blood smear B", Vector3(0.75, 0.012, 0.26), Vector3(0.95, 0.013, -12.2), Color(0.25, 0.04, 0.026), false)
 	_make_box("Hazard stripe", Vector3(5.8, 0.018, 0.14), Vector3(0.0, 0.016, -18.0), Color(0.62, 0.38, 0.10), false)
+	_decorate_hospital_environment()
 
 func _build_research_lab_layout() -> void:
 	var floor_material := Color(0.105, 0.15, 0.17)
@@ -902,6 +903,197 @@ func _build_research_lab_layout() -> void:
 	_add_point_light(Vector3(-9.0, 3.3, -8.0), Color(0.96, 0.42, 0.20), 1.0, 6.0)
 	_add_point_light(Vector3(9.0, 3.3, -8.0), Color(0.52, 0.58, 0.96), 1.0, 6.5)
 	_add_point_light(Vector3(0.0, 3.2, -16.0), Color(1.0, 0.22, 0.10), 1.3, 8.0)
+	_decorate_research_lab_environment()
+
+
+func _detail_root(object_name: String, position: Vector3) -> Node3D:
+	var root := Node3D.new()
+	root.name = object_name
+	root.position = position
+	root.add_to_group("environment_detail")
+	add_child(root)
+	return root
+
+func _detail_box(parent: Node3D, object_name: String, size: Vector3, position: Vector3, color: Color, metallic: float = 0.12, emission_energy: float = 0.0) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.name = object_name
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	instance.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.metallic = metallic
+	material.roughness = 0.48
+	if emission_energy > 0.0:
+		material.emission_enabled = true
+		material.emission = color
+		material.emission_energy_multiplier = emission_energy
+	instance.material_override = material
+	instance.position = position
+	parent.add_child(instance)
+	return instance
+
+func _detail_cylinder(parent: Node3D, object_name: String, radius: float, height: float, position: Vector3, color: Color, metallic: float = 0.35, transparent: bool = false) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.name = object_name
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.radial_segments = 16
+	instance.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.metallic = metallic
+	material.roughness = 0.30 if transparent else 0.52
+	if transparent:
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	instance.material_override = material
+	instance.position = position
+	parent.add_child(instance)
+	return instance
+
+func _detail_sphere(parent: Node3D, object_name: String, radius: float, position: Vector3, color: Color, emission_energy: float = 0.0) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.name = object_name
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	mesh.radial_segments = 12
+	mesh.rings = 8
+	instance.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.metallic = 0.18
+	material.roughness = 0.34
+	if emission_energy > 0.0:
+		material.emission_enabled = true
+		material.emission = color
+		material.emission_energy_multiplier = emission_energy
+	instance.material_override = material
+	instance.position = position
+	parent.add_child(instance)
+	return instance
+
+func _add_medical_cart(position: Vector3, accent: Color) -> void:
+	var cart := _detail_root("Detailed medical trolley", position)
+	var metal := Color(0.36, 0.43, 0.42)
+	_detail_box(cart, "Upper tray", Vector3(1.12, 0.085, 0.72), Vector3(0.0, 0.78, 0.0), metal)
+	_detail_box(cart, "Lower tray", Vector3(1.02, 0.065, 0.64), Vector3(0.0, 0.32, 0.0), Color(0.20, 0.27, 0.26))
+	for x_offset in [-0.48, 0.48]:
+		for z_offset in [-0.27, 0.27]:
+			_detail_box(cart, "Trolley leg", Vector3(0.065, 0.74, 0.065), Vector3(x_offset, 0.43, z_offset), metal)
+			_detail_sphere(cart, "Rubber trolley caster", 0.105, Vector3(x_offset, 0.12, z_offset), Color(0.035, 0.045, 0.045))
+	_detail_box(cart, "Handle", Vector3(0.06, 0.42, 0.06), Vector3(0.50, 1.00, -0.30), metal)
+	_detail_box(cart, "Handle grip", Vector3(0.42, 0.07, 0.07), Vector3(0.29, 1.22, -0.30), Color(0.08, 0.12, 0.11))
+	_detail_box(cart, "Medical supply case", Vector3(0.30, 0.20, 0.25), Vector3(-0.25, 0.92, 0.10), accent)
+	_detail_box(cart, "Instrument tray", Vector3(0.24, 0.025, 0.18), Vector3(0.20, 0.84, 0.13), Color(0.72, 0.75, 0.67))
+	_detail_cylinder(cart, "Oxygen bottle", 0.105, 0.45, Vector3(-0.30, 0.43, -0.12), Color(0.25, 0.52, 0.48))
+	_detail_box(cart, "Oxygen regulator", Vector3(0.14, 0.10, 0.14), Vector3(-0.30, 0.70, -0.12), Color(0.64, 0.70, 0.61))
+
+func _add_iv_stand(position: Vector3, accent: Color) -> void:
+	var stand := _detail_root("IV infusion stand", position)
+	var steel := Color(0.48, 0.55, 0.53)
+	_detail_cylinder(stand, "IV pole", 0.035, 1.95, Vector3(0.0, 1.0, 0.0), steel)
+	_detail_box(stand, "IV cross base", Vector3(0.82, 0.055, 0.10), Vector3(0.0, 0.12, 0.0), steel)
+	_detail_box(stand, "IV cross base side", Vector3(0.10, 0.055, 0.82), Vector3(0.0, 0.12, 0.0), steel)
+	_detail_box(stand, "IV hanger", Vector3(0.68, 0.045, 0.045), Vector3(0.0, 2.02, 0.0), steel)
+	for side_x in [-0.23, 0.23]:
+		_detail_box(stand, "IV fluid bag", Vector3(0.19, 0.32, 0.12), Vector3(side_x, 1.76, 0.02), Color(accent.r, accent.g, accent.b, 0.78))
+		_detail_sphere(stand, "IV drip chamber", 0.055, Vector3(side_x, 1.51, 0.02), Color(0.70, 0.83, 0.78))
+	_detail_sphere(stand, "IV caster", 0.075, Vector3(-0.35, 0.08, -0.30), Color(0.045, 0.055, 0.055))
+	_detail_sphere(stand, "IV caster", 0.075, Vector3(0.35, 0.08, 0.30), Color(0.045, 0.055, 0.055))
+
+func _add_wall_monitor(position: Vector3, accent: Color) -> void:
+	var monitor := _detail_root("Wall mounted medical monitor", position)
+	_detail_box(monitor, "Monitor casing", Vector3(1.30, 0.86, 0.16), Vector3(0.0, 0.0, 0.0), Color(0.075, 0.10, 0.105), 0.40)
+	_detail_box(monitor, "Monitor glass", Vector3(1.12, 0.65, 0.035), Vector3(0.0, 0.025, -0.10), Color(0.025, 0.12, 0.13), 0.10, 0.35)
+	_detail_box(monitor, "Vitals waveform", Vector3(0.78, 0.035, 0.018), Vector3(-0.10, 0.12, -0.125), accent, 0.0, 2.0)
+	_detail_box(monitor, "Vitals readout", Vector3(0.30, 0.16, 0.018), Vector3(0.32, -0.16, -0.125), Color(0.24, 0.48, 0.42), 0.0, 0.9)
+	_detail_sphere(monitor, "Monitor status LED", 0.035, Vector3(0.54, -0.31, -0.12), accent, 2.0)
+
+func _add_sample_tank(position: Vector3, accent: Color) -> void:
+	var tank := _detail_root("Additional specimen containment tank", position)
+	_detail_cylinder(tank, "Tank base", 0.56, 0.20, Vector3(0.0, 0.10, 0.0), Color(0.12, 0.20, 0.23))
+	_detail_cylinder(tank, "Tank glass", 0.39, 1.65, Vector3(0.0, 1.02, 0.0), Color(0.24, 0.62, 0.72, 0.30), 0.25, true)
+	_detail_cylinder(tank, "Tank fluid", 0.30, 0.78, Vector3(0.0, 0.56, 0.0), Color(accent.r, accent.g, accent.b, 0.28), 0.10, true)
+	_detail_cylinder(tank, "Tank cap", 0.48, 0.12, Vector3(0.0, 1.90, 0.0), Color(0.34, 0.43, 0.46))
+	_detail_box(tank, "Tank status strip", Vector3(0.08, 0.54, 0.06), Vector3(0.42, 1.02, 0.0), accent, 0.0, 1.8)
+	_detail_sphere(tank, "Tank indicator", 0.07, Vector3(0.0, 2.05, 0.0), accent, 2.0)
+
+func _add_ceiling_pipe_bundle(center: Vector3, length: float, accent: Color) -> void:
+	var bundle := _detail_root("Overhead service pipe bundle", center)
+	for index in range(3):
+		var pipe := _detail_cylinder(bundle, "Overhead conduit", 0.055 if index == 0 else 0.038, length, Vector3((float(index) - 1.0) * 0.34, 0.0, 0.0), Color(0.25, 0.31, 0.31) if index != 1 else accent)
+		pipe.rotation.x = PI * 0.5
+
+func _add_caution_light(position: Vector3, accent: Color) -> void:
+	var lamp := _detail_root("Emergency warning beacon", position)
+	_detail_box(lamp, "Beacon mount", Vector3(0.42, 0.16, 0.30), Vector3(0.0, -0.12, 0.0), Color(0.09, 0.12, 0.12), 0.45)
+	_detail_sphere(lamp, "Beacon lens", 0.17, Vector3(0.0, 0.05, 0.0), accent, 2.5)
+
+func _decorate_hospital_environment() -> void:
+	# The central hallway now has overhead services, recessed wall panels and
+	# believable emergency hardware rather than large empty wall surfaces.
+	_add_ceiling_pipe_bundle(Vector3(0.0, 3.66, -0.75), 42.0, Color(0.56, 0.62, 0.52))
+	_add_caution_light(Vector3(-3.12, 2.35, 17.0), Color(0.88, 0.18, 0.12))
+	_add_caution_light(Vector3(3.12, 2.35, -10.5), Color(0.92, 0.42, 0.12))
+	for z_pos in [13.5, 2.5, -4.5, -11.5]:
+		_detail_box(_detail_root("Corridor utility wall panel", Vector3(-3.10, 1.85, z_pos)), "Panel body", Vector3(0.10, 0.88, 1.12), Vector3.ZERO, Color(0.15, 0.21, 0.20), 0.35)
+		_detail_box(_detail_root("Corridor utility wall panel", Vector3(3.10, 1.85, z_pos)), "Panel body", Vector3(0.10, 0.88, 1.12), Vector3.ZERO, Color(0.15, 0.21, 0.20), 0.35)
+	# Triage: equipment carts, infusion stands, wall diagnostics and bedside details.
+	_add_medical_cart(Vector3(-13.25, 0.0, 14.0), Color(0.24, 0.48, 0.38))
+	_add_iv_stand(Vector3(-5.20, 0.0, 11.8), Color(0.30, 0.75, 0.62))
+	_add_wall_monitor(Vector3(-13.95, 2.08, 10.8), Color(0.30, 0.92, 0.72))
+	_detail_box(_detail_root("Triage supply cabinet detail", Vector3(-14.2, 0.0, 6.2)), "Cabinet upper door", Vector3(0.08, 0.62, 0.38), Vector3(0.48, 1.25, 0.0), Color(0.28, 0.35, 0.31))
+	# Records: stacked patient files, a second terminal and rolling archive bins.
+	_add_medical_cart(Vector3(13.75, 0.0, 15.2), Color(0.64, 0.49, 0.22))
+	_add_wall_monitor(Vector3(14.75, 2.00, 9.9), Color(0.88, 0.76, 0.38))
+	for index in range(4):
+		var file_stack := _detail_root("Records archive file stack", Vector3(7.1 + float(index % 2) * 0.42, 0.0, 13.2 + float(index / 2) * 0.42))
+		for level in range(3):
+			_detail_box(file_stack, "Patient file archive box", Vector3(0.34, 0.20, 0.30), Vector3(0.0, 0.18 + float(level) * 0.20, 0.0), [Color(0.48, 0.34, 0.22), Color(0.35, 0.43, 0.36), Color(0.55, 0.48, 0.29)][posmod(index + level, 3)])
+	# Generator room: heavy power cabinets, coolant conduits and service cases.
+	_add_medical_cart(Vector3(-13.2, 0.0, -12.0), Color(0.62, 0.34, 0.18))
+	_add_wall_monitor(Vector3(-5.2, 2.0, -10.6), Color(1.0, 0.48, 0.20))
+	for index in range(3):
+		_detail_box(_detail_root("Generator auxiliary cabinet", Vector3(-14.5 + float(index) * 0.9, 0.0, -4.8)), "Power cabinet", Vector3(0.62, 1.78, 0.58), Vector3.ZERO, Color(0.13, 0.19, 0.18), 0.55)
+		_detail_box(_detail_root("Generator auxiliary cabinet", Vector3(-14.5 + float(index) * 0.9, 0.0, -4.8)), "Cabinet status", Vector3(0.30, 0.045, 0.025), Vector3(0.0, 0.45, -0.30), Color(0.96, 0.48, 0.16), 0.0, 1.6)
+	# Supply wing and isolation ward gain stacked cases, privacy screens and clinical equipment.
+	_add_medical_cart(Vector3(13.1, 0.0, -12.5), Color(0.38, 0.48, 0.28))
+	for index in range(3):
+		_detail_box(_detail_root("Warehouse supply case", Vector3(5.6 + float(index % 2) * 1.0, 0.0, -13.0 + float(index) * 0.65)), "Supply crate", Vector3(0.86, 0.56, 0.72), Vector3.ZERO, Color(0.24, 0.30, 0.22))
+	_add_iv_stand(Vector3(-5.0, 0.0, -15.5), Color(0.62, 0.78, 0.66))
+	_add_wall_monitor(Vector3(2.65, 2.0, -13.0), Color(0.92, 0.30, 0.22))
+	_add_caution_light(Vector3(2.7, 2.4, -18.3), Color(0.96, 0.18, 0.12))
+
+func _decorate_research_lab_environment() -> void:
+	# Industrial overhead cooling loops and high-voltage cable trays.
+	_add_ceiling_pipe_bundle(Vector3(0.0, 3.64, -0.75), 42.0, Color(0.18, 0.62, 0.72))
+	_add_caution_light(Vector3(-3.1, 2.35, 16.8), Color(0.15, 0.78, 0.92))
+	_add_caution_light(Vector3(3.1, 2.35, -10.5), Color(0.98, 0.38, 0.12))
+	# Security control room: staffed terminals and diagnostic displays.
+	_add_wall_monitor(Vector3(-14.45, 2.08, 12.3), Color(0.14, 0.88, 1.0))
+	_add_medical_cart(Vector3(-5.3, 0.0, 14.7), Color(0.12, 0.50, 0.68))
+	for index in range(3):
+		_detail_box(_detail_root("Security data cartridge rack", Vector3(-13.8 + float(index) * 0.8, 0.0, 5.6)), "Data cartridge module", Vector3(0.55, 1.55, 0.56), Vector3.ZERO, Color(0.09, 0.18, 0.22), 0.62)
+		_detail_box(_detail_root("Security data cartridge rack", Vector3(-13.8 + float(index) * 0.8, 0.0, 5.6)), "Cartridge status light", Vector3(0.28, 0.035, 0.025), Vector3(0.0, 0.38, -0.29), Color(0.10, 0.82, 0.98), 0.0, 1.8)
+	# Cryo storage: more specimen vessels, a sample trolley and chilled pipework.
+	_add_sample_tank(Vector3(13.7, 0.0, 14.2), Color(0.22, 0.82, 1.0))
+	_add_sample_tank(Vector3(6.2, 0.0, 14.1), Color(0.16, 0.66, 0.92))
+	_add_medical_cart(Vector3(13.4, 0.0, 5.6), Color(0.20, 0.62, 0.82))
+	# Reactor control: power converters, coolant tanks and exposed pipe connections.
+	_add_wall_monitor(Vector3(-14.5, 2.05, -5.0), Color(1.0, 0.45, 0.16))
+	for index in range(3):
+		_detail_box(_detail_root("Reactor power converter", Vector3(-13.8 + float(index) * 1.05, 0.0, -13.0)), "Converter housing", Vector3(0.78, 1.55, 0.72), Vector3.ZERO, Color(0.10, 0.17, 0.19), 0.65)
+		_detail_box(_detail_root("Reactor power converter", Vector3(-13.8 + float(index) * 1.05, 0.0, -13.0)), "Converter warning display", Vector3(0.34, 0.06, 0.03), Vector3(0.0, 0.42, -0.38), Color(0.98, 0.34, 0.12), 0.0, 1.8)
+	# Archive and containment: specimen trays, sealed drums and a second diagnostic station.
+	_add_medical_cart(Vector3(13.4, 0.0, -13.0), Color(0.43, 0.35, 0.68))
+	_add_sample_tank(Vector3(5.9, 0.0, -13.0), Color(0.62, 0.40, 0.95))
+	_add_wall_monitor(Vector3(14.5, 2.08, -5.2), Color(0.64, 0.58, 1.0))
+	for index in range(3):
+		_detail_cylinder(_detail_root("Containment coolant drum", Vector3(4.8 + float(index) * 1.0, 0.0, -17.7)), "Coolant storage drum", 0.34, 0.90, Vector3.ZERO, Color(0.10, 0.25, 0.31), 0.55)
+		_detail_box(_detail_root("Containment coolant drum", Vector3(4.8 + float(index) * 1.0, 0.0, -17.7)), "Drum warning band", Vector3(0.68, 0.10, 0.68), Vector3(0.0, 0.22, 0.0), Color(0.96, 0.45, 0.12), 0.0, 0.4)
 
 func _create_arch(x: float, z: float, color: Color) -> void:
 	_make_box("Door frame post", Vector3(0.46, 3.45, 0.34), Vector3(x, 1.72, z - 1.82), color, false)
@@ -913,6 +1105,15 @@ func _add_bed(center: Vector3, fabric_color: Color) -> void:
 	_make_box("Hospital mattress", Vector3(1.48, 0.24, 2.5), center + Vector3(0.0, 0.68, 0.0), fabric_color, false)
 	_make_box("Hospital pillow", Vector3(1.05, 0.15, 0.48), center + Vector3(0.0, 0.86, -0.83), Color(0.69, 0.72, 0.65), false)
 	_make_box("Bed footboard", Vector3(1.58, 0.70, 0.12), center + Vector3(0.0, 0.77, 1.28), Color(0.31, 0.35, 0.32), false)
+	_make_box("Bed head rail", Vector3(1.58, 0.62, 0.12), center + Vector3(0.0, 0.78, -1.28), Color(0.28, 0.34, 0.33), false)
+	for side_x in [-0.76, 0.76]:
+		_make_box("Bed safety rail", Vector3(0.075, 0.22, 1.88), center + Vector3(side_x, 0.94, -0.02), Color(0.48, 0.56, 0.52), false)
+		for rail_z in [-0.96, 0.90]:
+			_make_box("Bed rail support", Vector3(0.085, 0.34, 0.085), center + Vector3(side_x, 0.82, rail_z), Color(0.34, 0.42, 0.39), false)
+	for wheel_x in [-0.60, 0.60]:
+		for wheel_z in [-1.05, 1.05]:
+			_make_box("Bed caster", Vector3(0.18, 0.18, 0.18), center + Vector3(wheel_x, 0.16, wheel_z), Color(0.055, 0.075, 0.075), false)
+	_make_box("Folded hospital blanket", Vector3(1.34, 0.075, 0.62), center + Vector3(0.0, 0.835, 0.60), fabric_color.lightened(0.10), false)
 
 func _add_desk(center: Vector3, wood_color: Color) -> void:
 	_make_box("Desk top", Vector3(2.1, 0.14, 0.88), center + Vector3(0.0, 1.05, 0.0), wood_color, false)
@@ -921,6 +1122,13 @@ func _add_desk(center: Vector3, wood_color: Color) -> void:
 			_make_box("Desk leg", Vector3(0.12, 1.0, 0.12), center + Vector3(x_offset, 0.5, z_offset), Color(0.12, 0.15, 0.14), false)
 	_make_box("Desk monitor", Vector3(0.72, 0.48, 0.10), center + Vector3(0.0, 1.38, -0.22), Color(0.045, 0.12, 0.12), false)
 	_make_box("Monitor screen", Vector3(0.60, 0.34, 0.025), center + Vector3(0.0, 1.39, -0.16), Color(0.10, 0.30, 0.25), false)
+	_make_box("Monitor stand", Vector3(0.12, 0.20, 0.12), center + Vector3(0.0, 1.20, -0.22), Color(0.16, 0.20, 0.19), false)
+	_make_box("Desk keyboard", Vector3(0.62, 0.035, 0.22), center + Vector3(0.0, 1.145, 0.20), Color(0.075, 0.09, 0.085), false)
+	_make_box("Desk drawer unit", Vector3(0.44, 0.52, 0.62), center + Vector3(-0.66, 0.72, 0.02), Color(0.16, 0.19, 0.18), false)
+	_make_box("Desk drawer handle", Vector3(0.20, 0.035, 0.025), center + Vector3(-0.66, 0.78, -0.30), Color(0.58, 0.62, 0.54), false)
+	_make_box("Desk paperwork", Vector3(0.42, 0.025, 0.30), center + Vector3(0.61, 1.145, 0.18), Color(0.68, 0.68, 0.56), false)
+	_make_box("Desk chair seat", Vector3(0.72, 0.14, 0.68), center + Vector3(0.0, 0.55, 1.12), Color(0.13, 0.18, 0.17), false)
+	_make_box("Desk chair back", Vector3(0.72, 0.72, 0.13), center + Vector3(0.0, 0.96, 1.42), Color(0.16, 0.22, 0.20), false)
 
 func _make_room_sign(text_value: String, position: Vector3, color: Color) -> void:
 	var sign := Label3D.new()
