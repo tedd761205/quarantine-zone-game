@@ -116,6 +116,9 @@ func _input(event: InputEvent) -> void:
 		elif event.pressed and not event.echo and key_code == KEY_3:
 			request_weapon_switch("knife")
 			get_viewport().set_input_as_handled()
+		elif event.pressed and not event.echo and key_code == KEY_4:
+			request_weapon_switch("pulse_rifle")
+			get_viewport().set_input_as_handled()
 		elif event.pressed and not event.echo and key_code == KEY_Q:
 			cycle_weapon()
 			get_viewport().set_input_as_handled()
