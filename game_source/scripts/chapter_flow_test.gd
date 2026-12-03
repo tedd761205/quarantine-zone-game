@@ -29,7 +29,12 @@ func _run_chapter_flow_test() -> void:
 		push_error("DIFFICULTY_UI_TEST_FAILED: pause menu must provide Normal, Hard and Survival choices")
 		quit(1)
 		return
-	var difficulty_test_enemy := pause_enemy_list[0] as CharacterBody3D
+	var difficulty_enemy_list := get_nodes_in_group("infected")
+	if difficulty_enemy_list.is_empty():
+		push_error("DIFFICULTY_TEST_FAILED: no infected available for stat scaling")
+		quit(1)
+		return
+	var difficulty_test_enemy := difficulty_enemy_list[0] as CharacterBody3D
 	var difficulty_base_health := int(difficulty_test_enemy.get("base_health"))
 	var difficulty_base_speed := float(difficulty_test_enemy.get("base_move_speed"))
 	var difficulty_base_damage := int(difficulty_test_enemy.get("base_attack_damage"))
