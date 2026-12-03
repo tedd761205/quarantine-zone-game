@@ -107,15 +107,18 @@ func _ready() -> void:
 	end_label.add_theme_constant_override("shadow_offset_x", 3)
 	end_label.add_theme_constant_override("shadow_offset_y", 3)
 	end_label.visible = false
+	end_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(end_label)
 	chapter_next_button = _make_pause_button("進入第二章  /  UNDERGROUND LAB", _start_chapter_two)
 	chapter_next_button.name = "ChapterNextButton"
 	chapter_next_button.set_anchors_preset(Control.PRESET_CENTER)
-	chapter_next_button.position = Vector2(-132.0, 92.0)
-	chapter_next_button.custom_minimum_size = Vector2(264.0, 50.0)
-	chapter_next_button.size = Vector2(264.0, 50.0)
+	chapter_next_button.position = Vector2(-165.0, 116.0)
+	chapter_next_button.custom_minimum_size = Vector2(330.0, 60.0)
+	chapter_next_button.size = Vector2(330.0, 60.0)
+	chapter_next_button.focus_mode = Control.FOCUS_ALL
+	chapter_next_button.mouse_filter = Control.MOUSE_FILTER_STOP
 	chapter_next_button.visible = false
-	chapter_next_button.z_index = 90
+	chapter_next_button.z_index = 120
 	add_child(chapter_next_button)
 
 	var backpack_button := Button.new()
@@ -583,8 +586,17 @@ func _show_title_screen() -> void:
 		chapter_two_button.visible = is_instance_valid(game_manager) and bool(game_manager.get("chapter2_unlocked"))
 
 func _start_chapter_two() -> void:
-	if is_instance_valid(game_manager) and game_manager.has_method("start_chapter_two"):
-		game_manager.call("start_chapter_two")
+	if not is_instance_valid(game_manager) or not game_manager.has_method("start_chapter_two"):
+		return
+	if is_instance_valid(chapter_next_button):
+		chapter_next_button.disabled = true
+		chapter_next_button.text = "正在載入第二章…"
+	game_manager.call("start_chapter_two")
+	if is_instance_valid(chapter_next_button) and is_instance_valid(game_manager) and bool(game_manager.get("game_finished")):
+		# The chapter remains locked or the scene transition failed; restore the
+		# action so the player can retry instead of leaving a dead button.
+		chapter_next_button.disabled = false
+		chapter_next_button.text = "進入第二章  /  UNDERGROUND LAB"
 
 func set_pause_menu_visible(value: bool) -> void:
 	if is_instance_valid(pause_overlay):
@@ -788,7 +800,10 @@ func show_end_screen(victory: bool, chapter: int = 1, chapter_unlocked: bool = f
 		else:
 			end_label.text = "YOU DIED\n封鎖區任務失敗\n按 ENTER 再試一次"
 	if is_instance_valid(chapter_next_button):
-		chapter_next_button.visible = victory and chapter == 1 and chapter_unlocked
+		var chapter_two_available := victory and chapter == 1 and chapter_unlocked
+		chapter_next_button.visible = chapter_two_available
+		chapter_next_button.disabled = false
+		chapter_next_button.text = "進入第二章  /  UNDERGROUND LAB" if chapter_two_available else "進入第二章  /  UNDERGROUND LAB"
 
 func _draw() -> void:
 	var viewport_size := get_viewport_rect().size
