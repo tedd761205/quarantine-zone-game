@@ -10,6 +10,11 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 
+	# Start every CI run deterministically with a locked Chapter 2.
+	var campaign_progress := ConfigFile.new()
+	campaign_progress.set_value("campaign", "chapter_2_unlocked", false)
+	campaign_progress.save("user://quarantine_progress.cfg")
+	root.set_meta("quarantine_chapter", 1)
 	print("CHAPTER_TEST_STAGE: instantiating game")
 	var game := packed_scene.instantiate()
 	root.add_child(game)
@@ -1157,6 +1162,30 @@ func _run_chapter_flow_test() -> void:
 		push_error("BOSS_HEALTH_TEST_FAILED: restoring boss health did not refresh the phase and bar")
 		quit(1)
 		return
+
+	# Boss defeat creates one interactable reward cache with bounded supplies.
+	game.call("on_boss_defeated", elite_commander)
+	var reward_cache := game.get_node_or_null("BossRewardCache")
+	if not is_instance_valid(reward_cache) or not bool(game.get("boss_reward_available")):
+		push_error("BOSS_REWARD_TEST_FAILED: boss defeat did not create its reward cache")
+		quit(1)
+		return
+	game.set("inventory_medkits", 0)
+	player.set("reserve_ammo", 0)
+	player.set("pistol_reserve_ammo", 0)
+	player.global_position = game.get("boss_reward_position")
+	game.call("request_interact")
+	if not bool(game.get("boss_reward_claimed")) or int(game.get("inventory_medkits")) != 1 or int(player.get("reserve_ammo")) != 12 or int(player.get("pistol_reserve_ammo")) != 24:
+		push_error("BOSS_REWARD_TEST_FAILED: cache did not grant one medkit, 12 shells and 24 pistol rounds")
+		quit(1)
+		return
+	game.call("request_interact")
+	if int(game.get("inventory_medkits")) != 1 or int(player.get("reserve_ammo")) != 12 or int(player.get("pistol_reserve_ammo")) != 24:
+		push_error("BOSS_REWARD_TEST_FAILED: reward cache could be claimed more than once")
+		quit(1)
+		return
+	print("BOSS_REWARD_TEST_OK: one-time reward cache grants a medkit and reserve ammunition")
+
 	print("BOSS_INTRO_TEST_OK: boss awakens on generator activation and displays its health bar")
 	print("BOSS_ATTACK_TEST_OK: phase one telegraphs a dodgeable slam and phase two selects a charge")
 	print("BOSS_PHASE_TEST_OK: health thresholds switch phases and update the HUD")
@@ -1170,8 +1199,62 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 
-	print("CHAPTER_FLOW_TEST_OK: access card -> fuse -> generator -> boss -> clear ward -> exit")
-	print("CHAPTER_TEST_STAGE: complete")
+	print("CHAPTER_FLOW_TEST_OK: access card -> fuse -> generator -> boss -> loot -> clear ward -> exit")
+	# Complete the chapter by entering the extraction area. This must persist
+	# the unlock and expose the next-chapter button.
+	game.call("_on_exit_body_entered", player)
+	var end_label := hud_control.get("end_label") as Label
+	var chapter_next_button := hud_control.get_node_or_null("ChapterNextButton") as Button
+	var saved_campaign := ConfigFile.new()
+	var save_error := saved_campaign.load("user://quarantine_progress.cfg")
+	if not bool(game.get("game_finished")) or not bool(game.get("chapter2_unlocked")) or not is_instance_valid(chapter_next_button) or not chapter_next_button.visible or save_error != OK or not bool(saved_campaign.get_value("campaign", "chapter_2_unlocked", false)) or not end_label.text.contains("CHAPTER 01 COMPLETE"):
+		push_error("CAMPAIGN_UNLOCK_TEST_FAILED: chapter-one victory did not persist Chapter 2 or show its entry button")
+		quit(1)
+		return
+	print("CAMPAIGN_UNLOCK_TEST_OK: Chapter 1 victory persists the unlock and shows a next-chapter entry button")
+	print("CHAPTER_TEST_STAGE: Chapter 2 instantiation")
 	game.queue_free()
+	await process_frame
+
+	# Load the newly unlocked chapter from metadata just as the title button does.
+	root.set_meta("quarantine_chapter", 2)
+	var chapter_two_game := packed_scene.instantiate()
+	root.add_child(chapter_two_game)
+	current_scene = chapter_two_game
+	await process_frame
+	var chapter_two_hud := chapter_two_game.get("hud") as Control
+	var chapter_two_boss := chapter_two_game.get("chapter_boss") as CharacterBody3D
+	var chapter_two_navigation := chapter_two_hud.get_node_or_null("NavigationLabel") as Label
+	if int(chapter_two_game.get("chapter_id")) != 2 or String(chapter_two_game.get("chapter_boss_title")) != "實驗體 Ω" or not bool(chapter_two_game.get("chapter2_unlocked")) or not is_instance_valid(chapter_two_boss) or String(chapter_two_boss.name) != "PrototypeOmega" or not is_instance_valid(chapter_two_game.get_node_or_null("LABACCESSKEY")):
+		push_error("CHAPTER_TWO_TEST_FAILED: research lab scene, story key, or Omega boss was not initialized")
+		quit(1)
+		return
+	var chapter_two_title := String(chapter_two_hud.get("chapter_label").text)
+	if not chapter_two_title.contains("CHAPTER 02") or not is_instance_valid(chapter_two_hud.get_node_or_null("BossHealthPanel")):
+		push_error("CHAPTER_TWO_TEST_FAILED: chapter-two HUD or boss panel is missing")
+		quit(1)
+		return
+	var chapter_two_player := chapter_two_game.get("player") as CharacterBody3D
+	chapter_two_player.global_position = Vector3(-9.4, 0.05, 6.7)
+	chapter_two_game.call("request_interact")
+	if not bool(chapter_two_game.get("has_access_card")):
+		push_error("CHAPTER_TWO_TEST_FAILED: lab access key did not unlock the cryo area")
+		quit(1)
+		return
+	chapter_two_player.global_position = Vector3(9.6, 0.05, 6.4)
+	chapter_two_game.call("request_interact")
+	if not bool(chapter_two_game.get("has_emergency_fuse")):
+		push_error("CHAPTER_TWO_TEST_FAILED: cryo canister was not collected")
+		quit(1)
+		return
+	chapter_two_player.global_position = Vector3(-8.4, 0.05, -7.7)
+	chapter_two_game.call("request_interact")
+	if not bool(chapter_two_game.get("generator_active")) or not bool(chapter_two_boss.get("boss_unlocked")) or not bool(chapter_two_hud.get("boss_panel").visible):
+		push_error("CHAPTER_TWO_TEST_FAILED: purge core did not awaken the Omega boss")
+		quit(1)
+		return
+	print("CHAPTER_TWO_TEST_OK: separate research-lab map, access key, cryo module and Omega boss flow initialized")
+	print("CHAPTER_TEST_STAGE: complete")
+	chapter_two_game.queue_free()
 	await process_frame
 	quit(0)
