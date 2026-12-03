@@ -38,6 +38,8 @@ var boss_health_bar: ProgressBar
 var boss_hint_label: Label
 var chapter_two_button: Button
 var chapter_next_button: Button
+var mission_panel: PanelContainer
+var mission_rows: Array[Label] = []
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -93,6 +95,7 @@ func _ready() -> void:
 	feedback_label.custom_minimum_size = Vector2(620.0, 28.0)
 	add_child(feedback_label)
 	_build_boss_health_panel()
+	_build_mission_tracker()
 
 	end_label = Label.new()
 	_apply_control_font(end_label)
@@ -158,8 +161,8 @@ func _build_boss_health_panel() -> void:
 	boss_panel.name = "BossHealthPanel"
 	boss_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var panel_width := minf(360.0, maxf(260.0, get_viewport_rect().size.x - 40.0))
-	var panel_top := 266.0 if get_viewport_rect().size.x < 980.0 and not DisplayServer.is_touchscreen_available() else 214.0
-	boss_panel.position = Vector2(20.0, panel_top)
+	var panel_top := 112.0
+	boss_panel.position = Vector2(maxf(20.0, get_viewport_rect().size.x - panel_width - 20.0), panel_top)
 	boss_panel.size = Vector2(panel_width, 96.0)
 	boss_panel.custom_minimum_size = Vector2(panel_width, 96.0)
 	var panel_style := StyleBoxFlat.new()
@@ -270,6 +273,93 @@ func _apply_ui_font() -> void:
 func _apply_control_font(control: Control) -> void:
 	if is_instance_valid(control) and is_instance_valid(ui_font):
 		control.add_theme_font_override("font", ui_font)
+
+func _build_mission_tracker() -> void:
+	if DisplayServer.is_touchscreen_available():
+		return
+	var viewport_width := get_viewport_rect().size.x
+	var panel_width := minf(310.0, maxf(250.0, viewport_width - 40.0))
+	mission_panel = PanelContainer.new()
+	mission_panel.name = "MissionTracker"
+	mission_panel.position = Vector2(22.0, 214.0)
+	mission_panel.size = Vector2(panel_width, 168.0)
+	mission_panel.custom_minimum_size = Vector2(panel_width, 168.0)
+	mission_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.018, 0.035, 0.032, 0.88)
+	panel_style.border_color = Color(0.50, 0.72, 0.57, 0.78)
+	panel_style.set_border_width_all(1)
+	panel_style.set_corner_radius_all(8)
+	panel_style.content_margin_left = 12.0
+	panel_style.content_margin_right = 12.0
+	panel_style.content_margin_top = 8.0
+	panel_style.content_margin_bottom = 7.0
+	mission_panel.add_theme_stylebox_override("panel", panel_style)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 3)
+	mission_panel.add_child(column)
+	var heading := Label.new()
+	_apply_control_font(heading)
+	heading.text = "本章任務  /  MISSION ROUTE"
+	heading.add_theme_font_size_override("font_size", 13)
+	heading.add_theme_color_override("font_color", Color(0.94, 0.80, 0.48))
+	column.add_child(heading)
+	for index in range(5):
+		var row := Label.new()
+		_apply_control_font(row)
+		row.name = "MissionStep%d" % index
+		row.add_theme_font_size_override("font_size", 13)
+		row.custom_minimum_size = Vector2(panel_width - 24.0, 23.0)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_child(row)
+		mission_rows.append(row)
+	add_child(mission_panel)
+
+func set_mission_progress(chapter: int, has_access_card: bool, has_fuse: bool, generator_active: bool, remaining_infected: int, finished: bool) -> void:
+	if mission_rows.size() != 5:
+		return
+	var steps: Array[String]
+	if chapter == 1:
+		steps = [
+			"左側 TRIAGE：取得安全卡",
+			"右側 RECORDS：取回備用保險絲",
+			"左側 GENERATOR：安裝保險絲",
+			"清除隔離病房所有感染者",
+			"走廊盡頭：進入撤離區"
+		]
+	else:
+		steps = [
+			"左側 SECURITY：取得通行晶片",
+			"右側 CRYO：取回冷卻模組",
+			"左側 PURGE：啟動淨化核心",
+			"擊敗實驗體 Ω 與所有感染者",
+			"走廊盡頭：離開地下研究所"
+		]
+	var completed: Array[bool] = [
+		has_access_card,
+		has_fuse or generator_active,
+		generator_active,
+		remaining_infected <= 0,
+		finished
+	]
+	var active_index := -1
+	for index in range(completed.size()):
+		if not completed[index]:
+			active_index = index
+			break
+	for index in range(mission_rows.size()):
+		var row := mission_rows[index]
+		if completed[index]:
+			row.text = "✓  " + steps[index]
+			row.add_theme_color_override("font_color", Color(0.57, 0.82, 0.65))
+		elif index == active_index:
+			row.text = "▶  " + steps[index]
+			row.add_theme_color_override("font_color", Color(1.0, 0.88, 0.56))
+		else:
+			row.text = "○  " + steps[index]
+			row.add_theme_color_override("font_color", Color(0.68, 0.75, 0.70))
+	if is_instance_valid(mission_panel):
+		mission_panel.visible = not ended
 
 func _build_desktop_shortcuts() -> void:
 	var panel := PanelContainer.new()
@@ -791,6 +881,8 @@ func set_reload_feedback(value: String) -> void:
 
 func show_end_screen(victory: bool, chapter: int = 1, chapter_unlocked: bool = false) -> void:
 	ended = true
+	if is_instance_valid(mission_panel):
+		mission_panel.visible = false
 	if is_instance_valid(end_label):
 		end_label.visible = true
 		if victory and chapter == 1:
