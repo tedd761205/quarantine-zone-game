@@ -4,6 +4,7 @@ var status_label: Label
 var chapter_label: Label
 var control_hint_label: Label
 var objective_label: Label
+var navigation_label: Label
 var interaction_label: Label
 var end_label: Label
 var feedback_label: Label
@@ -67,12 +68,17 @@ func _ready() -> void:
 	objective_label.custom_minimum_size = Vector2(650.0, 28.0)
 	add_child(objective_label)
 
-	interaction_label = _make_label(Vector2(24.0, 111.0), 21, Color(1.0, 0.78, 0.38))
+	navigation_label = _make_label(Vector2(24.0, 108.0), 17, Color(0.98, 0.80, 0.48))
+	navigation_label.name = "NavigationLabel"
+	navigation_label.custom_minimum_size = Vector2(620.0, 26.0)
+	add_child(navigation_label)
+
+	interaction_label = _make_label(Vector2(24.0, 141.0), 20, Color(1.0, 0.78, 0.38))
 	interaction_label.custom_minimum_size = Vector2(600.0, 30.0)
 	interaction_label.visible = false
 	add_child(interaction_label)
 
-	feedback_label = _make_label(Vector2(24.0, 148.0), 17, Color(1.0, 0.72, 0.46))
+	feedback_label = _make_label(Vector2(24.0, 178.0), 17, Color(1.0, 0.72, 0.46))
 	feedback_label.custom_minimum_size = Vector2(620.0, 28.0)
 	add_child(feedback_label)
 
@@ -558,6 +564,11 @@ func set_chapter(value: String) -> void:
 func set_objective(value: String) -> void:
 	if is_instance_valid(objective_label):
 		objective_label.text = value
+
+func set_navigation_hint(value: String) -> void:
+	if is_instance_valid(navigation_label):
+		navigation_label.text = value
+		navigation_label.visible = not value.is_empty()
 
 func set_interaction_prompt(value: String) -> void:
 	if is_instance_valid(interaction_label):
