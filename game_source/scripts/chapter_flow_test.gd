@@ -111,7 +111,7 @@ func _run_chapter_flow_test() -> void:
 		push_error("TRADITIONAL_CHINESE_FONT_TEST_FAILED: static font file or HUD is missing")
 		quit(1)
 		return
-	var required_ui_text := "操作提示移動跑步轉視角左鍵開火換彈互動切槍背包醫療包生存者容量任務道具散彈槍手槍門禁卡已取得尚未取得備用保險絲點擊使用關閉導航安全卡最近感染者隔離病房撤離點發電機↑↗→↘↓↙←↖●"
+	var required_ui_text := "操作提示移動跑步轉視角左鍵開火換彈互動切槍背包醫療包生存者容量任務道具散彈槍手槍門禁卡已取得尚未取得備用保險絲點擊使用關閉導航安全卡最近感染者隔離病房撤離點發電機↑↗→↘↓↙←↖●爆頭"
 	for character_index in range(required_ui_text.length()):
 		var codepoint := required_ui_text.unicode_at(character_index)
 		if not ui_font_file.has_char(codepoint):
@@ -657,6 +657,28 @@ func _run_chapter_flow_test() -> void:
 		push_error("PISTOL TEST FAILED: no confirmed single-round damage. ammo=%d health=%d->%d" % [int(player.get("pistol_ammo")), pistol_health_before, pistol_health_after])
 		quit(1)
 		return
+
+	# Aim through the upper head hit zone: a confirmed precision hit deals double damage.
+	var head_hit_shape := pistol_target.get_node_or_null("HeadHitShape") as CollisionShape3D
+	if not is_instance_valid(head_hit_shape) or not head_hit_shape.shape is SphereShape3D:
+		push_error("HEADSHOT TEST FAILED: separate head collision shape is missing")
+		quit(1)
+		return
+	pistol_target.set("health", 30)
+	pistol_target.global_position = pistol_origin + pistol_direction * 8.0 - Vector3.UP * 1.95
+	await physics_frame
+	var headshot_health_before := int(pistol_target.get("health"))
+	player.set("fire_cooldown", 0.0)
+	player.call("request_fire")
+	var headshot_health_after := int(pistol_target.get("health"))
+	var headshot_hud_ok := bool(hud_control.get("hit_marker_headshot")) and float(hud_control.get("hit_marker_timer")) > 0.0
+	var headshot_callout := pistol_target.find_child("HeadshotCallout", true, false)
+	if headshot_health_before - headshot_health_after != 8 or int(player.get("last_shot_headshot_count")) != 1 or not headshot_hud_ok or not is_instance_valid(headshot_callout):
+		push_error("HEADSHOT TEST FAILED: expected 8 damage and gold hit feedback; health=%d->%d headshots=%d HUD=%s callout=%s" % [headshot_health_before, headshot_health_after, int(player.get("last_shot_headshot_count")), str(headshot_hud_ok), str(is_instance_valid(headshot_callout))])
+		quit(1)
+		return
+	print("HEADSHOT_TEST_OK: upper hitbox deals double pistol damage; head reaction, callout and gold hit marker confirmed")
+
 	player.call("switch_weapon", "shotgun")
 	for frame in range(60):
 		if not bool(player.get("is_switching_weapon")):
