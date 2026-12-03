@@ -12,6 +12,7 @@ var shots_fired: int = 0
 var shots_hit: int = 0
 const SHOT_RANGE: float = 38.0
 var last_shot_hit_count: int = 0
+var last_shot_headshot_count: int = 0
 var is_reloading: bool = false
 var is_switching_weapon: bool = false
 var current_weapon: String = "shotgun"
@@ -1042,10 +1043,12 @@ func _fire_weapon() -> void:
 		var center_impact := ray_origin + aim_direction * SHOT_RANGE
 		var damage_by_enemy: Dictionary = {}
 		var enemy_targets: Dictionary = {}
+		var headshot_by_enemy: Dictionary = {}
 		var enemy_impact_positions: Array[Vector3] = []
 		var world_impact_positions: Array[Vector3] = []
 		var visible_tracer_ends: Array[Vector3] = []
 		last_shot_hit_count = 0
+		last_shot_headshot_count = 0
 		var assisted_target := _find_aim_assist_target(ray_origin, aim_direction)
 		if current_weapon == "shotgun":
 			if is_instance_valid(assisted_target):
@@ -1071,6 +1074,9 @@ func _fire_weapon() -> void:
 						var target_id := collider.get_instance_id()
 						damage_by_enemy[target_id] = int(damage_by_enemy.get(target_id, 0)) + 1
 						enemy_targets[target_id] = collider
+						var hit_height := float(hit.get("position", pellet_end).y) - (collider as Node3D).global_position.y
+						if hit_height >= 1.82:
+							headshot_by_enemy[target_id] = true
 						if enemy_impact_positions.size() < 4:
 							enemy_impact_positions.append(pellet_end)
 					elif world_impact_positions.size() < 3:
@@ -1091,6 +1097,9 @@ func _fire_weapon() -> void:
 					var pistol_target_id := pistol_collider.get_instance_id()
 					damage_by_enemy[pistol_target_id] = 4
 					enemy_targets[pistol_target_id] = pistol_collider
+					var pistol_hit_height := float(pistol_hit.get("position", center_impact).y) - (pistol_collider as Node3D).global_position.y
+					if pistol_hit_height >= 1.82:
+						headshot_by_enemy[pistol_target_id] = true
 					enemy_impact_positions.append(center_impact)
 				else:
 					world_impact_positions.append(center_impact)
@@ -1103,13 +1112,20 @@ func _fire_weapon() -> void:
 		for target_id in damage_by_enemy.keys():
 			var target := enemy_targets[target_id] as Node
 			if is_instance_valid(target):
-				target.call("take_hit", int(damage_by_enemy[target_id]))
+				var is_headshot := bool(headshot_by_enemy.get(target_id, false))
+				var final_damage := int(damage_by_enemy[target_id])
+				if is_headshot:
+					final_damage *= 2
+					headshots_hit += 1
+					last_shot_headshot_count += 1
+				target.call("take_hit", final_damage, is_headshot)
 				last_shot_hit_count += 1
 		if last_shot_hit_count > 0:
 			shots_hit += 1
-			_report_reload_result("命中感染者！")
+			_report_reload_result("爆頭！傷害加倍" if last_shot_headshot_count > 0 else "命中感染者！")
+			_notify_hit_marker(last_shot_headshot_count > 0)
 		for impact_position in enemy_impact_positions:
-			_spawn_impact_flash(impact_position, true)
+			_spawn_impact_flash(impact_position, true, last_shot_headshot_count > 0)
 		for impact_position in world_impact_positions:
 			_spawn_impact_flash(impact_position, false)
 		_play_shot_effects(muzzle_position, center_impact)
@@ -1120,6 +1136,14 @@ func _fire_weapon() -> void:
 			_play_3d_sound(hit_sound_stream, enemy_impact_positions[0], -8.0, 24.0)
 	if game_manager and game_manager.has_method("on_player_status_changed"):
 		game_manager.call("on_player_status_changed")
+
+func _notify_hit_marker(headshot: bool) -> void:
+	if not is_instance_valid(game_manager):
+		return
+	var hud := game_manager.get("hud") as Control
+	if is_instance_valid(hud) and hud.has_method("show_hit_marker"):
+		hud.call("show_hit_marker", headshot)
+
 
 func _perform_knife_attack() -> void:
 	# A knife is a short-range melee weapon: no ammo and no long-range aim assist.
@@ -1161,6 +1185,7 @@ func _perform_knife_attack() -> void:
 		shots_hit += 1
 		_spawn_impact_flash(nearest_enemy.global_position + Vector3.UP * 1.0, true)
 		_play_3d_sound(hit_sound_stream, nearest_enemy.global_position + Vector3.UP * 0.9, -5.0, 20.0)
+		_notify_hit_marker(false)
 		_report_reload_result("小刀命中！")
 	else:
 		_report_reload_result("小刀揮空 — 靠近感染者再攻擊")
@@ -1346,18 +1371,18 @@ func _play_shot_effects(muzzle_position: Vector3, impact_position: Vector3) -> v
 		pump_tween.tween_property(pump_handle, "position", Vector3(0.0, -0.065, -0.40), 0.15)
 
 
-func _spawn_impact_flash(position: Vector3, hit_enemy: bool) -> void:
+func _spawn_impact_flash(position: Vector3, hit_enemy: bool, headshot: bool = false) -> void:
 	var impact := MeshInstance3D.new()
 	var impact_mesh := SphereMesh.new()
-	impact_mesh.radius = 0.075 if hit_enemy else 0.045
+	impact_mesh.radius = 0.11 if headshot else (0.075 if hit_enemy else 0.045)
 	impact_mesh.height = impact_mesh.radius * 2.0
 	impact.mesh = impact_mesh
 	var impact_material := StandardMaterial3D.new()
 	impact_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	impact_material.albedo_color = Color(1.0, 0.24, 0.12) if hit_enemy else Color(1.0, 0.78, 0.3)
+	impact_material.albedo_color = Color(1.0, 0.78, 0.16) if headshot else (Color(1.0, 0.24, 0.12) if hit_enemy else Color(1.0, 0.78, 0.3))
 	impact_material.emission_enabled = true
 	impact_material.emission = impact_material.albedo_color
-	impact_material.emission_energy_multiplier = 2.5
+	impact_material.emission_energy_multiplier = 3.2 if headshot else 2.5
 	impact.material_override = impact_material
 	get_tree().current_scene.add_child(impact)
 	impact.global_position = position
