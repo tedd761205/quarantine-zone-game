@@ -134,9 +134,6 @@ func _build_infected_model() -> void:
 	if variant == "runner":
 		_add_box(head_pivot, Vector3(0.58, 0.075, 0.075), Vector3(0.0, 0.205, -0.258), accent)
 		_add_sphere(head_pivot, Vector3(0.0, 0.31, -0.06), Vector3(0.105, 0.12, 0.10), accent)
-		var runner_armband := _make_material(Color(1.0, 0.38, 0.20), 0.72)
-		_add_box(left_arm, Vector3(0.24, 0.12, 0.24), Vector3(0.0, -0.23, -0.01), runner_armband)
-		_add_box(right_arm, Vector3(0.24, 0.12, 0.24), Vector3(0.0, -0.23, -0.01), runner_armband)
 		var runner_stripe := _add_box(visual_root, Vector3(0.12, 0.56, 0.045), Vector3(0.0, 1.02, -0.395), accent)
 		runner_stripe.name = "RunnerIdentityStripe"
 		var runner_mark := _add_box(visual_root, Vector3(0.28, 0.10, 0.045), Vector3(0.0, 1.36, -0.37), runner_armband)
@@ -177,6 +174,10 @@ func _build_infected_model() -> void:
 		_add_capsule(arm, 0.125, 0.38, Vector3(0.0, -0.20, -0.015), skin)
 		_add_sphere(arm, Vector3(0.0, -0.39, -0.035), Vector3(0.17, 0.16, 0.16), skin)
 		_add_sphere(arm, Vector3(0.0, -0.47, -0.105), Vector3(0.075, 0.065, 0.045), patch)
+	if variant == "runner":
+		var runner_armband_material := _make_material(Color(1.0, 0.38, 0.20), 0.72)
+		_add_box(left_arm, Vector3(0.24, 0.12, 0.24), Vector3(0.0, -0.23, -0.01), runner_armband_material)
+		_add_box(right_arm, Vector3(0.24, 0.12, 0.24), Vector3(0.0, -0.23, -0.01), runner_armband_material)
 
 	# Tiny legs and oversized soft boots complete the toy proportions.
 	left_leg = _make_limb_pivot(Vector3(-0.17, 0.62, 0.0))
