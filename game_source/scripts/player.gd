@@ -1162,7 +1162,7 @@ func _fire_weapon() -> void:
 			precision_query.exclude = [get_rid()]
 			precision_query.collision_mask = 1
 			var precision_hit := get_world_3d().direct_space_state.intersect_ray(precision_query)
-			var precision_damage := 12 if current_weapon == "pulse_rifle" else 4
+			var precision_damage := 12 if current_weapon == "pulse_rifle" else 6
 			var precision_collider := precision_hit.get("collider") as Node if not precision_hit.is_empty() else null
 			var precision_target: Node3D = null
 			if precision_collider != null and precision_collider.is_in_group("infected"):
