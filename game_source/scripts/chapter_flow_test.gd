@@ -1298,6 +1298,8 @@ func _run_chapter_flow_test() -> void:
 		push_error("OMEGA_DAMAGE_TEST_FAILED: player outside acid pool was damaged")
 		quit(1)
 		return
+	chapter_two_boss.set("attack_windup", 0.0)
+	chapter_two_boss.set("attack_recovery_timer", 0.0)
 	chapter_two_boss.set("boss_phase", 2)
 	chapter_two_boss.set("attack_timer", 0.0)
 	chapter_two_boss.call("_begin_attack_windup")
