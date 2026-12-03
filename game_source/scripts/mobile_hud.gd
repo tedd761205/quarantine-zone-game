@@ -29,6 +29,8 @@ var pause_controls_label: Label
 var pause_action_buttons: Array[Button] = []
 var title_action_buttons: Array[Button] = []
 var controls_back_button: Button
+var difficulty_row: HBoxContainer
+var difficulty_option: OptionButton
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -315,6 +317,30 @@ func _build_pause_overlay() -> void:
 	divider_line.custom_minimum_size = Vector2(0.0, 1.0)
 	column.add_child(divider_line)
 
+	difficulty_row = HBoxContainer.new()
+	difficulty_row.name = "DifficultyRow"
+	difficulty_row.custom_minimum_size = Vector2(0.0, 40.0)
+	difficulty_row.add_theme_constant_override("separation", 12)
+	var difficulty_caption := _make_label(Vector2.ZERO, 15, Color(0.94, 0.84, 0.62))
+	difficulty_caption.text = "戰鬥難度"
+	difficulty_caption.custom_minimum_size = Vector2(92.0, 36.0)
+	difficulty_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	difficulty_row.add_child(difficulty_caption)
+	difficulty_option = OptionButton.new()
+	_apply_control_font(difficulty_option)
+	difficulty_option.name = "DifficultyOption"
+	difficulty_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	difficulty_option.custom_minimum_size = Vector2(0.0, 38.0)
+	difficulty_option.add_theme_font_size_override("font_size", 15)
+	difficulty_option.focus_mode = Control.FOCUS_NONE
+	difficulty_option.add_item("普通")
+	difficulty_option.add_item("困難")
+	difficulty_option.add_item("生存")
+	difficulty_option.tooltip_text = "普通：標準強度；困難：敵人更快、更耐打；生存：高壓挑戰"
+	difficulty_option.item_selected.connect(_on_difficulty_option_selected)
+	difficulty_row.add_child(difficulty_option)
+	column.add_child(difficulty_row)
+
 	var continue_button := _make_pause_button("繼續遊戲  /  RESUME", _resume_game)
 	continue_button.name = "ResumeButton"
 	column.add_child(continue_button)
@@ -375,6 +401,14 @@ func _make_pause_button(button_text: String, callback: Callable) -> Button:
 	button.pressed.connect(callback)
 	return button
 
+func _on_difficulty_option_selected(index: int) -> void:
+	if is_instance_valid(game_manager) and game_manager.has_method("set_difficulty"):
+		game_manager.call("set_difficulty", index)
+
+func set_difficulty_selection(index: int) -> void:
+	if is_instance_valid(difficulty_option):
+		difficulty_option.select(clampi(index, 0, 2))
+
 func _request_pause() -> void:
 	if is_instance_valid(game_manager) and game_manager.has_method("toggle_pause"):
 		game_manager.call("toggle_pause")
@@ -400,6 +434,8 @@ func _set_pause_page(title_text: String, subtitle_text: String, show_pause_actio
 		pause_controls_label.visible = show_controls
 	if is_instance_valid(controls_back_button):
 		controls_back_button.visible = show_controls
+	if is_instance_valid(difficulty_row):
+		difficulty_row.visible = show_pause_actions or show_title_actions
 
 func _show_pause_menu() -> void:
 	_set_pause_page("遊戲暫停", "PAUSED  /  ZERO WARD", true, false, false)
@@ -416,6 +452,8 @@ func set_pause_menu_visible(value: bool) -> void:
 	if is_instance_valid(pause_button):
 		pause_button.visible = not value and not ended
 	if value:
+		if is_instance_valid(game_manager):
+			set_difficulty_selection(int(game_manager.get("difficulty_id")))
 		joystick_vector = Vector2.ZERO
 		joystick_touch = -1
 		fire_touch = -1
