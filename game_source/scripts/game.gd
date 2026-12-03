@@ -753,7 +753,7 @@ func _build_chapter_layout() -> void:
 	_add_bed(Vector3(-10.4, 0.0, 10.0), Color(0.56, 0.62, 0.57))
 	_add_bed(Vector3(-6.7, 0.0, 10.0), Color(0.48, 0.56, 0.54))
 	_add_desk(Vector3(-9.0, 0.0, 5.0), Color(0.25, 0.22, 0.17))
-	_make_box("Triage cabinet", Vector3(0.85, 2.0, 0.62), Vector3(-13.6, 1.0, 6.1), dark_material, false)
+	_add_medicine_cabinet(Vector3(-13.6, 0.0, 6.1), Vector3(0.0, 90.0, 0.0))
 	_make_box("Triage wall monitor", Vector3(1.15, 0.72, 0.12), Vector3(-12.4, 2.0, 11.6), Color(0.04, 0.12, 0.12), false)
 	_add_point_light(Vector3(-9.0, 3.3, 8.0), Color(0.55, 0.82, 0.71), 1.25, 7.0)
 
@@ -975,34 +975,32 @@ func _detail_sphere(parent: Node3D, object_name: String, radius: float, position
 	parent.add_child(instance)
 	return instance
 
-func _add_medical_cart(position: Vector3, accent: Color) -> void:
-	var cart := _detail_root("Detailed medical trolley", position)
-	var metal := Color(0.36, 0.43, 0.42)
-	_detail_box(cart, "Upper tray", Vector3(1.12, 0.085, 0.72), Vector3(0.0, 0.78, 0.0), metal)
-	_detail_box(cart, "Lower tray", Vector3(1.02, 0.065, 0.64), Vector3(0.0, 0.32, 0.0), Color(0.20, 0.27, 0.26))
-	for x_offset in [-0.48, 0.48]:
-		for z_offset in [-0.27, 0.27]:
-			_detail_box(cart, "Trolley leg", Vector3(0.065, 0.74, 0.065), Vector3(x_offset, 0.43, z_offset), metal)
-			_detail_sphere(cart, "Rubber trolley caster", 0.105, Vector3(x_offset, 0.12, z_offset), Color(0.035, 0.045, 0.045))
-	_detail_box(cart, "Handle", Vector3(0.06, 0.42, 0.06), Vector3(0.50, 1.00, -0.30), metal)
-	_detail_box(cart, "Handle grip", Vector3(0.42, 0.07, 0.07), Vector3(0.29, 1.22, -0.30), Color(0.08, 0.12, 0.11))
-	_detail_box(cart, "Medical supply case", Vector3(0.30, 0.20, 0.25), Vector3(-0.25, 0.92, 0.10), accent)
-	_detail_box(cart, "Instrument tray", Vector3(0.24, 0.025, 0.18), Vector3(0.20, 0.84, 0.13), Color(0.72, 0.75, 0.67))
-	_detail_cylinder(cart, "Oxygen bottle", 0.105, 0.45, Vector3(-0.30, 0.43, -0.12), Color(0.25, 0.52, 0.48))
-	_detail_box(cart, "Oxygen regulator", Vector3(0.14, 0.10, 0.14), Vector3(-0.30, 0.70, -0.12), Color(0.64, 0.70, 0.61))
+func _add_medical_cart(position: Vector3, _accent: Color) -> void:
+	_spawn_environment_model(
+		"res://assets/environment/medical-cart.glb",
+		"DetailedMedicalCart",
+		position,
+		Vector3(0.0, 180.0, 0.0),
+		Vector3.ONE
+	)
 
-func _add_iv_stand(position: Vector3, accent: Color) -> void:
-	var stand := _detail_root("IV infusion stand", position)
-	var steel := Color(0.48, 0.55, 0.53)
-	_detail_cylinder(stand, "IV pole", 0.035, 1.95, Vector3(0.0, 1.0, 0.0), steel)
-	_detail_box(stand, "IV cross base", Vector3(0.82, 0.055, 0.10), Vector3(0.0, 0.12, 0.0), steel)
-	_detail_box(stand, "IV cross base side", Vector3(0.10, 0.055, 0.82), Vector3(0.0, 0.12, 0.0), steel)
-	_detail_box(stand, "IV hanger", Vector3(0.68, 0.045, 0.045), Vector3(0.0, 2.02, 0.0), steel)
-	for side_x in [-0.23, 0.23]:
-		_detail_box(stand, "IV fluid bag", Vector3(0.19, 0.32, 0.12), Vector3(side_x, 1.76, 0.02), Color(accent.r, accent.g, accent.b, 0.78))
-		_detail_sphere(stand, "IV drip chamber", 0.055, Vector3(side_x, 1.51, 0.02), Color(0.70, 0.83, 0.78))
-	_detail_sphere(stand, "IV caster", 0.075, Vector3(-0.35, 0.08, -0.30), Color(0.045, 0.055, 0.055))
-	_detail_sphere(stand, "IV caster", 0.075, Vector3(0.35, 0.08, 0.30), Color(0.045, 0.055, 0.055))
+func _add_iv_stand(position: Vector3, _accent: Color) -> void:
+	_spawn_environment_model(
+		"res://assets/environment/iv-stand.glb",
+		"DetailedIVStand",
+		position,
+		Vector3.ZERO,
+		Vector3.ONE
+	)
+
+func _add_medicine_cabinet(position: Vector3, rotation_degrees: Vector3 = Vector3.ZERO) -> void:
+	_spawn_environment_model(
+		"res://assets/environment/medicine-cabinet.glb",
+		"MedicineCabinetModel",
+		position,
+		rotation_degrees,
+		Vector3.ONE
+	)
 
 func _add_wall_monitor(position: Vector3, accent: Color) -> void:
 	var monitor := _detail_root("Wall mounted medical monitor", position)
@@ -1048,6 +1046,7 @@ func _decorate_hospital_environment() -> void:
 	_detail_box(_detail_root("Triage supply cabinet detail", Vector3(-14.2, 0.0, 6.2)), "Cabinet upper door", Vector3(0.08, 0.62, 0.38), Vector3(0.48, 1.25, 0.0), Color(0.28, 0.35, 0.31))
 	# Records: stacked patient files, a second terminal and rolling archive bins.
 	_add_medical_cart(Vector3(13.75, 0.0, 15.2), Color(0.64, 0.49, 0.22))
+	_add_medicine_cabinet(Vector3(11.9, 0.0, 14.6), Vector3(0.0, 180.0, 0.0))
 	_add_wall_monitor(Vector3(14.75, 2.00, 9.9), Color(0.88, 0.76, 0.38))
 	for index in range(4):
 		var file_stack := _detail_root("Records archive file stack", Vector3(7.1 + float(index % 2) * 0.42, 0.0, 13.2 + float(index / 2) * 0.42))
@@ -1072,6 +1071,20 @@ func _decorate_research_lab_environment() -> void:
 	_add_ceiling_pipe_bundle(Vector3(0.0, 3.64, -0.75), 42.0, Color(0.18, 0.62, 0.72))
 	_add_caution_light(Vector3(-3.1, 2.35, 16.8), Color(0.15, 0.78, 0.92))
 	_add_caution_light(Vector3(3.1, 2.35, -10.5), Color(0.98, 0.38, 0.12))
+	_spawn_environment_model(
+		"res://assets/environment/sf-wall-panel-equipment-kit.glb",
+		"SFWallPanelEquipmentKitLeft",
+		Vector3(-3.05, 1.82, -0.5),
+		Vector3(0.0, 90.0, 0.0),
+		Vector3.ONE
+	)
+	_spawn_environment_model(
+		"res://assets/environment/sf-wall-panel-equipment-kit.glb",
+		"SFWallPanelEquipmentKitRight",
+		Vector3(3.05, 1.82, -0.5),
+		Vector3(0.0, -90.0, 0.0),
+		Vector3.ONE
+	)
 	# Security control room: staffed terminals and diagnostic displays.
 	_add_wall_monitor(Vector3(-14.45, 2.08, 12.3), Color(0.14, 0.88, 1.0))
 	_add_medical_cart(Vector3(-5.3, 0.0, 14.7), Color(0.12, 0.50, 0.68))
@@ -1100,20 +1113,39 @@ func _create_arch(x: float, z: float, color: Color) -> void:
 	_make_box("Door frame post", Vector3(0.46, 3.45, 0.34), Vector3(x, 1.72, z + 1.82), color, false)
 	_make_box("Door frame header", Vector3(0.46, 0.34, 3.95), Vector3(x, 3.38, z), color, false)
 
+func _spawn_environment_model(asset_path: String, instance_name: String, position: Vector3, rotation_degrees: Vector3 = Vector3.ZERO, scale_value: Vector3 = Vector3.ONE) -> Node3D:
+	var packed_scene := load(asset_path) as PackedScene
+	if packed_scene == null:
+		push_error("ENVIRONMENT_MODEL_LOAD_FAILED: %s" % asset_path)
+		return null
+	var instance := packed_scene.instantiate() as Node3D
+	if instance == null:
+		push_error("ENVIRONMENT_MODEL_ROOT_INVALID: %s" % asset_path)
+		return null
+	instance.name = instance_name
+	instance.position = position
+	instance.rotation_degrees = rotation_degrees
+	instance.scale = scale_value
+	instance.add_to_group("environment_asset")
+	instance.add_to_group("environment_detail")
+	add_child(instance)
+	return instance
+
 func _add_bed(center: Vector3, fabric_color: Color) -> void:
-	_make_box("Bed frame", Vector3(1.55, 0.30, 2.6), center + Vector3(0.0, 0.43, 0.0), Color(0.23, 0.27, 0.26), false)
-	_make_box("Hospital mattress", Vector3(1.48, 0.24, 2.5), center + Vector3(0.0, 0.68, 0.0), fabric_color, false)
-	_make_box("Hospital pillow", Vector3(1.05, 0.15, 0.48), center + Vector3(0.0, 0.86, -0.83), Color(0.69, 0.72, 0.65), false)
-	_make_box("Bed footboard", Vector3(1.58, 0.70, 0.12), center + Vector3(0.0, 0.77, 1.28), Color(0.31, 0.35, 0.32), false)
-	_make_box("Bed head rail", Vector3(1.58, 0.62, 0.12), center + Vector3(0.0, 0.78, -1.28), Color(0.28, 0.34, 0.33), false)
-	for side_x in [-0.76, 0.76]:
-		_make_box("Bed safety rail", Vector3(0.075, 0.22, 1.88), center + Vector3(side_x, 0.94, -0.02), Color(0.48, 0.56, 0.52), false)
-		for rail_z in [-0.96, 0.90]:
-			_make_box("Bed rail support", Vector3(0.085, 0.34, 0.085), center + Vector3(side_x, 0.82, rail_z), Color(0.34, 0.42, 0.39), false)
-	for wheel_x in [-0.60, 0.60]:
-		for wheel_z in [-1.05, 1.05]:
-			_make_box("Bed caster", Vector3(0.18, 0.18, 0.18), center + Vector3(wheel_x, 0.16, wheel_z), Color(0.055, 0.075, 0.075), false)
-	_make_box("Folded hospital blanket", Vector3(1.34, 0.075, 0.62), center + Vector3(0.0, 0.835, 0.60), fabric_color.lightened(0.10), false)
+	# The worn gurney is a textured, multi-mesh CC0 GLB rather than a collection of boxes.
+	var gurney := _spawn_environment_model(
+		"res://assets/environment/hospital-gurney.glb",
+		"AbandonedHospitalGurney",
+		center,
+		Vector3(0.0, 90.0, 0.0),
+		Vector3(1.25, 1.0, 1.8)
+	)
+	if gurney == null:
+		# Keep a safe fallback if the model host is temporarily unavailable during a development build.
+		_make_box("Bed frame", Vector3(1.55, 0.30, 2.6), center + Vector3(0.0, 0.43, 0.0), Color(0.23, 0.27, 0.26), false)
+		_make_box("Hospital mattress", Vector3(1.48, 0.24, 2.5), center + Vector3(0.0, 0.68, 0.0), fabric_color, false)
+		_make_box("Hospital pillow", Vector3(1.05, 0.15, 0.48), center + Vector3(0.0, 0.86, -0.83), Color(0.69, 0.72, 0.65), false)
+		_make_box("Bed footboard", Vector3(1.58, 0.70, 0.12), center + Vector3(0.0, 0.77, 1.28), Color(0.31, 0.35, 0.32), false)
 
 func _add_desk(center: Vector3, wood_color: Color) -> void:
 	_make_box("Desk top", Vector3(2.1, 0.14, 0.88), center + Vector3(0.0, 1.05, 0.0), wood_color, false)
