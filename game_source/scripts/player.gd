@@ -1186,9 +1186,9 @@ func _fire_weapon() -> void:
 				if current_weapon == "pulse_rifle" and precision_target.has_method("is_weakpoint_hit") and bool(precision_target.call("is_weakpoint_hit", center_impact)):
 					weakpoint_multiplier_by_enemy[precision_target_id] = 2.0
 				enemy_impact_positions.append(center_impact)
-		elif not precision_hit.is_empty():
-			center_impact = precision_hit.get("position", center_impact)
-			world_impact_positions.append(center_impact)
+			elif not precision_hit.is_empty():
+				center_impact = precision_hit.get("position", center_impact)
+				world_impact_positions.append(center_impact)
 		for target_id in damage_by_enemy.keys():
 			var target := enemy_targets[target_id] as Node
 			if is_instance_valid(target):
