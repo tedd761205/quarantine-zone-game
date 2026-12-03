@@ -1259,8 +1259,8 @@ func _run_chapter_flow_test() -> void:
 		push_error("OMEGA_VISUAL_TEST_FAILED: unique core/vial silhouette or disabled rally visual is missing")
 		quit(1)
 		return
-	var pulse_pickup := chapter_two_game.get_node_or_null("ResearchPulseRifle") as Area3D
-	var acid_suit_pickup := chapter_two_game.get_node_or_null("CryoAcidGuard") as Area3D
+	var pulse_pickup := chapter_two_game.get("chapter_pulse_rifle_pickup") as Area3D
+	var acid_suit_pickup := chapter_two_game.get("chapter_acid_guard_pickup") as Area3D
 	if not is_instance_valid(pulse_pickup) or not is_instance_valid(acid_suit_pickup):
 		push_error("CHAPTER_TWO_GEAR_TEST_FAILED: electromagnetic rifle or acid guard pickup did not spawn")
 		quit(1)
