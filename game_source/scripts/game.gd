@@ -364,6 +364,7 @@ func request_interact() -> void:
 				has_emergency_fuse = false
 				interaction_points[nearest_index]["used"] = true
 				_remove_story_prop(point)
+				# The final ward encounter stays dormant until emergency power is restored.
 				if is_instance_valid(chapter_boss) and chapter_boss.has_method("set_boss_unlocked"):
 					chapter_boss.call("set_boss_unlocked", true)
 				_restore_emergency_power()
