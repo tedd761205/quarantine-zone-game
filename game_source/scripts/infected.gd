@@ -136,7 +136,7 @@ func _build_infected_model() -> void:
 		_add_sphere(head_pivot, Vector3(0.0, 0.31, -0.06), Vector3(0.105, 0.12, 0.10), accent)
 		var runner_stripe := _add_box(visual_root, Vector3(0.12, 0.56, 0.045), Vector3(0.0, 1.02, -0.395), accent)
 		runner_stripe.name = "RunnerIdentityStripe"
-		var runner_mark := _add_box(visual_root, Vector3(0.28, 0.10, 0.045), Vector3(0.0, 1.36, -0.37), runner_armband)
+		var runner_mark := _add_box(visual_root, Vector3(0.28, 0.10, 0.045), Vector3(0.0, 1.36, -0.37), accent)
 		runner_mark.name = "VariantIdentity"
 		var runner_pack := _add_box(visual_root, Vector3(0.38, 0.34, 0.20), Vector3(0.0, 1.18, 0.27), shoe)
 		runner_pack.name = "RunnerBackPack"
