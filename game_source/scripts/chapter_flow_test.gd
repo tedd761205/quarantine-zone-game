@@ -1259,6 +1259,26 @@ func _run_chapter_flow_test() -> void:
 		push_error("OMEGA_VISUAL_TEST_FAILED: unique core/vial silhouette or disabled rally visual is missing")
 		quit(1)
 		return
+	var pulse_pickup := chapter_two_game.get_node_or_null("ResearchPulseRifle") as Area3D
+	var acid_suit_pickup := chapter_two_game.get_node_or_null("CryoAcidGuard") as Area3D
+	if not is_instance_valid(pulse_pickup) or not is_instance_valid(acid_suit_pickup):
+		push_error("CHAPTER_TWO_GEAR_TEST_FAILED: electromagnetic rifle or acid guard pickup did not spawn")
+		quit(1)
+		return
+	chapter_two_player.call("try_collect_from_player", chapter_two_player) if chapter_two_player.has_method("try_collect_from_player") else null
+	pulse_pickup.call("try_collect_from_player", chapter_two_player)
+	acid_suit_pickup.call("try_collect_from_player", chapter_two_player)
+	if not bool(chapter_two_player.get("has_pulse_rifle")) or int(chapter_two_player.get("pulse_rifle_ammo")) != 12 or int(chapter_two_player.get("pulse_rifle_reserve_ammo")) != 36 or not bool(chapter_two_player.get("has_acid_suit")) or not is_instance_valid(chapter_two_player.find_child("AntiCorrosionModule", true, false)):
+		push_error("CHAPTER_TWO_GEAR_TEST_FAILED: weapon unlock/ammo or acid protection equipment did not apply")
+		quit(1)
+		return
+	chapter_two_game.call("_update_backpack_hud")
+	var chapter_two_slots: Array = chapter_two_hud.get("backpack_slots")
+	var weakpoint_hint := chapter_two_hud.get_node_or_null("BossHealthPanel/BossWeakpointHint") as Label
+	if chapter_two_slots.size() < 8 or not String(chapter_two_slots[6].text).contains("電磁步槍") or not String(chapter_two_slots[7].text).contains("已裝備") or not is_instance_valid(weakpoint_hint) or not weakpoint_hint.visible or not weakpoint_hint.text.contains("雙倍傷害"):
+		push_error("CHAPTER_TWO_GEAR_TEST_FAILED: backpack equipment slots or Omega weakpoint hint are missing")
+		quit(1)
+		return
 	for omega_enemy in get_nodes_in_group("infected"):
 		if is_instance_valid(omega_enemy):
 			omega_enemy.set_physics_process(false)
