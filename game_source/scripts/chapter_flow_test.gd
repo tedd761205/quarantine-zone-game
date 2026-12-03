@@ -21,6 +21,12 @@ func _run_chapter_flow_test() -> void:
 	current_scene = game
 	await process_frame
 	print("CHAPTER_TEST_STAGE: game ready")
+	var chapter_one_details := get_nodes_in_group("environment_detail")
+	if chapter_one_details.size() < 20:
+		push_error("HOSPITAL_SCENE_DRESSING_TEST_FAILED: too few detailed props in Chapter 1 (%d)" % chapter_one_details.size())
+		quit(1)
+		return
+	print("HOSPITAL_SCENE_DRESSING_TEST_OK: %d grouped environmental set pieces are present" % chapter_one_details.size())
 	var hud_control := game.get("hud") as Control
 	var player_hud := hud_control
 	if not is_instance_valid(player_hud) or player_hud.get_method_list().is_empty():
@@ -1236,6 +1242,12 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 	print("CAMPAIGN_ENTRY_TRANSITION_TEST_OK: pressing the real victory-screen button changes the live scene to Chapter 2")
+	var chapter_two_details := get_nodes_in_group("environment_detail")
+	if chapter_two_details.size() < 18:
+		push_error("LAB_SCENE_DRESSING_TEST_FAILED: too few detailed props in Chapter 2 (%d)" % chapter_two_details.size())
+		quit(1)
+		return
+	print("LAB_SCENE_DRESSING_TEST_OK: %d grouped environmental set pieces are present" % chapter_two_details.size())
 	var chapter_two_hud := chapter_two_game.get("hud") as Control
 	var chapter_two_boss := chapter_two_game.get("chapter_boss") as CharacterBody3D
 	var chapter_two_navigation := chapter_two_hud.get_node_or_null("NavigationLabel") as Label
