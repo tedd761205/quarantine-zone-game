@@ -524,25 +524,6 @@ func _show_headshot_callout() -> void:
 	rise_tween.finished.connect(callout.queue_free)
 
 
-func _die() -> void:
-	if is_dying:
-		return
-	is_dying = true
-	set_physics_process(false)
-	collision_layer = 0
-	collision_mask = 0
-	if is_instance_valid(collision_shape):
-		collision_shape.set_deferred("disabled", true)
-	if game_manager and game_manager.has_method("on_infected_killed"):
-		game_manager.call("on_infected_killed")
-	if is_instance_valid(visual_root):
-		var fall_tween := create_tween()
-		fall_tween.tween_property(visual_root, "rotation:z", -1.25, 0.52).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
-		fall_tween.parallel().tween_property(visual_root, "position:y", -0.30, 0.52)
-		fall_tween.finished.connect(queue_free)
-	else:
-		queue_free()
-
 func _make_material(color: Color, roughness: float = 0.85, emission: Color = Color.BLACK) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
