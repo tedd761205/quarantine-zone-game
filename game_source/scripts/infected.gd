@@ -4,6 +4,7 @@ extends CharacterBody3D
 @export var health: int = 5
 @export var move_speed: float = 1.45
 @export var is_elite_commander: bool = false
+@export var is_boss: bool = false
 @export_range(0, 2) var difficulty_id: int = 0
 
 var player: CharacterBody3D
@@ -42,6 +43,14 @@ var pack_slot_total: int = 1
 var variant_mark: MeshInstance3D
 var elite_badge_label: Label3D
 var rally_warning_label: Label3D
+var boss_unlocked: bool = false
+var boss_phase: int = 1
+var boss_attack_kind: String = ""
+var boss_special_cycle: int = 0
+var boss_slam_warning_ring: MeshInstance3D
+var boss_charge_direction: Vector3 = Vector3.ZERO
+var boss_charge_timer: float = 0.0
+var boss_charge_hit: bool = false
 var hit_reaction_tween: Tween
 var body_flash_tween: Tween
 var death_tween: Tween
@@ -56,6 +65,10 @@ func _ready() -> void:
 	for member in pack_members:
 		member.set("pack_slot_total", pack_slot_total)
 	_apply_variant()
+	if is_boss:
+		health = 110
+		move_speed = 1.12
+		attack_damage = 18
 	base_health = health
 	max_health = health
 	base_move_speed = move_speed
@@ -262,8 +275,8 @@ func _build_infected_model() -> void:
 		badge.name = "EliteBadge"
 		elite_badge_label = Label3D.new()
 		elite_badge_label.name = "EliteBadgeLabel"
-		elite_badge_label.text = "ELITE"
-		elite_badge_label.font_size = 42
+		elite_badge_label.text = "BOSS" if is_boss else "ELITE"
+		elite_badge_label.font_size = 46 if is_boss else 42
 		elite_badge_label.pixel_size = 0.0045
 		elite_badge_label.outline_size = 8
 		elite_badge_label.modulate = Color(1.0, 0.84, 0.40, 1.0)
@@ -282,7 +295,51 @@ func _build_infected_model() -> void:
 		rally_warning_label.visible = false
 		visual_root.add_child(rally_warning_label)
 
+	if is_boss:
+		boss_slam_warning_ring = MeshInstance3D.new()
+		boss_slam_warning_ring.name = "BossSlamWarningRing"
+		var ring_mesh := CylinderMesh.new()
+		ring_mesh.top_radius = 3.55
+		ring_mesh.bottom_radius = 3.55
+		ring_mesh.height = 0.035
+		ring_mesh.radial_segments = 48
+		boss_slam_warning_ring.mesh = ring_mesh
+		var ring_material := StandardMaterial3D.new()
+		ring_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		ring_material.albedo_color = Color(1.0, 0.13, 0.035, 0.25)
+		ring_material.emission_enabled = true
+		ring_material.emission = Color(1.0, 0.10, 0.02) * 0.48
+		ring_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		boss_slam_warning_ring.material_override = ring_material
+		boss_slam_warning_ring.position = Vector3(0.0, 0.045, 0.0)
+		boss_slam_warning_ring.visible = false
+		add_child(boss_slam_warning_ring)
+
+func set_boss_unlocked(value: bool) -> void:
+	if not is_boss or boss_unlocked == value:
+		return
+	boss_unlocked = value
+	if boss_unlocked and is_instance_valid(game_manager) and game_manager.has_method("on_boss_activated"):
+		game_manager.call("on_boss_activated", self)
+
+func _update_boss_phase() -> void:
+	if not is_boss or max_health <= 0:
+		return
+	var health_ratio := clampf(float(health) / float(max_health), 0.0, 1.0)
+	var next_phase := 1
+	if health_ratio <= 0.33:
+		next_phase = 3
+	elif health_ratio <= 0.66:
+		next_phase = 2
+	if next_phase == boss_phase:
+		return
+	boss_phase = next_phase
+	if is_instance_valid(game_manager) and game_manager.has_method("on_boss_phase_changed"):
+		game_manager.call("on_boss_phase_changed", self, boss_phase)
+
 func _get_attack_start_range() -> float:
+	if is_boss:
+		return 2.75
 	match variant:
 		"runner":
 			return 1.48
@@ -292,6 +349,8 @@ func _get_attack_start_range() -> float:
 			return 1.34
 
 func _get_attack_reach() -> float:
+	if is_boss:
+		return 7.2 if boss_attack_kind == "charge" else 4.35
 	match variant:
 		"runner":
 			return 1.72
@@ -301,6 +360,10 @@ func _get_attack_reach() -> float:
 			return 1.58
 
 func _get_attack_windup_duration() -> float:
+	if is_boss:
+		if boss_attack_kind == "charge":
+			return 1.02 if boss_phase < 3 else 0.86
+		return 1.30 if boss_phase < 3 else 1.08
 	match variant:
 		"runner":
 			return 0.28
@@ -317,7 +380,12 @@ func _get_attack_cooldown_duration() -> float:
 		"brute":
 			base_cooldown = 2.10
 	var profile := _get_difficulty_profile()
-	return base_cooldown * float(profile["cooldown"])
+	var boss_phase_cooldown := 1.0
+	if is_boss and boss_phase == 2:
+		boss_phase_cooldown = 0.86
+	elif is_boss and boss_phase >= 3:
+		boss_phase_cooldown = 0.70
+	return base_cooldown * float(profile["cooldown"]) * boss_phase_cooldown
 
 func _begin_commander_rally() -> void:
 	if not is_elite_commander or rally_windup > 0.0 or is_dying:
@@ -403,14 +471,26 @@ func _can_start_group_attack() -> bool:
 	return true
 
 func _begin_attack_windup() -> void:
-	if is_dying or stagger_timer > 0.0 or attack_timer > 0.0 or attack_windup > 0.0 or not _can_start_group_attack():
+	if is_dying or (is_boss and not boss_unlocked) or stagger_timer > 0.0 or attack_timer > 0.0 or attack_windup > 0.0 or not _can_start_group_attack():
 		return
+	if is_boss:
+		if boss_phase == 1:
+			boss_attack_kind = "slam"
+		elif boss_phase == 2:
+			boss_attack_kind = "charge"
+		else:
+			boss_attack_kind = "slam" if posmod(boss_special_cycle, 2) == 0 else "charge"
+		boss_special_cycle += 1
 	attack_timer = _get_attack_cooldown_duration()
 	attack_windup = _get_attack_windup_duration()
 	attack_warning_phase = 0.0
 	if is_instance_valid(attack_warning_label):
+		attack_warning_label.text = ("震地！" if boss_attack_kind == "slam" else "衝鋒！") if is_boss else ("!!" if variant == "brute" else "!")
 		attack_warning_label.visible = true
 		attack_warning_label.scale = Vector3.ONE
+	if is_instance_valid(boss_slam_warning_ring):
+		boss_slam_warning_ring.visible = is_boss and boss_attack_kind == "slam"
+		boss_slam_warning_ring.scale = Vector3.ONE * (1.16 if boss_phase >= 3 else 1.0)
 	_play_attack_animation()
 
 func _cancel_attack_windup() -> void:
@@ -418,6 +498,8 @@ func _cancel_attack_windup() -> void:
 	attack_windup = 0.0
 	if was_winding_up:
 		attack_recovery_timer = maxf(attack_recovery_timer, 0.12)
+	if is_instance_valid(boss_slam_warning_ring):
+		boss_slam_warning_ring.visible = false
 	if is_instance_valid(attack_warning_label):
 		attack_warning_label.visible = false
 	if is_instance_valid(attack_visual_tween):
@@ -431,6 +513,11 @@ func _cancel_attack_windup() -> void:
 func _resolve_attack() -> void:
 	if is_instance_valid(attack_warning_label):
 		attack_warning_label.visible = false
+	if is_instance_valid(boss_slam_warning_ring):
+		boss_slam_warning_ring.visible = false
+	if is_boss:
+		_resolve_boss_attack()
+		return
 	if not is_instance_valid(player) or int(player.get("health")) <= 0:
 		return
 	var to_player := player.global_position - global_position
@@ -448,6 +535,34 @@ func _resolve_attack() -> void:
 	if rally_buff_timer > 0.0:
 		final_damage = roundi(float(attack_damage) * rally_buff_damage_multiplier)
 	player.call("take_damage", final_damage)
+
+func _resolve_boss_attack() -> void:
+	if not is_instance_valid(player) or int(player.get("health")) <= 0:
+		return
+	var to_player := player.global_position - global_position
+	to_player.y = 0.0
+	attack_recovery_timer = 0.92
+	var final_damage := attack_damage
+	if rally_buff_timer > 0.0:
+		final_damage = roundi(float(final_damage) * rally_buff_damage_multiplier)
+	if boss_attack_kind == "slam":
+		var slam_radius := 3.55 if boss_phase < 3 else 4.15
+		if to_player.length() <= slam_radius:
+			var slam_multiplier := 1.22 if boss_phase < 3 else 1.42
+			player.call("take_damage", roundi(float(final_damage) * slam_multiplier))
+			if is_instance_valid(game_manager) and game_manager.has_method("_set_feedback"):
+				game_manager.call("_set_feedback", "震地衝擊命中！下一次請離開紅色警戒圈", 1.8)
+		else:
+			if is_instance_valid(game_manager) and game_manager.has_method("_set_feedback"):
+				game_manager.call("_set_feedback", "成功閃過病房統領的震地攻擊！", 1.5)
+	else:
+		if to_player.length_squared() > 0.01:
+			boss_charge_direction = to_player.normalized()
+			boss_charge_timer = 0.54 if boss_phase < 3 else 0.66
+			boss_charge_hit = false
+			if is_instance_valid(game_manager) and game_manager.has_method("_set_feedback"):
+				game_manager.call("_set_feedback", "病房統領發動衝鋒！向側面移動閃避", 1.5)
+	boss_attack_kind = ""
 
 func _play_attack_animation() -> void:
 	if is_instance_valid(attack_visual_tween):
@@ -478,6 +593,10 @@ func _update_attack_warning(delta: float) -> void:
 	var pulse := 1.0 + absf(sin(attack_warning_phase)) * (0.12 + urgency * 0.22)
 	attack_warning_label.scale = Vector3.ONE * pulse
 	attack_warning_label.modulate = Color(1.0, lerpf(0.62, 0.12, urgency), 0.06, 0.88 + urgency * 0.12)
+	if is_boss and is_instance_valid(boss_slam_warning_ring) and boss_slam_warning_ring.visible:
+		var ring_pulse := 1.0 + (1.0 - urgency) * 0.08
+		var phase_scale := 1.16 if boss_phase >= 3 else 1.0
+		boss_slam_warning_ring.scale = Vector3(phase_scale * ring_pulse, 1.0, phase_scale * ring_pulse)
 
 func _physics_process(delta: float) -> void:
 	if is_dying or not is_instance_valid(player) or int(player.get("health")) <= 0:
@@ -490,9 +609,42 @@ func _physics_process(delta: float) -> void:
 	var to_player := player.global_position - global_position
 	to_player.y = 0.0
 	var distance := to_player.length()
+	if is_boss and not boss_unlocked:
+		velocity.x = move_toward(velocity.x, 0.0, move_speed * 8.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, move_speed * 8.0 * delta)
+		if not is_on_floor():
+			velocity.y -= gravity * delta
+		else:
+			velocity.y = 0.0
+		move_and_slide()
+		_animate_infected(delta)
+		return
 	_update_commander_rally(delta, distance)
 	var attack_range := _get_attack_start_range()
 	var current_move_speed := move_speed * (rally_buff_speed_multiplier if rally_buff_timer > 0.0 else 1.0)
+	if is_boss and boss_phase == 2:
+		current_move_speed *= 1.12
+	elif is_boss and boss_phase >= 3:
+		current_move_speed *= 1.24
+	if is_boss and boss_charge_timer > 0.0:
+		boss_charge_timer = maxf(0.0, boss_charge_timer - delta)
+		var charge_speed := 9.0 if boss_phase < 3 else 10.6
+		velocity.x = boss_charge_direction.x * charge_speed
+		velocity.z = boss_charge_direction.z * charge_speed
+		if not is_on_floor():
+			velocity.y -= gravity * delta
+		else:
+			velocity.y = 0.0
+		move_and_slide()
+		if not boss_charge_hit and is_instance_valid(player) and player.global_position.distance_to(global_position) <= 1.55:
+			var charge_damage := roundi(float(attack_damage) * (1.18 if boss_phase < 3 else 1.38))
+			player.call("take_damage", charge_damage)
+			boss_charge_hit = true
+		if boss_charge_timer <= 0.0:
+			velocity.x = 0.0
+			velocity.z = 0.0
+		_animate_infected(delta)
+		return
 	var pack_target := _get_pack_slot_target()
 	var to_pack_slot := pack_target - global_position
 	to_pack_slot.y = 0.0
@@ -595,9 +747,13 @@ func _play_hit_reaction(headshot: bool) -> void:
 	hit_reaction_tween.tween_property(visual_root, "scale", Vector3.ONE, float(profile["duration"])).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func take_hit(damage: int, headshot: bool = false) -> void:
-	if is_dying:
+	if is_dying or (is_boss and not boss_unlocked):
 		return
 	health -= damage
+	if is_boss:
+		_update_boss_phase()
+		if is_instance_valid(game_manager) and game_manager.has_method("on_boss_health_changed"):
+			game_manager.call("on_boss_health_changed", self)
 	if attack_windup > 0.0:
 		_cancel_attack_windup()
 	if rally_windup > 0.0:
@@ -666,6 +822,8 @@ func _die() -> void:
 		hit_reaction_tween.kill()
 	if is_instance_valid(body_flash_tween):
 		body_flash_tween.kill()
+	if is_boss and is_instance_valid(game_manager) and game_manager.has_method("on_boss_defeated"):
+		game_manager.call("on_boss_defeated", self)
 	if game_manager and game_manager.has_method("on_infected_killed"):
 		game_manager.call("on_infected_killed")
 	if is_instance_valid(visual_root):
