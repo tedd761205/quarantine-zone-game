@@ -39,6 +39,8 @@ var chapter_boss_defeated: bool = false
 var boss_reward_available: bool = false
 var boss_reward_claimed: bool = false
 var boss_reward_position: Vector3 = Vector3.ZERO
+var chapter_pulse_rifle_pickup: Area3D
+var chapter_acid_guard_pickup: Area3D
 
 func _ready() -> void:
 	chapter_id = clampi(int(get_tree().get_meta("quarantine_chapter", 1)), 1, 2)
@@ -1046,10 +1048,11 @@ func _spawn_pickups() -> void:
 	_create_pickup("StorageShellCache", "ammo", 24, Vector3(11.3, 0.0, -6.8))
 	_create_pickup("StoragePistolAmmo", "pistol_ammo", 24, Vector3(12.8, 0.0, -10.2))
 	if chapter_id == 2:
-		_create_pickup("ResearchPulseRifle", "pulse_rifle", 0, Vector3(-12.0, 0.05, 5.1))
-		_create_pickup("CryoAcidGuard", "acid_suit", 0, Vector3(12.1, 0.05, 5.1))
+		chapter_pulse_rifle_pickup = _create_pickup("ResearchPulseRifle", "pulse_rifle", 0, Vector3(-11.4, 0.05, 5.6))
+		chapter_acid_guard_pickup = _create_pickup("CryoAcidGuard", "acid_suit", 0, Vector3(11.0, 0.05, 5.8))
+		print("CHAPTER_TWO_EQUIPMENT_SPAWNED: pulse=%s acid_guard=%s" % [str(is_instance_valid(chapter_pulse_rifle_pickup)), str(is_instance_valid(chapter_acid_guard_pickup))])
 
-func _create_pickup(item_name: String, supply_type: String, amount: int, spawn_position: Vector3) -> void:
+func _create_pickup(item_name: String, supply_type: String, amount: int, spawn_position: Vector3) -> Area3D:
 	var pickup := Area3D.new()
 	pickup.name = item_name
 	pickup.set_script(PICKUP_SCRIPT)
@@ -1058,6 +1061,7 @@ func _create_pickup(item_name: String, supply_type: String, amount: int, spawn_p
 	pickup.set("game_manager", self)
 	pickup.position = spawn_position
 	add_child(pickup)
+	return pickup
 
 func _spawn_story_items() -> void:
 	if chapter_id == 1:
