@@ -1211,17 +1211,31 @@ func _run_chapter_flow_test() -> void:
 		push_error("CAMPAIGN_UNLOCK_TEST_FAILED: chapter-one victory did not persist Chapter 2 or show its entry button")
 		quit(1)
 		return
-	print("CAMPAIGN_UNLOCK_TEST_OK: Chapter 1 victory persists the unlock and shows a next-chapter entry button")
-	print("CHAPTER_TEST_STAGE: Chapter 2 instantiation")
-	game.queue_free()
-	await process_frame
+	var end_button_rect := chapter_next_button.get_global_rect()
+	var visible_viewport := get_root().get_viewport().get_visible_rect()
+	if chapter_next_button.disabled or end_button_rect.size.x < 300.0 or not end_button_rect.intersects(visible_viewport) or chapter_next_button.z_index <= end_label.z_index:
+		push_error("CAMPAIGN_ENTRY_UI_TEST_FAILED: Chapter 2 button is disabled, too small, off-screen or behind the end text")
+		quit(1)
+		return
+	print("CAMPAIGN_UNLOCK_TEST_OK: Chapter 1 victory persists the unlock and shows an on-screen Chapter 2 button")
 
-	# Load the newly unlocked chapter from metadata just as the title button does.
-	set_meta("quarantine_chapter", 2)
-	var chapter_two_game := packed_scene.instantiate()
-	root.add_child(chapter_two_game)
-	current_scene = chapter_two_game
-	await process_frame
+	# Exercise the same pressed signal the player uses. Do not set chapter meta
+	# manually and do not instantiate a second scene in the test.
+	print("CHAPTER_TEST_STAGE: activating the actual Chapter 2 entry button")
+	chapter_next_button.emit_signal("pressed")
+	var chapter_two_game: Node3D
+	for frame_index in range(120):
+		await process_frame
+		if is_instance_valid(current_scene):
+			var candidate_scene := current_scene as Node3D
+			if int(candidate_scene.get("chapter_id")) == 2:
+				chapter_two_game = candidate_scene
+				break
+	if not is_instance_valid(chapter_two_game):
+		push_error("CAMPAIGN_ENTRY_TRANSITION_TEST_FAILED: pressing the Chapter 2 button did not load main.tscn as Chapter 2")
+		quit(1)
+		return
+	print("CAMPAIGN_ENTRY_TRANSITION_TEST_OK: pressing the real victory-screen button changes the live scene to Chapter 2")
 	var chapter_two_hud := chapter_two_game.get("hud") as Control
 	var chapter_two_boss := chapter_two_game.get("chapter_boss") as CharacterBody3D
 	var chapter_two_navigation := chapter_two_hud.get_node_or_null("NavigationLabel") as Label
@@ -1234,6 +1248,14 @@ func _run_chapter_flow_test() -> void:
 		push_error("CHAPTER_TWO_TEST_FAILED: chapter-two HUD or boss panel is missing")
 		quit(1)
 		return
+	chapter_two_hud.call("_show_title_screen")
+	var chapter_two_title_button := chapter_two_hud.find_child("ChapterTwoButton", true, false) as Button
+	if not is_instance_valid(chapter_two_title_button) or not chapter_two_title_button.visible or chapter_two_title_button.disabled:
+		push_error("CAMPAIGN_TITLE_ENTRY_TEST_FAILED: unlocked Chapter 2 is not selectable from the title menu")
+		quit(1)
+		return
+	chapter_two_hud.call("_show_pause_menu")
+	print("CAMPAIGN_TITLE_ENTRY_TEST_OK: the unlocked Chapter 2 entry is also visible in the title menu")
 	var chapter_two_player := chapter_two_game.get("player") as CharacterBody3D
 	chapter_two_player.global_position = Vector3(-9.4, 0.05, 6.7)
 	chapter_two_game.call("request_interact")
