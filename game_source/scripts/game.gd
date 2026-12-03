@@ -1048,8 +1048,8 @@ func _spawn_pickups() -> void:
 	_create_pickup("StorageShellCache", "ammo", 24, Vector3(11.3, 0.0, -6.8))
 	_create_pickup("StoragePistolAmmo", "pistol_ammo", 24, Vector3(12.8, 0.0, -10.2))
 	if chapter_id == 2:
-		chapter_pulse_rifle_pickup = _create_pickup("ResearchPulseRifle", "pulse_rifle", 0, Vector3(-11.4, 0.05, 5.6))
-		chapter_acid_guard_pickup = _create_pickup("CryoAcidGuard", "acid_suit", 0, Vector3(11.0, 0.05, 5.8))
+		chapter_pulse_rifle_pickup = _create_pickup("ResearchPulseRifle", "pulse_rifle", 0, Vector3(-13.4, 0.05, 5.1))
+		chapter_acid_guard_pickup = _create_pickup("CryoAcidGuard", "acid_suit", 0, Vector3(13.5, 0.05, 5.1))
 		print("CHAPTER_TWO_EQUIPMENT_SPAWNED: pulse=%s acid_guard=%s" % [str(is_instance_valid(chapter_pulse_rifle_pickup)), str(is_instance_valid(chapter_acid_guard_pickup))])
 
 func _create_pickup(item_name: String, supply_type: String, amount: int, spawn_position: Vector3) -> Area3D:
