@@ -1378,15 +1378,15 @@ func _run_chapter_flow_test() -> void:
 	chapter_two_boss.set("boss_unlocked", true)
 	chapter_two_boss.rotation.y = PI
 	chapter_two_player.global_position = chapter_two_boss.global_position + Vector3(0.0, 0.0, 6.0)
-	var camera := chapter_two_game.get("camera") as Camera3D
+	var chapter_two_camera := chapter_two_game.get("camera") as Camera3D
 	var omega_core_position: Vector3 = chapter_two_boss.call("get_weakpoint_world_position")
-	if not is_instance_valid(camera) or not bool(chapter_two_boss.call("is_weakpoint_hit", omega_core_position)) or bool(chapter_two_boss.call("is_weakpoint_hit", chapter_two_boss.global_position + Vector3(1.0, 0.95, 0.0))):
+	if not is_instance_valid(chapter_two_camera) or not bool(chapter_two_boss.call("is_weakpoint_hit", omega_core_position)) or bool(chapter_two_boss.call("is_weakpoint_hit", chapter_two_boss.global_position + Vector3(1.0, 0.95, 0.0))):
 		push_error("OMEGA_WEAKPOINT_TEST_FAILED: chest core hit region was not detected accurately")
 		quit(1)
 		return
-	camera.current = true
-	camera.global_position = chapter_two_player.global_position + Vector3(0.0, 1.12, 0.0)
-	camera.look_at(omega_core_position, Vector3.UP)
+	chapter_two_camera.current = true
+	chapter_two_camera.global_position = chapter_two_player.global_position + Vector3(0.0, 1.12, 0.0)
+	chapter_two_camera.look_at(omega_core_position, Vector3.UP)
 	chapter_two_player.set("fire_cooldown", 0.0)
 	var pulse_ammo_before := int(chapter_two_player.get("pulse_rifle_ammo"))
 	chapter_two_player.call("request_fire")
