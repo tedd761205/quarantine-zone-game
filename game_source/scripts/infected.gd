@@ -21,6 +21,10 @@ var left_leg: Node3D
 var right_leg: Node3D
 var collision_shape: CollisionShape3D
 var head_collision_shape: CollisionShape3D
+var attack_warning_label: Label3D
+var attack_visual_tween: Tween
+var attack_animation_active: bool = false
+var attack_warning_phase: float = 0.0
 var base_body_color: Color = Color(0.43, 0.58, 0.47)
 var attack_damage: int = 10
 
@@ -162,8 +166,127 @@ func _build_infected_model() -> void:
 	_add_sphere(visual_root, Vector3(-0.10, 0.91, -0.365), Vector3(0.045, 0.045, 0.025), patch)
 	_add_sphere(visual_root, Vector3(0.10, 0.91, -0.365), Vector3(0.045, 0.045, 0.025), patch)
 
+	# A large, high-contrast symbol gives the player a readable attack tell.
+	# The brute uses two marks so its slower, heavier strike is recognizable.
+	attack_warning_label = Label3D.new()
+	attack_warning_label.name = "AttackWarning"
+	attack_warning_label.text = "!!" if variant == "brute" else "!"
+	attack_warning_label.font_size = 104
+	attack_warning_label.pixel_size = 0.005
+	attack_warning_label.outline_size = 10
+	attack_warning_label.modulate = Color(1.0, 0.30, 0.08, 0.0)
+	attack_warning_label.position = Vector3(0.0, 2.72, 0.0)
+	attack_warning_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	attack_warning_label.visible = false
+	visual_root.add_child(attack_warning_label)
+
+func _get_attack_start_range() -> float:
+	match variant:
+		"runner":
+			return 1.48
+		"brute":
+			return 1.62
+		_:
+			return 1.34
+
+func _get_attack_reach() -> float:
+	match variant:
+		"runner":
+			return 1.72
+		"brute":
+			return 2.02
+		_:
+			return 1.58
+
+func _get_attack_windup_duration() -> float:
+	match variant:
+		"runner":
+			return 0.28
+		"brute":
+			return 0.88
+		_:
+			return 0.55
+
+func _get_attack_cooldown_duration() -> float:
+	match variant:
+		"runner":
+			return 1.08
+		"brute":
+			return 2.10
+		_:
+			return 1.52
+
+func _begin_attack_windup() -> void:
+	if is_dying or stagger_timer > 0.0 or attack_timer > 0.0 or attack_windup > 0.0:
+		return
+	attack_timer = _get_attack_cooldown_duration()
+	attack_windup = _get_attack_windup_duration()
+	attack_warning_phase = 0.0
+	if is_instance_valid(attack_warning_label):
+		attack_warning_label.visible = true
+		attack_warning_label.scale = Vector3.ONE
+	_play_attack_animation()
+
+func _cancel_attack_windup() -> void:
+	attack_windup = 0.0
+	if is_instance_valid(attack_warning_label):
+		attack_warning_label.visible = false
+	if is_instance_valid(attack_visual_tween):
+		attack_visual_tween.kill()
+	attack_animation_active = false
+	if is_instance_valid(left_arm):
+		left_arm.rotation.x = 0.0
+	if is_instance_valid(right_arm):
+		right_arm.rotation.x = 0.0
+
+func _resolve_attack() -> void:
+	if is_instance_valid(attack_warning_label):
+		attack_warning_label.visible = false
+	if not is_instance_valid(player) or int(player.get("health")) <= 0:
+		return
+	var to_player := player.global_position - global_position
+	to_player.y = 0.0
+	if to_player.length() > _get_attack_reach():
+		return
+	if variant == "runner" and to_player.length_squared() > 0.01:
+		var pounce := to_player.normalized() * 3.7
+		velocity.x = pounce.x
+		velocity.z = pounce.z
+	player.call("take_damage", attack_damage)
+
+func _play_attack_animation() -> void:
+	if is_instance_valid(attack_visual_tween):
+		attack_visual_tween.kill()
+	attack_animation_active = true
+	attack_visual_tween = create_tween()
+	if variant == "brute":
+		attack_visual_tween.tween_property(right_arm, "rotation:x", -1.32, 0.38)
+		attack_visual_tween.parallel().tween_property(left_arm, "rotation:x", -1.32, 0.38)
+		attack_visual_tween.tween_property(right_arm, "rotation:x", 0.42, 0.14)
+		attack_visual_tween.parallel().tween_property(left_arm, "rotation:x", 0.42, 0.14)
+		attack_visual_tween.tween_property(right_arm, "rotation:x", 0.0, 0.30)
+		attack_visual_tween.parallel().tween_property(left_arm, "rotation:x", 0.0, 0.30)
+	elif variant == "runner":
+		attack_visual_tween.tween_property(right_arm, "rotation:x", -1.55, 0.09)
+		attack_visual_tween.tween_property(right_arm, "rotation:x", 0.0, 0.20)
+	else:
+		attack_visual_tween.tween_property(right_arm, "rotation:x", -1.20, 0.20)
+		attack_visual_tween.tween_property(right_arm, "rotation:x", 0.0, 0.30)
+	attack_visual_tween.finished.connect(func(): attack_animation_active = false)
+
+func _update_attack_warning(delta: float) -> void:
+	if not is_instance_valid(attack_warning_label) or attack_windup <= 0.0:
+		return
+	attack_warning_phase += delta * (15.0 if variant == "runner" else (7.5 if variant == "brute" else 10.0))
+	var duration := maxf(0.01, _get_attack_windup_duration())
+	var urgency := clampf(1.0 - attack_windup / duration, 0.0, 1.0)
+	var pulse := 1.0 + absf(sin(attack_warning_phase)) * (0.12 + urgency * 0.22)
+	attack_warning_label.scale = Vector3.ONE * pulse
+	attack_warning_label.modulate = Color(1.0, lerpf(0.62, 0.12, urgency), 0.06, 0.88 + urgency * 0.12)
+
 func _physics_process(delta: float) -> void:
 	if is_dying or not is_instance_valid(player) or int(player.get("health")) <= 0:
+		_cancel_attack_windup()
 		return
 
 	attack_timer = maxf(0.0, attack_timer - delta)
@@ -171,30 +294,38 @@ func _physics_process(delta: float) -> void:
 	var to_player := player.global_position - global_position
 	to_player.y = 0.0
 	var distance := to_player.length()
+	var attack_range := _get_attack_start_range()
 
-	if stagger_timer <= 0.0 and distance > 1.32:
+	if stagger_timer > 0.0:
+		if attack_windup > 0.0:
+			_cancel_attack_windup()
+		velocity.x = move_toward(velocity.x, 0.0, move_speed * 8.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, move_speed * 8.0 * delta)
+	elif attack_windup > 0.0:
+		# Once the warning starts, the infected commits to the strike rather
+		# than sliding around. The player can still evade beyond its reach.
+		velocity.x = move_toward(velocity.x, 0.0, move_speed * 8.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, move_speed * 8.0 * delta)
+	elif distance > attack_range:
 		var direction := to_player.normalized()
 		velocity.x = direction.x * move_speed
 		velocity.z = direction.z * move_speed
 		rotation.y = lerp_angle(rotation.y, atan2(direction.x, -direction.z), 7.0 * delta)
-	elif distance <= 1.32:
+	else:
 		velocity.x = move_toward(velocity.x, 0.0, move_speed * 7.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, move_speed * 7.0 * delta)
-		if attack_timer <= 0.0 and attack_windup <= 0.0:
-			attack_timer = 1.35 if variant != "brute" else 1.65
-			attack_windup = 0.42 if variant != "brute" else 0.62
-			if is_instance_valid(right_arm):
-				var attack_tween := create_tween()
-				attack_tween.tween_property(right_arm, "rotation:x", -1.25, 0.18)
-				attack_tween.tween_property(right_arm, "rotation:x", 0.0, 0.34)
-	else:
-		velocity.x = move_toward(velocity.x, 0.0, move_speed * 4.0 * delta)
-		velocity.z = move_toward(velocity.z, 0.0, move_speed * 4.0 * delta)
+		rotation.y = lerp_angle(rotation.y, atan2(to_player.x, -to_player.z), 9.0 * delta)
+		if attack_timer <= 0.0:
+			_begin_attack_windup()
 
 	if attack_windup > 0.0:
-		attack_windup = maxf(0.0, attack_windup - delta)
-		if attack_windup <= 0.0 and distance <= 1.75 and is_instance_valid(player):
-			player.call("take_damage", attack_damage)
+		if distance > _get_attack_reach():
+			_cancel_attack_windup()
+		else:
+			attack_windup = maxf(0.0, attack_windup - delta)
+			if attack_windup <= 0.0:
+				_resolve_attack()
+	_update_attack_warning(delta)
 
 	if not is_on_floor():
 		velocity.y -= gravity * delta
@@ -214,9 +345,9 @@ func _animate_infected(delta: float) -> void:
 		left_leg.rotation.x = stride
 	if is_instance_valid(right_leg):
 		right_leg.rotation.x = -stride
-	if is_instance_valid(left_arm) and stagger_timer <= 0.0:
+	if is_instance_valid(left_arm) and stagger_timer <= 0.0 and not attack_animation_active:
 		left_arm.rotation.x = -stride * 0.7
-	if is_instance_valid(right_arm) and stagger_timer <= 0.0:
+	if is_instance_valid(right_arm) and stagger_timer <= 0.0 and not attack_animation_active:
 		right_arm.rotation.x = stride * 0.7
 	if is_instance_valid(head_pivot):
 		head_pivot.rotation.z = sin(walk_phase * 0.5) * 0.045
@@ -225,6 +356,8 @@ func take_hit(damage: int, headshot: bool = false) -> void:
 	if is_dying:
 		return
 	health -= damage
+	if attack_windup > 0.0:
+		_cancel_attack_windup()
 	stagger_timer = 0.46 if headshot else 0.24
 	if headshot:
 		_show_headshot_callout()
