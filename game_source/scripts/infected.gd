@@ -162,7 +162,7 @@ func _build_infected_model() -> void:
 		shambler_patch.name = "VariantIdentity"
 		var leaf_pin := _add_sphere(visual_root, Vector3(0.0, 1.13, -0.452), Vector3(0.09, 0.12, 0.025), patch)
 		leaf_pin.name = "ShamblerLeafPin"
-		variant_mark = shambler_patch)
+		variant_mark = shambler_patch
 
 	# Short plush arms with mitten-like hands, replacing the old skeletal claws.
 	left_arm = _make_limb_pivot(Vector3(-torso_radius - 0.015, 1.25, 0.0))
