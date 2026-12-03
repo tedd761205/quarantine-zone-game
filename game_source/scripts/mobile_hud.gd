@@ -31,6 +31,10 @@ var title_action_buttons: Array[Button] = []
 var controls_back_button: Button
 var difficulty_row: HBoxContainer
 var difficulty_option: OptionButton
+var boss_panel: PanelContainer
+var boss_name_label: Label
+var boss_phase_label: Label
+var boss_health_bar: ProgressBar
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -85,6 +89,7 @@ func _ready() -> void:
 	feedback_label = _make_label(Vector2(24.0, 178.0), 17, Color(1.0, 0.72, 0.46))
 	feedback_label.custom_minimum_size = Vector2(620.0, 28.0)
 	add_child(feedback_label)
+	_build_boss_health_panel()
 
 	end_label = Label.new()
 	_apply_control_font(end_label)
@@ -132,6 +137,91 @@ func _ready() -> void:
 	_build_backpack_panel()
 	_build_pause_overlay()
 	set_process(true)
+
+func _build_boss_health_panel() -> void:
+	boss_panel = PanelContainer.new()
+	boss_panel.name = "BossHealthPanel"
+	boss_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var panel_width := minf(360.0, maxf(260.0, get_viewport_rect().size.x - 40.0))
+	var panel_top := 266.0 if get_viewport_rect().size.x < 980.0 and not DisplayServer.is_touchscreen_available() else 214.0
+	boss_panel.position = Vector2(20.0, panel_top)
+	boss_panel.size = Vector2(panel_width, 76.0)
+	boss_panel.custom_minimum_size = Vector2(panel_width, 76.0)
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.025, 0.035, 0.032, 0.88)
+	panel_style.border_color = Color(0.82, 0.56, 0.22, 0.92)
+	panel_style.set_border_width_all(1)
+	panel_style.set_corner_radius_all(8)
+	panel_style.content_margin_left = 12.0
+	panel_style.content_margin_right = 12.0
+	panel_style.content_margin_top = 7.0
+	panel_style.content_margin_bottom = 7.0
+	boss_panel.add_theme_stylebox_override("panel", panel_style)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 5)
+	boss_panel.add_child(column)
+	var header := HBoxContainer.new()
+	column.add_child(header)
+	boss_name_label = Label.new()
+	_apply_control_font(boss_name_label)
+	boss_name_label.text = "BOSS  /  病房統領"
+	boss_name_label.add_theme_font_size_override("font_size", 15)
+	boss_name_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.52))
+	boss_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(boss_name_label)
+	boss_phase_label = Label.new()
+	_apply_control_font(boss_phase_label)
+	boss_phase_label.text = "第一階段"
+	boss_phase_label.add_theme_font_size_override("font_size", 13)
+	boss_phase_label.add_theme_color_override("font_color", Color(1.0, 0.72, 0.60))
+	header.add_child(boss_phase_label)
+	boss_health_bar = ProgressBar.new()
+	boss_health_bar.name = "BossHealthBar"
+	boss_health_bar.min_value = 0.0
+	boss_health_bar.max_value = 100.0
+	boss_health_bar.value = 100.0
+	boss_health_bar.show_percentage = false
+	boss_health_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	boss_health_bar.custom_minimum_size = Vector2(220.0, 16.0)
+	var bar_background := StyleBoxFlat.new()
+	bar_background.bg_color = Color(0.16, 0.18, 0.17, 0.95)
+	bar_background.set_corner_radius_all(4)
+	var bar_fill := StyleBoxFlat.new()
+	bar_fill.bg_color = Color(0.78, 0.17, 0.11, 1.0)
+	bar_fill.set_corner_radius_all(4)
+	boss_health_bar.add_theme_stylebox_override("background", bar_background)
+	boss_health_bar.add_theme_stylebox_override("fill", bar_fill)
+	column.add_child(boss_health_bar)
+	boss_panel.visible = false
+	add_child(boss_panel)
+
+func _boss_phase_name(phase: int) -> String:
+	match phase:
+		2:
+			return "第二階段・衝鋒"
+		3:
+			return "最終階段・狂暴"
+		_:
+			return "第一階段・震地"
+
+func show_boss_health(boss_name: String, health: int, max_health: int, phase: int) -> void:
+	if not is_instance_valid(boss_panel):
+		return
+	boss_panel.visible = true
+	update_boss_health(boss_name, health, max_health, phase)
+
+func update_boss_health(boss_name: String, health: int, max_health: int, phase: int) -> void:
+	if is_instance_valid(boss_name_label):
+		boss_name_label.text = "BOSS  /  " + boss_name
+	if is_instance_valid(boss_phase_label):
+		boss_phase_label.text = _boss_phase_name(phase)
+	if is_instance_valid(boss_health_bar):
+		boss_health_bar.max_value = maxf(1.0, float(max_health))
+		boss_health_bar.value = clampf(float(health), 0.0, boss_health_bar.max_value)
+
+func hide_boss_health() -> void:
+	if is_instance_valid(boss_panel):
+		boss_panel.visible = false
 
 func _apply_ui_font() -> void:
 	# Use a static Regular font and assign it directly to each text control.
