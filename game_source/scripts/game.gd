@@ -493,6 +493,20 @@ func request_interact() -> void:
 				_restore_emergency_power()
 				var intro_message := "發電機啟動！病房統領甦醒 — Boss 戰開始！注意紅色警戒圈" if chapter_id == 1 else "淨化核心啟動！實驗體 Ω 甦醒 — Boss 戰開始！留意綠色腐蝕警戒區與胸前核心弱點"
 				_set_feedback(intro_message, 3.8)
+		"special_equipment":
+			var equipment_node := point.get("node") as Area3D
+			var equipment_type := String(point.get("supply_type", ""))
+			if is_instance_valid(equipment_node) and is_instance_valid(player) and player.has_method("apply_supply"):
+				var equipment_accepted := bool(player.call("apply_supply", equipment_type, 0))
+				if equipment_accepted:
+					interaction_points[nearest_index]["used"] = true
+					equipment_node.set("collected", true)
+					equipment_node.monitoring = false
+					equipment_node.remove_from_group("pickups")
+					equipment_node.queue_free()
+					var equipment_feedback := "已取得電磁步槍：按 4 或 Q 切換，R 更換能量匣" if equipment_type == "pulse_rifle" else "防腐蝕模組已裝備：Ω 腐蝕液傷害降低 50%"
+					_set_feedback(equipment_feedback, 3.0)
+					_update_backpack_hud()
 		"boss_reward":
 			if boss_reward_available and not boss_reward_claimed:
 				boss_reward_available = false
@@ -1049,8 +1063,12 @@ func _spawn_pickups() -> void:
 	_create_pickup("StoragePistolAmmo", "pistol_ammo", 24, Vector3(12.8, 0.0, -10.2))
 	if chapter_id == 2:
 		chapter_pulse_rifle_pickup = _create_pickup("ResearchPulseRifle", "pulse_rifle", 0, Vector3(-13.4, 0.05, 5.1))
+		chapter_pulse_rifle_pickup.set("auto_collect", false)
+		interaction_points.append({"type": "special_equipment", "supply_type": "pulse_rifle", "prompt": "領取電磁步槍", "position": chapter_pulse_rifle_pickup.global_position, "node": chapter_pulse_rifle_pickup, "used": false})
 		chapter_acid_guard_pickup = _create_pickup("CryoAcidGuard", "acid_suit", 0, Vector3(13.5, 0.05, 5.1))
-		print("CHAPTER_TWO_EQUIPMENT_SPAWNED: pulse=%s acid_guard=%s" % [str(is_instance_valid(chapter_pulse_rifle_pickup)), str(is_instance_valid(chapter_acid_guard_pickup))])
+		chapter_acid_guard_pickup.set("auto_collect", false)
+		interaction_points.append({"type": "special_equipment", "supply_type": "acid_suit", "prompt": "裝備防腐蝕模組", "position": chapter_acid_guard_pickup.global_position, "node": chapter_acid_guard_pickup, "used": false})
+		print("CHAPTER_TWO_EQUIPMENT_SPAWNED: pulse=%s acid_guard=%s (manual interaction)" % [str(is_instance_valid(chapter_pulse_rifle_pickup)), str(is_instance_valid(chapter_acid_guard_pickup))])
 
 func _create_pickup(item_name: String, supply_type: String, amount: int, spawn_position: Vector3) -> Area3D:
 	var pickup := Area3D.new()
