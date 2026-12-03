@@ -248,6 +248,70 @@ func _run_chapter_flow_test() -> void:
 	ai_test_enemy.set_physics_process(ai_original_physics)
 	print("INFECTED_REACTION_TEST_OK: unique class markings plus different hit recoil and death falls; live hit reaction confirmed")
 
+	var pack_members := get_nodes_in_group("infected")
+	var seen_pack_slots: Dictionary = {}
+	var pack_targets: Array[Vector3] = []
+	for member_node in pack_members:
+		var member := member_node as CharacterBody3D
+		if not is_instance_valid(member) or bool(member.get("is_dying")):
+			continue
+		var slot_index := int(member.get("pack_slot_index"))
+		if seen_pack_slots.has(slot_index):
+			push_error("INFECTED_PACK_TEST_FAILED: two infected share pack slot %d" % slot_index)
+			quit(1)
+			return
+		seen_pack_slots[slot_index] = true
+		pack_targets.append(member.call("_get_pack_slot_target") as Vector3)
+	for first_index in range(pack_targets.size()):
+		for second_index in range(first_index + 1, pack_targets.size()):
+			if pack_targets[first_index].distance_to(pack_targets[second_index]) < 1.0:
+				push_error("INFECTED_PACK_TEST_FAILED: pack approach slots overlap")
+				quit(1)
+				return
+	if pack_members.size() < 3 or seen_pack_slots.size() != pack_members.size():
+		push_error("INFECTED_PACK_TEST_FAILED: pack slot assignment is incomplete")
+		quit(1)
+		return
+
+	var saved_attack_states: Array[Dictionary] = []
+	for member_node in pack_members:
+		var member := member_node as CharacterBody3D
+		if not is_instance_valid(member) or member == ai_test_enemy:
+			continue
+		saved_attack_states.append({
+			"enemy": member,
+			"windup": float(member.get("attack_windup")),
+			"recovery": float(member.get("attack_recovery_timer"))
+		})
+		member.set("attack_windup", 0.0)
+		member.set("attack_recovery_timer", 0.0)
+	if saved_attack_states.is_empty():
+		push_error("INFECTED_PACK_TEST_FAILED: no second infected available for attack pacing test")
+		quit(1)
+		return
+	var gate_enemy := saved_attack_states[0]["enemy"] as CharacterBody3D
+	gate_enemy.set("attack_windup", 0.5)
+	if bool(ai_test_enemy.call("_can_start_group_attack")):
+		push_error("INFECTED_PACK_TEST_FAILED: an infected began an attack while another was winding up")
+		quit(1)
+		return
+	gate_enemy.set("attack_windup", 0.0)
+	gate_enemy.set("attack_recovery_timer", 0.5)
+	if bool(ai_test_enemy.call("_can_start_group_attack")):
+		push_error("INFECTED_PACK_TEST_FAILED: group recovery window did not stagger the next attack")
+		quit(1)
+		return
+	gate_enemy.set("attack_recovery_timer", 0.0)
+	for saved_state in saved_attack_states:
+		var restored_enemy := saved_state["enemy"] as CharacterBody3D
+		restored_enemy.set("attack_windup", saved_state["windup"])
+		restored_enemy.set("attack_recovery_timer", saved_state["recovery"])
+	if not bool(ai_test_enemy.call("_can_start_group_attack")):
+		push_error("INFECTED_PACK_TEST_FAILED: attack did not become available after group recovery ended")
+		quit(1)
+		return
+	print("INFECTED_PACK_TEST_OK: unique surround slots, body spacing, and one-at-a-time attack recovery confirmed")
+
 	# Verify the live navigation hint follows every mission stage and points to a target.
 	var navigation_label := hud_control.get_node_or_null("NavigationLabel") as Label
 	if not is_instance_valid(navigation_label):
