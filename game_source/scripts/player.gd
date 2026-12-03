@@ -1116,7 +1116,6 @@ func _fire_weapon() -> void:
 				var final_damage := int(damage_by_enemy[target_id])
 				if is_headshot:
 					final_damage *= 2
-					headshots_hit += 1
 					last_shot_headshot_count += 1
 				target.call("take_hit", final_damage, is_headshot)
 				last_shot_hit_count += 1
