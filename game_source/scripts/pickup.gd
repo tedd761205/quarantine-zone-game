@@ -27,6 +27,10 @@ func _ready() -> void:
 	add_child(visual_root)
 	if supply_type == "medkit":
 		_build_medkit()
+	elif supply_type == "pulse_rifle":
+		_build_pulse_rifle_pickup()
+	elif supply_type == "acid_suit":
+		_build_acid_suit_pickup()
 	else:
 		_build_ammo_cache()
 	body_entered.connect(_on_body_entered)
@@ -78,6 +82,24 @@ func _build_ammo_cache() -> void:
 		visual_root.add_child(bullet)
 	_add_label("PISTOL AMMO" if supply_type == "pistol_ammo" else "SHOTGUN AMMO", Color(0.93, 0.84, 0.58))
 	_add_glow(Color(0.70, 0.80, 0.32))
+
+func _build_pulse_rifle_pickup() -> void:
+	var receiver := _material(Color(0.035, 0.09, 0.13), Color(0.05, 0.45, 0.72), true)
+	var energy := _material(Color(0.16, 0.88, 0.96), Color(0.12, 0.95, 1.0))
+	_add_box("Pulse rifle case", Vector3(0.82, 0.30, 0.54), Vector3.ZERO, receiver)
+	_add_box("Energy rail", Vector3(0.12, 0.10, 0.68), Vector3(0.0, 0.19, -0.04), energy)
+	_add_box("Emitter", Vector3(0.22, 0.12, 0.12), Vector3(0.0, 0.04, -0.34), energy)
+	_add_label("電磁步槍  /  EMP", Color(0.52, 0.95, 1.0))
+	_add_glow(Color(0.12, 0.78, 1.0))
+
+func _build_acid_suit_pickup() -> void:
+	var shell := _material(Color(0.10, 0.22, 0.27), Color(0.035, 0.18, 0.20), true)
+	var seal := _material(Color(0.22, 0.88, 0.76), Color(0.08, 0.85, 0.70))
+	_add_box("Suit module case", Vector3(0.70, 0.48, 0.46), Vector3.ZERO, shell)
+	_add_box("Protection seal", Vector3(0.42, 0.31, 0.08), Vector3(0.0, 0.04, -0.25), seal)
+	_add_box("Shield core", Vector3(0.12, 0.24, 0.10), Vector3(0.0, 0.04, -0.31), seal)
+	_add_label("防腐蝕模組  /  ACID GUARD", Color(0.55, 1.0, 0.82))
+	_add_glow(Color(0.14, 0.95, 0.72))
 
 func _material(color: Color, emission_color: Color, metallic: bool = false) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
@@ -139,6 +161,12 @@ func try_collect_from_player(body: Node) -> void:
 	elif supply_type == "pistol_ammo" and int(body.get("pistol_reserve_ammo")) >= 72:
 		resource_full = true
 		notice = "PISTOL AMMO FULL"
+	elif supply_type == "pulse_rifle" and bool(body.get("has_pulse_rifle")):
+		resource_full = true
+		notice = "電磁步槍已取得"
+	elif supply_type == "acid_suit" and bool(body.get("has_acid_suit")):
+		resource_full = true
+		notice = "防腐蝕模組已裝備"
 
 	if resource_full:
 		if not full_notice_shown:
