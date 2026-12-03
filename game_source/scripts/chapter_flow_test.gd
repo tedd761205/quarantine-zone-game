@@ -213,6 +213,41 @@ func _run_chapter_flow_test() -> void:
 	ai_test_enemy.set_physics_process(ai_original_physics)
 	print("INFECTED_AI_TEST_OK: readable attack warning, distinct runner/shambler/brute timings, and hit interruption confirmed")
 
+	var variant_identity := ai_test_enemy.find_child("VariantIdentity", true, false) as MeshInstance3D
+	if not is_instance_valid(variant_identity) or not is_instance_valid(ai_test_enemy.get("variant_mark")):
+		push_error("INFECTED_VARIANT_TEST_FAILED: unique visual identity mark is missing")
+		quit(1)
+		return
+	var runner_death_profile: Dictionary
+	var shambler_death_profile: Dictionary
+	var brute_death_profile: Dictionary
+	var ai_saved_variant: String = str(ai_test_enemy.get("variant"))
+	ai_test_enemy.set("variant", "runner")
+	runner_death_profile = ai_test_enemy.call("_get_death_animation_profile")
+	var runner_hit_profile: Dictionary = ai_test_enemy.call("_get_hit_reaction_profile", false)
+	ai_test_enemy.set("variant", "shambler")
+	shambler_death_profile = ai_test_enemy.call("_get_death_animation_profile")
+	var shambler_hit_profile: Dictionary = ai_test_enemy.call("_get_hit_reaction_profile", false)
+	ai_test_enemy.set("variant", "brute")
+	brute_death_profile = ai_test_enemy.call("_get_death_animation_profile")
+	var brute_hit_profile: Dictionary = ai_test_enemy.call("_get_hit_reaction_profile", false)
+	ai_test_enemy.set("variant", ai_saved_variant)
+	if runner_death_profile["rotation"].is_equal_approx(shambler_death_profile["rotation"]) or shambler_death_profile["rotation"].is_equal_approx(brute_death_profile["rotation"]) or runner_hit_profile["rotation"].is_equal_approx(brute_hit_profile["rotation"]) or runner_death_profile["duration"] == brute_death_profile["duration"]:
+		push_error("INFECTED_ANIMATION_TEST_FAILED: variant-specific hit and death poses are not distinct")
+		quit(1)
+		return
+	ai_test_enemy.set("health", maxi(20, ai_original_health))
+	ai_test_enemy.call("take_hit", 1, false)
+	var live_visual_root := ai_test_enemy.get("visual_root") as Node3D
+	if not is_instance_valid(live_visual_root) or live_visual_root.rotation.is_equal_approx(Vector3.ZERO) or not is_instance_valid(ai_test_enemy.get("hit_reaction_tween")):
+		push_error("INFECTED_HIT_REACTION_TEST_FAILED: hit did not trigger a visible body reaction")
+		quit(1)
+		return
+	ai_test_enemy.set("health", ai_original_health)
+	ai_test_enemy.set("stagger_timer", 0.0)
+	ai_test_enemy.set_physics_process(ai_original_physics)
+	print("INFECTED_REACTION_TEST_OK: unique class markings plus different hit recoil and death falls; live hit reaction confirmed")
+
 	# Verify the live navigation hint follows every mission stage and points to a target.
 	var navigation_label := hud_control.get_node_or_null("NavigationLabel") as Label
 	if not is_instance_valid(navigation_label):
