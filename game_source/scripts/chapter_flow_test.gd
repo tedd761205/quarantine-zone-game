@@ -1265,7 +1265,6 @@ func _run_chapter_flow_test() -> void:
 		push_error("CHAPTER_TWO_GEAR_TEST_FAILED: electromagnetic rifle or acid guard pickup did not spawn")
 		quit(1)
 		return
-	chapter_two_player.call("try_collect_from_player", chapter_two_player) if chapter_two_player.has_method("try_collect_from_player") else null
 	pulse_pickup.call("try_collect_from_player", chapter_two_player)
 	acid_suit_pickup.call("try_collect_from_player", chapter_two_player)
 	if not bool(chapter_two_player.get("has_pulse_rifle")) or int(chapter_two_player.get("pulse_rifle_ammo")) != 12 or int(chapter_two_player.get("pulse_rifle_reserve_ammo")) != 36 or not bool(chapter_two_player.get("has_acid_suit")) or not is_instance_valid(chapter_two_player.find_child("AntiCorrosionModule", true, false)):
@@ -1306,8 +1305,8 @@ func _run_chapter_flow_test() -> void:
 	chapter_two_player.global_position = omega_acid_target + Vector3(0.0, 0.0, 1.0)
 	chapter_two_boss.set("boss_acid_tick_timer", 0.0)
 	chapter_two_boss.call("_update_omega_acid_pool", 0.01)
-	if int(chapter_two_player.get("health")) != 93:
-		push_error("OMEGA_DAMAGE_TEST_FAILED: player inside acid pool did not receive 7 damage")
+	if int(chapter_two_player.get("health")) != 96:
+		push_error("OMEGA_DAMAGE_TEST_FAILED: acid guard did not reduce 7 acid damage to 4")
 		quit(1)
 		return
 	chapter_two_player.set("health", 100)
@@ -1337,12 +1336,74 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 	chapter_two_boss.call("_cancel_attack_windup")
+
+	# The suit mitigates only corrosive damage; ordinary infected attacks remain unchanged.
+	chapter_two_player.set("health", 100)
+	chapter_two_player.call("take_acid_damage", 10)
+	if int(chapter_two_player.get("health")) != 95:
+		push_error("ACID_GUARD_TEST_FAILED: equipped module did not reduce 10 acid damage to 5")
+		quit(1)
+		return
+	chapter_two_player.set("health", 100)
+	chapter_two_player.call("take_damage", 10)
+	if int(chapter_two_player.get("health")) != 90:
+		push_error("ACID_GUARD_TEST_FAILED: acid protection incorrectly reduced normal damage")
+		quit(1)
+		return
+	print("ACID_GUARD_TEST_OK: acid damage is reduced by 50 percent while normal damage is unchanged")
+
+	# Switch to the unlocked fourth weapon and test its magazine reload.
+	chapter_two_player.call("switch_weapon", "pulse_rifle")
+	for frame in range(60):
+		if not bool(chapter_two_player.get("is_switching_weapon")):
+			break
+		await process_frame
+	var pulse_visual := chapter_two_player.get("pulse_rifle_visual") as Node3D
+	if String(chapter_two_player.get("current_weapon")) != "pulse_rifle" or not is_instance_valid(pulse_visual) or not pulse_visual.visible or bool((chapter_two_player.get("gun_visual") as Node3D).visible):
+		push_error("PULSE_RIFLE_TEST_FAILED: fourth weapon did not switch in and display correctly")
+		quit(1)
+		return
+	chapter_two_player.set("pulse_rifle_ammo", 10)
+	chapter_two_player.set("pulse_rifle_reserve_ammo", 8)
+	chapter_two_player.call("reload_weapon")
+	await create_timer(1.05).timeout
+	if int(chapter_two_player.get("pulse_rifle_ammo")) != 12 or int(chapter_two_player.get("pulse_rifle_reserve_ammo")) != 6 or bool(chapter_two_player.get("is_reloading")):
+		push_error("PULSE_RIFLE_TEST_FAILED: energy magazine did not reload to 12/12")
+		quit(1)
+		return
+
+	# Aim a real pulse-rifle ray at the Omega's front chest core and confirm the bonus damage.
+	chapter_two_boss.set("health", int(chapter_two_boss.get("max_health")))
+	chapter_two_boss.set("boss_phase", 1)
+	chapter_two_boss.set("boss_unlocked", true)
+	chapter_two_boss.rotation.y = PI
+	chapter_two_player.global_position = chapter_two_boss.global_position + Vector3(0.0, 0.0, 6.0)
+	var camera := chapter_two_game.get("camera") as Camera3D
+	var omega_core_position: Vector3 = chapter_two_boss.call("get_weakpoint_world_position")
+	if not is_instance_valid(camera) or not bool(chapter_two_boss.call("is_weakpoint_hit", omega_core_position)) or bool(chapter_two_boss.call("is_weakpoint_hit", chapter_two_boss.global_position + Vector3(1.0, 0.95, 0.0))):
+		push_error("OMEGA_WEAKPOINT_TEST_FAILED: chest core hit region was not detected accurately")
+		quit(1)
+		return
+	camera.current = true
+	camera.global_position = chapter_two_player.global_position + Vector3(0.0, 1.12, 0.0)
+	camera.look_at(omega_core_position, Vector3.UP)
+	chapter_two_player.set("fire_cooldown", 0.0)
+	var pulse_ammo_before := int(chapter_two_player.get("pulse_rifle_ammo"))
+	chapter_two_player.call("request_fire")
+	if int(chapter_two_boss.get("health")) != int(chapter_two_boss.get("max_health")) - 24 or int(chapter_two_player.get("pulse_rifle_ammo")) != pulse_ammo_before - 1 or int(chapter_two_player.get("last_shot_hit_count")) != 1:
+		push_error("OMEGA_WEAKPOINT_TEST_FAILED: pulse rifle did not land a 24-damage core shot")
+		quit(1)
+		return
+	print("PULSE_RIFLE_TEST_OK: unlocked fourth weapon switches, fires and reloads its energy magazine")
+	print("OMEGA_WEAKPOINT_TEST_OK: aimed electromagnetic core shot deals double damage")
+
 	print("OMEGA_VISUAL_TEST_OK: Omega has a unique glowing core, sample vials and no commander rally badge")
 	print("OMEGA_ATTACK_TEST_OK: phase one acid warning creates a timed, avoidable corrosion pool")
 	print("OMEGA_DAMAGE_TEST_OK: acid damages inside its radius and misses outside it")
 	print("OMEGA_PHASE_TEST_OK: phase two charges and phase three alternates back to acid")
 
-	print("CHAPTER_TWO_TEST_OK: research-lab map, story objects and unique Omega combat initialized")
+	print("CHAPTER_TWO_GEAR_TEST_OK: chapter-only rifle and acid guard pickups unlock and appear in backpack")
+	print("CHAPTER_TWO_TEST_OK: research-lab map, story objects, equipment progression and unique Omega combat initialized")
 	print("CHAPTER_TEST_STAGE: complete")
 	chapter_two_game.queue_free()
 	await process_frame
