@@ -1267,8 +1267,10 @@ func _run_chapter_flow_test() -> void:
 		return
 	var pulse_pickup := pulse_pickup_node as Area3D
 	var acid_suit_pickup := acid_suit_pickup_node as Area3D
-	pulse_pickup.call("try_collect_from_player", chapter_two_player)
-	acid_suit_pickup.call("try_collect_from_player", chapter_two_player)
+	chapter_two_player.global_position = pulse_pickup.global_position + Vector3(0.0, 0.0, 2.0)
+	chapter_two_game.call("request_interact")
+	chapter_two_player.global_position = acid_suit_pickup.global_position + Vector3(0.0, 0.0, 2.0)
+	chapter_two_game.call("request_interact")
 	if not bool(chapter_two_player.get("has_pulse_rifle")) or int(chapter_two_player.get("pulse_rifle_ammo")) != 12 or int(chapter_two_player.get("pulse_rifle_reserve_ammo")) != 36 or not bool(chapter_two_player.get("has_acid_suit")) or not is_instance_valid(chapter_two_player.find_child("AntiCorrosionModule", true, false)):
 		push_error("CHAPTER_TWO_GEAR_TEST_FAILED: weapon unlock/ammo or acid protection equipment did not apply")
 		quit(1)
