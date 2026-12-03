@@ -21,6 +21,17 @@ func _run_chapter_flow_test() -> void:
 	current_scene = game
 	await process_frame
 	print("CHAPTER_TEST_STAGE: game ready")
+	var hospital_floor_holder := game.get_node_or_null("Hospital floor")
+	var hospital_wall_holder := game.get_node_or_null("Outer west wall")
+	var hospital_floor_mesh := hospital_floor_holder.get_child(0) as MeshInstance3D if is_instance_valid(hospital_floor_holder) else null
+	var hospital_wall_mesh := hospital_wall_holder.get_child(0) as MeshInstance3D if is_instance_valid(hospital_wall_holder) else null
+	var hospital_floor_material := hospital_floor_mesh.material_override as StandardMaterial3D if is_instance_valid(hospital_floor_mesh) else null
+	var hospital_wall_material := hospital_wall_mesh.material_override as StandardMaterial3D if is_instance_valid(hospital_wall_mesh) else null
+	if not is_instance_valid(hospital_floor_material) or not is_instance_valid(hospital_wall_material) or hospital_floor_material.albedo_texture == null or hospital_floor_material.normal_texture == null or hospital_wall_material.albedo_texture == null or hospital_wall_material.normal_texture == null:
+		push_error("HOSPITAL_PBR_ARCHITECTURE_TEST_FAILED: tiled floor and painted plaster wall must both use imported albedo and normal textures")
+		quit(1)
+		return
+	print("HOSPITAL_PBR_ARCHITECTURE_TEST_OK: floor tiles and painted plaster walls use CC0 PBR albedo and normal maps")
 	var hospital_model_nodes := get_nodes_in_group("environment_asset")
 	var has_hospital_gurney := false
 	var has_medical_cart := false
@@ -1258,6 +1269,17 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 	print("CAMPAIGN_ENTRY_TRANSITION_TEST_OK: pressing the real victory-screen button changes the live scene to Chapter 2")
+	var lab_floor_holder := chapter_two_game.get_node_or_null("Underground lab floor")
+	var lab_wall_holder := chapter_two_game.get_node_or_null("Lab west bulkhead")
+	var lab_floor_mesh := lab_floor_holder.get_child(0) as MeshInstance3D if is_instance_valid(lab_floor_holder) else null
+	var lab_wall_mesh := lab_wall_holder.get_child(0) as MeshInstance3D if is_instance_valid(lab_wall_holder) else null
+	var lab_floor_material := lab_floor_mesh.material_override as StandardMaterial3D if is_instance_valid(lab_floor_mesh) else null
+	var lab_wall_material := lab_wall_mesh.material_override as StandardMaterial3D if is_instance_valid(lab_wall_mesh) else null
+	if not is_instance_valid(lab_floor_material) or not is_instance_valid(lab_wall_material) or lab_floor_material.albedo_texture == null or lab_floor_material.normal_texture == null or lab_wall_material.albedo_texture == null or lab_wall_material.normal_texture == null:
+		push_error("LAB_PBR_ARCHITECTURE_TEST_FAILED: lab floor and wall must use imported PBR albedo and normal textures")
+		quit(1)
+		return
+	print("LAB_PBR_ARCHITECTURE_TEST_OK: blue-grey lab floor and scratched metal-blue walls use CC0 PBR maps")
 	var chapter_two_assets := get_nodes_in_group("environment_asset")
 	var has_left_sf_panel := false
 	var has_right_sf_panel := false
