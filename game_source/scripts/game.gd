@@ -62,7 +62,7 @@ func _ready() -> void:
 	if chapter_id == 1:
 		_set_feedback("CHAPTER 01  /  ZERO WARD — 搜尋安全卡，找到撤離路線", 3.5)
 	else:
-		_set_feedback("CHAPTER 02  /  UNDERGROUND LAB — 研究所封鎖程序失效，尋找淨化控制權", 3.8)
+		_set_feedback("CHAPTER 02  /  UNDERGROUND LAB — 搜尋淨化控制權；保全室與低溫庫另有特殊裝備", 4.2)
 
 func _process(_delta: float) -> void:
 	if game_paused:
@@ -195,6 +195,8 @@ func cycle_weapon() -> void:
 	if not is_instance_valid(player):
 		return
 	var weapon_order: Array[String] = ["shotgun", "pistol", "knife"]
+	if bool(player.get("has_pulse_rifle")):
+		weapon_order.append("pulse_rifle")
 	var current_index := weapon_order.find(String(player.get("current_weapon")))
 	request_weapon_switch(weapon_order[(current_index + 1) % weapon_order.size()])
 
@@ -438,9 +440,13 @@ func _update_backpack_hud() -> void:
 	var shotgun_reserve := int(player.get("reserve_ammo")) if is_instance_valid(player) else 0
 	var pistol_ammo := int(player.get("pistol_ammo")) if is_instance_valid(player) else 0
 	var pistol_reserve := int(player.get("pistol_reserve_ammo")) if is_instance_valid(player) else 0
+	var pulse_ammo := int(player.get("pulse_rifle_ammo")) if is_instance_valid(player) else 0
+	var pulse_reserve := int(player.get("pulse_rifle_reserve_ammo")) if is_instance_valid(player) else 0
+	var owns_pulse_rifle := bool(player.get("has_pulse_rifle")) if is_instance_valid(player) else false
+	var owns_acid_suit := bool(player.get("has_acid_suit")) if is_instance_valid(player) else false
 	var active_name := String(player.call("get_active_weapon_name")) if is_instance_valid(player) else "散彈槍"
 	var active_id := String(player.get("current_weapon")) if is_instance_valid(player) else "shotgun"
-	hud.call("set_backpack_data", inventory_medkits, inventory_capacity, shotgun_reserve, active_name, shotgun_ammo, pistol_ammo, pistol_reserve, active_id, has_access_card, has_emergency_fuse)
+	hud.call("set_backpack_data", inventory_medkits, inventory_capacity, shotgun_reserve, active_name, shotgun_ammo, pistol_ammo, pistol_reserve, active_id, has_access_card, has_emergency_fuse, pulse_ammo, pulse_reserve, owns_pulse_rifle, owns_acid_suit)
 
 func request_interact() -> void:
 	if game_finished or game_paused:
@@ -480,8 +486,8 @@ func request_interact() -> void:
 				if is_instance_valid(chapter_boss) and chapter_boss.has_method("set_boss_unlocked"):
 					chapter_boss.call("set_boss_unlocked", true)
 				_restore_emergency_power()
-				var intro_message := "發電機啟動！病房統領甦醒 — Boss 戰開始！注意紅色警戒圈" if chapter_id == 1 else "淨化核心啟動！實驗體 Ω 甦醒 — Boss 戰開始！注意紅色警戒圈"
-				_set_feedback(intro_message, 3.5)
+				var intro_message := "發電機啟動！病房統領甦醒 — Boss 戰開始！注意紅色警戒圈" if chapter_id == 1 else "淨化核心啟動！實驗體 Ω 甦醒 — Boss 戰開始！留意綠色腐蝕警戒區與胸前核心弱點"
+				_set_feedback(intro_message, 3.8)
 		"boss_reward":
 			if boss_reward_available and not boss_reward_claimed:
 				boss_reward_available = false
@@ -1036,6 +1042,9 @@ func _spawn_pickups() -> void:
 	_create_pickup("TriageMedicalKit", "medkit", 35, Vector3(-11.4, 0.0, 6.0))
 	_create_pickup("StorageShellCache", "ammo", 24, Vector3(11.3, 0.0, -6.8))
 	_create_pickup("StoragePistolAmmo", "pistol_ammo", 24, Vector3(12.8, 0.0, -10.2))
+	if chapter_id == 2:
+		_create_pickup("ResearchPulseRifle", "pulse_rifle", 0, Vector3(-12.0, 0.05, 5.1))
+		_create_pickup("CryoAcidGuard", "acid_suit", 0, Vector3(12.1, 0.05, 5.1))
 
 func _create_pickup(item_name: String, supply_type: String, amount: int, spawn_position: Vector3) -> void:
 	var pickup := Area3D.new()
