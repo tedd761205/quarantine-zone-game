@@ -18,10 +18,16 @@ var is_switching_weapon: bool = false
 var current_weapon: String = "shotgun"
 var pistol_ammo: int = 12
 var pistol_reserve_ammo: int = 48
+var pulse_rifle_ammo: int = 12
+var pulse_rifle_reserve_ammo: int = 36
+var has_pulse_rifle: bool = false
+var has_acid_suit: bool = false
 var pistol_visual: Node3D
+var pulse_rifle_visual: Node3D
 var knife_visual: Node3D
 var knife_rest_position: Vector3 = Vector3(0.13, 1.035, -0.18)
 var pistol_rest_position: Vector3 = Vector3(0.04, 1.05, -0.16)
+var pulse_rifle_rest_position: Vector3 = Vector3(0.04, 1.05, -0.16)
 var gun_visual: Node3D
 var pump_handle: MeshInstance3D
 var shot_sound_stream: AudioStreamWAV
@@ -249,6 +255,7 @@ func _add_character_visuals() -> void:
 	_build_attached_shotgun()
 	_build_attached_pistol()
 	_build_attached_knife()
+	_build_attached_pulse_rifle()
 
 
 
@@ -760,6 +767,49 @@ func _build_attached_pistol() -> void:
 	var muzzle := _add_weapon_box(pistol_visual, Vector3(0.13, 0.025, 0.035), Vector3(0.0, 0.015, -0.28), sight)
 	muzzle.name = "PistolFrontSight"
 
+func _build_attached_pulse_rifle() -> void:
+	pulse_rifle_visual = Node3D.new()
+	pulse_rifle_visual.name = "EMPulseRifle"
+	pulse_rifle_rest_position = gun_rest_position
+	pulse_rifle_visual.position = pulse_rifle_rest_position
+	pulse_rifle_visual.visible = false
+	character_root.add_child(pulse_rifle_visual)
+
+	var receiver := _character_material(Color(0.035, 0.075, 0.095), 0.34, 0.78)
+	var polymer := _character_material(Color(0.065, 0.12, 0.14), 0.70, 0.22)
+	var emitter := _character_material(Color(0.16, 0.88, 0.96), 0.22, 0.45)
+	var dark := _character_material(Color(0.018, 0.028, 0.036), 0.30, 0.68)
+
+	_add_weapon_box(pulse_rifle_visual, Vector3(0.16, 0.17, 0.68), Vector3(0.0, 0.015, 0.02), receiver)
+	_add_weapon_box(pulse_rifle_visual, Vector3(0.13, 0.13, 0.34), Vector3(0.0, -0.025, 0.37), polymer)
+	_add_weapon_box(pulse_rifle_visual, Vector3(0.12, 0.19, 0.17), Vector3(0.0, -0.14, 0.13), dark)
+	_add_weapon_box(pulse_rifle_visual, Vector3(0.20, 0.055, 0.42), Vector3(0.0, 0.11, -0.20), dark)
+	_add_weapon_box(pulse_rifle_visual, Vector3(0.045, 0.045, 0.48), Vector3(0.0, 0.13, -0.23), emitter)
+	var barrel := MeshInstance3D.new()
+	var barrel_mesh := CylinderMesh.new()
+	barrel_mesh.top_radius = 0.034
+	barrel_mesh.bottom_radius = 0.034
+	barrel_mesh.height = 0.76
+	barrel_mesh.radial_segments = 12
+	barrel.mesh = barrel_mesh
+	barrel.rotation.x = -PI * 0.5
+	barrel.position = Vector3(0.0, 0.025, -0.58)
+	barrel.material_override = receiver
+	pulse_rifle_visual.add_child(barrel)
+	for coil_z in [-0.26, -0.48]:
+		var coil := MeshInstance3D.new()
+		var coil_mesh := TorusMesh.new()
+		coil_mesh.inner_radius = 0.055
+		coil_mesh.outer_radius = 0.075
+		coil.mesh = coil_mesh
+		coil.rotation.x = PI * 0.5
+		coil.position = Vector3(0.0, 0.025, coil_z)
+		coil.material_override = emitter
+		pulse_rifle_visual.add_child(coil)
+	_add_weapon_box(pulse_rifle_visual, Vector3(0.13, 0.045, 0.07), Vector3(0.0, 0.025, -0.98), emitter)
+	var sight := _add_weapon_box(pulse_rifle_visual, Vector3(0.045, 0.09, 0.065), Vector3(0.0, 0.13, -0.02), emitter)
+	sight.name = "PulseSight"
+
 func _build_attached_knife() -> void:
 	knife_visual = Node3D.new()
 	knife_visual.name = "TacticalKnife"
@@ -922,6 +972,8 @@ func _add_shotgun_box(size: Vector3, offset: Vector3, material: Material) -> voi
 
 
 func _get_active_weapon_visual() -> Node3D:
+	if current_weapon == "pulse_rifle":
+		return pulse_rifle_visual
 	if current_weapon == "pistol":
 		return pistol_visual
 	if current_weapon == "knife":
@@ -929,6 +981,8 @@ func _get_active_weapon_visual() -> Node3D:
 	return gun_visual
 
 func _get_active_weapon_rest_position() -> Vector3:
+	if current_weapon == "pulse_rifle":
+		return pulse_rifle_rest_position
 	if current_weapon == "pistol":
 		return pistol_rest_position
 	if current_weapon == "knife":
@@ -938,20 +992,29 @@ func _get_active_weapon_rest_position() -> Vector3:
 func get_active_ammo() -> int:
 	if current_weapon == "knife":
 		return 0
+	if current_weapon == "pulse_rifle":
+		return pulse_rifle_ammo
 	return pistol_ammo if current_weapon == "pistol" else ammo
 
 func get_active_reserve_ammo() -> int:
 	if current_weapon == "knife":
 		return 0
+	if current_weapon == "pulse_rifle":
+		return pulse_rifle_reserve_ammo
 	return pistol_reserve_ammo if current_weapon == "pistol" else reserve_ammo
 
 func get_active_weapon_name() -> String:
 	if current_weapon == "knife":
 		return "小刀"
+	if current_weapon == "pulse_rifle":
+		return "電磁步槍"
 	return "手槍" if current_weapon == "pistol" else "散彈槍"
 
 func switch_weapon(weapon_id: String) -> void:
-	if weapon_id not in ["shotgun", "pistol", "knife"] or weapon_id == current_weapon:
+	if weapon_id not in ["shotgun", "pistol", "knife", "pulse_rifle"] or weapon_id == current_weapon:
+		return
+	if weapon_id == "pulse_rifle" and not has_pulse_rifle:
+		_report_reload_result("尚未取得電磁步槍")
 		return
 	if is_reloading or is_switching_weapon:
 		_report_reload_result("目前無法切換武器")
@@ -977,6 +1040,8 @@ func _complete_weapon_switch(weapon_id: String) -> void:
 		pistol_visual.visible = current_weapon == "pistol"
 	if is_instance_valid(knife_visual):
 		knife_visual.visible = current_weapon == "knife"
+	if is_instance_valid(pulse_rifle_visual):
+		pulse_rifle_visual.visible = current_weapon == "pulse_rifle"
 	_update_weapon_hand_targets()
 	var new_visual := _get_active_weapon_visual()
 	var new_rest := _get_active_weapon_rest_position()
@@ -1009,6 +1074,9 @@ func _update_weapon_hand_targets() -> void:
 	if current_weapon == "pistol":
 		weapon_ik_targets[0].position = pistol_rest_position + Vector3(0.0, -0.10, 0.035)
 		weapon_ik_targets[1].position = pistol_rest_position + Vector3(0.0, -0.075, -0.15)
+	elif current_weapon == "pulse_rifle":
+		weapon_ik_targets[0].position = pulse_rifle_rest_position + Vector3(0.0, -0.12, 0.08)
+		weapon_ik_targets[1].position = pulse_rifle_rest_position + Vector3(0.0, -0.065, -0.34)
 	else:
 		weapon_ik_targets[0].position = gun_rest_position + Vector3(0.0, -0.12, 0.08)
 		weapon_ik_targets[1].position = gun_rest_position + Vector3(0.0, -0.065, -0.32)
@@ -1023,12 +1091,14 @@ func _fire_weapon() -> void:
 	if current_weapon == "knife":
 		_perform_knife_attack()
 		return
-	fire_cooldown = 0.72 if current_weapon == "shotgun" else 0.34
+	fire_cooldown = 0.72 if current_weapon == "shotgun" else (0.42 if current_weapon == "pulse_rifle" else 0.34)
 	if get_active_ammo() <= 0:
 		_report_reload_result("沒有子彈 — 按 R 換彈")
 		return
 	if current_weapon == "pistol":
 		pistol_ammo -= 1
+	elif current_weapon == "pulse_rifle":
+		pulse_rifle_ammo -= 1
 	else:
 		ammo -= 1
 	shots_fired += 1
@@ -1038,12 +1108,14 @@ func _fire_weapon() -> void:
 		var ray_origin := camera.project_ray_origin(screen_center)
 		var aim_direction := camera.project_ray_normal(screen_center)
 		var active_visual := _get_active_weapon_visual()
-		var muzzle_local := Vector3(0.0, 0.025, -0.99) if current_weapon == "shotgun" else Vector3(0.0, 0.025, -0.43)
+		var muzzle_local := Vector3(0.0, 0.025, -0.99) if current_weapon == "shotgun" else (Vector3(0.0, 0.025, -0.94) if current_weapon == "pulse_rifle" else Vector3(0.0, 0.025, -0.43))
 		var muzzle_position := active_visual.to_global(muzzle_local) if is_instance_valid(active_visual) else ray_origin
 		var center_impact := ray_origin + aim_direction * SHOT_RANGE
 		var damage_by_enemy: Dictionary = {}
 		var enemy_targets: Dictionary = {}
 		var headshot_by_enemy: Dictionary = {}
+		var weakpoint_multiplier_by_enemy: Dictionary = {}
+		var weakpoint_hit_this_shot := false
 		var enemy_impact_positions: Array[Vector3] = []
 		var world_impact_positions: Array[Vector3] = []
 		var visible_tracer_ends: Array[Vector3] = []
@@ -1086,28 +1158,35 @@ func _fire_weapon() -> void:
 				elif pellet_index in [2, 4, 6, 8]:
 					visible_tracer_ends.append(pellet_end)
 		else:
-			var pistol_query := PhysicsRayQueryParameters3D.create(ray_origin, ray_origin + aim_direction * SHOT_RANGE)
-			pistol_query.exclude = [get_rid()]
-			pistol_query.collision_mask = 1
-			var pistol_hit := get_world_3d().direct_space_state.intersect_ray(pistol_query)
-			if not pistol_hit.is_empty():
-				center_impact = pistol_hit.get("position", center_impact)
-				var pistol_collider := pistol_hit.get("collider") as Node
-				if pistol_collider != null and pistol_collider.is_in_group("infected"):
-					var pistol_target_id := pistol_collider.get_instance_id()
-					damage_by_enemy[pistol_target_id] = 4
-					enemy_targets[pistol_target_id] = pistol_collider
-					var pistol_hit_height := float(pistol_hit.get("position", center_impact).y) - (pistol_collider as Node3D).global_position.y
-					if pistol_hit_height >= 1.82:
-						headshot_by_enemy[pistol_target_id] = true
+			var precision_query := PhysicsRayQueryParameters3D.create(ray_origin, ray_origin + aim_direction * SHOT_RANGE)
+			precision_query.exclude = [get_rid()]
+			precision_query.collision_mask = 1
+			var precision_hit := get_world_3d().direct_space_state.intersect_ray(precision_query)
+			var precision_damage := 12 if current_weapon == "pulse_rifle" else 4
+			if not precision_hit.is_empty():
+				center_impact = precision_hit.get("position", center_impact)
+				var precision_collider := precision_hit.get("collider") as Node
+				if precision_collider != null and precision_collider.is_in_group("infected"):
+					var precision_target_id := precision_collider.get_instance_id()
+					damage_by_enemy[precision_target_id] = precision_damage
+					enemy_targets[precision_target_id] = precision_collider
+					var precision_hit_height := float(precision_hit.get("position", center_impact).y) - (precision_collider as Node3D).global_position.y
+					if precision_hit_height >= 1.82:
+						headshot_by_enemy[precision_target_id] = true
+					if current_weapon == "pulse_rifle" and precision_collider.has_method("is_weakpoint_hit") and bool(precision_collider.call("is_weakpoint_hit", center_impact)):
+						weakpoint_multiplier_by_enemy[precision_target_id] = 2.0
 					enemy_impact_positions.append(center_impact)
 				else:
 					world_impact_positions.append(center_impact)
 			elif is_instance_valid(assisted_target):
-				var assisted_pistol_id := assisted_target.get_instance_id()
-				damage_by_enemy[assisted_pistol_id] = 4
-				enemy_targets[assisted_pistol_id] = assisted_target
+				var assisted_precision_id := assisted_target.get_instance_id()
+				damage_by_enemy[assisted_precision_id] = precision_damage
+				enemy_targets[assisted_precision_id] = assisted_target
 				center_impact = assisted_target.global_position + Vector3.UP * 0.95
+				if current_weapon == "pulse_rifle" and assisted_target.has_method("get_weakpoint_world_position"):
+					center_impact = assisted_target.call("get_weakpoint_world_position")
+					if assisted_target.has_method("is_weakpoint_hit") and bool(assisted_target.call("is_weakpoint_hit", center_impact)):
+						weakpoint_multiplier_by_enemy[assisted_precision_id] = 2.0
 				enemy_impact_positions.append(center_impact)
 		for target_id in damage_by_enemy.keys():
 			var target := enemy_targets[target_id] as Node
@@ -1117,11 +1196,16 @@ func _fire_weapon() -> void:
 				if is_headshot:
 					final_damage *= 2
 					last_shot_headshot_count += 1
+				var weakpoint_multiplier := float(weakpoint_multiplier_by_enemy.get(target_id, 1.0))
+				if weakpoint_multiplier > 1.0 and not is_headshot:
+					final_damage = roundi(float(final_damage) * weakpoint_multiplier)
+					weakpoint_hit_this_shot = true
 				target.call("take_hit", final_damage, is_headshot)
 				last_shot_hit_count += 1
 		if last_shot_hit_count > 0:
 			shots_hit += 1
-			_report_reload_result("爆頭！傷害加倍" if last_shot_headshot_count > 0 else "命中感染者！")
+			var hit_feedback := "爆頭！傷害加倍" if last_shot_headshot_count > 0 else ("Ω 核心弱點命中！電磁傷害加倍" if weakpoint_hit_this_shot else "命中感染者！")
+			_report_reload_result(hit_feedback)
 			_notify_hit_marker(last_shot_headshot_count > 0)
 		for impact_position in enemy_impact_positions:
 			_spawn_impact_flash(impact_position, true, last_shot_headshot_count > 0)
@@ -1395,6 +1479,25 @@ func reload_weapon() -> void:
 	if current_weapon == "knife":
 		_report_reload_result("小刀不需要裝填")
 		return
+	if current_weapon == "pulse_rifle":
+		if pulse_rifle_ammo >= 12:
+			_report_reload_result("電磁步槍電池已滿")
+			return
+		if pulse_rifle_reserve_ammo <= 0:
+			_report_reload_result("沒有電磁步槍能量匣")
+			return
+		is_reloading = true
+		_play_reload_animation()
+		_report_reload_result("更換電磁能量匣…")
+		await get_tree().create_timer(0.95).timeout
+		if not is_inside_tree():
+			return
+		var loaded_pulse := mini(12 - pulse_rifle_ammo, pulse_rifle_reserve_ammo)
+		pulse_rifle_ammo += loaded_pulse
+		pulse_rifle_reserve_ammo -= loaded_pulse
+		is_reloading = false
+		_report_reload_result("電磁步槍裝填 +%d" % loaded_pulse)
+		return
 	if current_weapon == "pistol":
 		if pistol_ammo >= 12:
 			_report_reload_result("手槍彈匣已滿")
@@ -1483,7 +1586,41 @@ func apply_supply(supply_type: String, amount: int) -> bool:
 		pistol_reserve_ammo += pistol_added
 		_report_reload_result("手槍彈藥補給 +%d" % pistol_added)
 		return true
+	if supply_type == "pulse_rifle":
+		if has_pulse_rifle:
+			_report_reload_result("已經取得電磁步槍")
+			return false
+		has_pulse_rifle = true
+		pulse_rifle_ammo = 12
+		pulse_rifle_reserve_ammo = 36
+		_report_reload_result("取得電磁步槍！背包中可切換使用")
+		return true
+	if supply_type == "acid_suit":
+		if has_acid_suit:
+			_report_reload_result("防腐蝕模組已裝備")
+			return false
+		has_acid_suit = true
+		_apply_acid_suit_visual()
+		_report_reload_result("防腐蝕模組已裝備！Ω 腐蝕液傷害降低 50%")
+		return true
 	return false
+
+func _apply_acid_suit_visual() -> void:
+	if not is_instance_valid(character_root) or is_instance_valid(character_root.get_node_or_null("AntiCorrosionModule")):
+		return
+	var module := Node3D.new()
+	module.name = "AntiCorrosionModule"
+	character_root.add_child(module)
+	var shell := _character_material(Color(0.08, 0.20, 0.24), 0.38, 0.52)
+	var glow := _character_material(Color(0.20, 0.90, 0.82), 0.25, 0.48)
+	for side in [-1.0, 1.0]:
+		_add_character_box(module, Vector3(0.075, 0.16, 0.10), Vector3(side * 0.22, 0.82, 0.12), shell)
+		var status_light := _add_character_sphere(module, Vector3(side * 0.22, 0.86, 0.055), Vector3(0.045, 0.045, 0.025), glow)
+		status_light.name = "SuitStatusLight"
+
+func take_acid_damage(amount: int) -> void:
+	var reduced_amount := roundi(float(amount) * (0.5 if has_acid_suit else 1.0))
+	take_damage(maxi(1, reduced_amount))
 
 func take_damage(amount: int) -> void:
 	if health <= 0:
