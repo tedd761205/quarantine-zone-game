@@ -678,6 +678,8 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 	print("HEADSHOT_TEST_OK: upper hitbox deals double pistol damage; head reaction, callout and gold hit marker confirmed")
+	# Restore the deterministic torso-test health before the later range test reuses this enemy.
+	pistol_target.set("health", pistol_health_after)
 
 	player.call("switch_weapon", "shotgun")
 	for frame in range(60):
