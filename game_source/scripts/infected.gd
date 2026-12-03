@@ -25,6 +25,10 @@ var attack_warning_label: Label3D
 var attack_visual_tween: Tween
 var attack_animation_active: bool = false
 var attack_warning_phase: float = 0.0
+var variant_mark: MeshInstance3D
+var hit_reaction_tween: Tween
+var body_flash_tween: Tween
+var death_tween: Tween
 var base_body_color: Color = Color(0.43, 0.58, 0.47)
 var attack_damage: int = 10
 
@@ -126,18 +130,42 @@ func _build_infected_model() -> void:
 	_add_sphere(head_pivot, Vector3(0.0, -0.145, -0.297), Vector3(0.105, 0.052, 0.022), mouth)
 	_add_box(head_pivot, Vector3(0.075, 0.018, 0.012), Vector3(0.0, -0.124, -0.321), patch)
 
-	# Variant accessories make each infected easy to identify at a glance.
+	# Large, readable silhouettes and chest marks distinguish the three roles.
 	if variant == "runner":
 		_add_box(head_pivot, Vector3(0.58, 0.075, 0.075), Vector3(0.0, 0.205, -0.258), accent)
 		_add_sphere(head_pivot, Vector3(0.0, 0.31, -0.06), Vector3(0.105, 0.12, 0.10), accent)
+		var runner_armband := _make_material(Color(1.0, 0.38, 0.20), 0.72)
+		_add_box(left_arm, Vector3(0.24, 0.12, 0.24), Vector3(0.0, -0.23, -0.01), runner_armband)
+		_add_box(right_arm, Vector3(0.24, 0.12, 0.24), Vector3(0.0, -0.23, -0.01), runner_armband)
+		var runner_stripe := _add_box(visual_root, Vector3(0.12, 0.56, 0.045), Vector3(0.0, 1.02, -0.395), accent)
+		runner_stripe.name = "RunnerIdentityStripe"
+		var runner_mark := _add_box(visual_root, Vector3(0.28, 0.10, 0.045), Vector3(0.0, 1.36, -0.37), runner_armband)
+		runner_mark.name = "VariantIdentity"
+		var runner_pack := _add_box(visual_root, Vector3(0.38, 0.34, 0.20), Vector3(0.0, 1.18, 0.27), shoe)
+		runner_pack.name = "RunnerBackPack"
+		variant_mark = runner_mark
 	elif variant == "brute":
 		_add_sphere(head_pivot, Vector3(0.0, 0.34, 0.02), Vector3(0.26, 0.17, 0.25), accent)
 		_add_sphere(head_pivot, Vector3(-0.29, 0.02, 0.0), Vector3(0.16, 0.19, 0.16), skin)
 		_add_sphere(head_pivot, Vector3(0.29, 0.02, 0.0), Vector3(0.16, 0.19, 0.16), skin)
+		var brute_armor := _make_material(Color(0.95, 0.67, 0.22), 0.78)
+		var brute_left_pad := _add_sphere(visual_root, Vector3(-0.43, 1.34, 0.0), Vector3(0.34, 0.25, 0.36), brute_armor)
+		brute_left_pad.name = "BruteShoulderLeft"
+		_add_sphere(visual_root, Vector3(0.43, 1.34, 0.0), Vector3(0.34, 0.25, 0.36), brute_armor)
+		var brute_plate := _add_box(visual_root, Vector3(0.56, 0.34, 0.075), Vector3(0.0, 1.00, -0.405), accent)
+		brute_plate.name = "VariantIdentity"
+		var brute_belt := _add_box(visual_root, Vector3(0.68, 0.12, 0.12), Vector3(0.0, 0.70, -0.30), brute_armor)
+		brute_belt.name = "BruteBelt"
+		variant_mark = brute_plate
 	else:
-		# A tiny two-leaf sprout gives the shambler a memorable mascot look.
+		# The shambler keeps its little leaf sprout and gains a clear green chest patch.
 		_add_sphere(head_pivot, Vector3(-0.075, 0.39, 0.02), Vector3(0.13, 0.22, 0.08), _make_material(Color(0.45, 0.78, 0.48), 0.9))
 		_add_sphere(head_pivot, Vector3(0.075, 0.40, 0.02), Vector3(0.13, 0.22, 0.08), _make_material(Color(0.60, 0.86, 0.48), 0.9))
+		var shambler_patch := _add_sphere(visual_root, Vector3(0.0, 1.13, -0.405), Vector3(0.28, 0.30, 0.055), _make_material(Color(0.44, 0.82, 0.38), 0.92))
+		shambler_patch.name = "VariantIdentity"
+		var leaf_pin := _add_sphere(visual_root, Vector3(0.0, 1.13, -0.452), Vector3(0.09, 0.12, 0.025), patch)
+		leaf_pin.name = "ShamblerLeafPin"
+		variant_mark = shambler_patch)
 
 	# Short plush arms with mitten-like hands, replacing the old skeletal claws.
 	left_arm = _make_limb_pivot(Vector3(-torso_radius - 0.015, 1.25, 0.0))
@@ -352,6 +380,40 @@ func _animate_infected(delta: float) -> void:
 	if is_instance_valid(head_pivot):
 		head_pivot.rotation.z = sin(walk_phase * 0.5) * 0.045
 
+func _get_hit_reaction_profile(headshot: bool = false) -> Dictionary:
+	var reaction_rotation := Vector3.ZERO
+	var reaction_scale := Vector3.ONE
+	var duration := 0.20
+	match variant:
+		"runner":
+			reaction_rotation = Vector3(-0.16, 0.0, -0.10)
+			reaction_scale = Vector3(0.92, 1.08, 0.94)
+		"brute":
+			reaction_rotation = Vector3(0.08, 0.0, 0.15)
+			reaction_scale = Vector3(1.10, 0.88, 1.08)
+			duration = 0.30
+		_:
+			reaction_rotation = Vector3(0.02, 0.0, -0.19)
+			reaction_scale = Vector3(1.04, 0.94, 1.04)
+	if headshot:
+		reaction_rotation *= 1.45
+		reaction_scale *= Vector3(1.02, 0.96, 1.02)
+		duration += 0.08
+	return {"rotation": reaction_rotation, "scale": reaction_scale, "duration": duration}
+
+func _play_hit_reaction(headshot: bool) -> void:
+	if not is_instance_valid(visual_root):
+		return
+	if is_instance_valid(hit_reaction_tween):
+		hit_reaction_tween.kill()
+	var profile := _get_hit_reaction_profile(headshot)
+	visual_root.rotation = profile["rotation"]
+	visual_root.scale = profile["scale"]
+	hit_reaction_tween = create_tween()
+	hit_reaction_tween.set_parallel(true)
+	hit_reaction_tween.tween_property(visual_root, "rotation", Vector3.ZERO, float(profile["duration"])).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	hit_reaction_tween.tween_property(visual_root, "scale", Vector3.ONE, float(profile["duration"])).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
 func take_hit(damage: int, headshot: bool = false) -> void:
 	if is_dying:
 		return
@@ -359,6 +421,7 @@ func take_hit(damage: int, headshot: bool = false) -> void:
 	if attack_windup > 0.0:
 		_cancel_attack_windup()
 	stagger_timer = 0.46 if headshot else 0.24
+	_play_hit_reaction(headshot)
 	if headshot:
 		_show_headshot_callout()
 		if is_instance_valid(head_pivot):
@@ -372,11 +435,73 @@ func take_hit(damage: int, headshot: bool = false) -> void:
 		velocity.x = away.x * (3.4 if variant != "brute" else 2.0)
 		velocity.z = away.z * (3.4 if variant != "brute" else 2.0)
 	if is_instance_valid(body_material):
+		if is_instance_valid(body_flash_tween):
+			body_flash_tween.kill()
 		body_material.albedo_color = Color(1.0, 0.68, 0.18) if headshot else Color(0.8, 0.18, 0.12)
-		var flash_tween := create_tween()
-		flash_tween.tween_property(body_material, "albedo_color", base_body_color, 0.26 if headshot else 0.22)
+		body_flash_tween = create_tween()
+		body_flash_tween.tween_property(body_material, "albedo_color", base_body_color, 0.26 if headshot else 0.22)
 	if health <= 0:
 		_die()
+
+func _get_death_animation_profile() -> Dictionary:
+	match variant:
+		"runner":
+			return {
+				"rotation": Vector3(-1.30, 0.0, -0.12),
+				"position": Vector3(0.0, -0.24, -0.10),
+				"scale": Vector3(0.94, 0.78, 0.96),
+				"duration": 0.46
+			}
+		"brute":
+			return {
+				"rotation": Vector3(0.12, 0.0, 1.28),
+				"position": Vector3(0.0, -0.36, 0.0),
+				"scale": Vector3(1.08, 0.76, 0.94),
+				"duration": 0.92
+			}
+		_:
+			return {
+				"rotation": Vector3(0.04, 0.0, -1.22),
+				"position": Vector3(0.0, -0.30, 0.0),
+				"scale": Vector3(0.96, 0.80, 0.96),
+				"duration": 0.62
+			}
+
+func _die() -> void:
+	if is_dying:
+		return
+	is_dying = true
+	set_physics_process(false)
+	collision_layer = 0
+	collision_mask = 0
+	if is_instance_valid(collision_shape):
+		collision_shape.set_deferred("disabled", true)
+	if is_instance_valid(head_collision_shape):
+		head_collision_shape.set_deferred("disabled", true)
+	_cancel_attack_windup()
+	if is_instance_valid(hit_reaction_tween):
+		hit_reaction_tween.kill()
+	if is_instance_valid(body_flash_tween):
+		body_flash_tween.kill()
+	if game_manager and game_manager.has_method("on_infected_killed"):
+		game_manager.call("on_infected_killed")
+	if is_instance_valid(visual_root):
+		var profile := _get_death_animation_profile()
+		death_tween = create_tween()
+		death_tween.set_parallel(true)
+		var fall_duration := float(profile["duration"])
+		death_tween.tween_property(visual_root, "rotation", profile["rotation"], fall_duration).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+		death_tween.tween_property(visual_root, "position", profile["position"], fall_duration)
+		death_tween.tween_property(visual_root, "scale", profile["scale"], fall_duration)
+		if variant == "brute":
+			death_tween.tween_property(left_arm, "rotation:z", 0.62, fall_duration * 0.72)
+			death_tween.tween_property(right_arm, "rotation:z", -0.62, fall_duration * 0.72)
+		else:
+			death_tween.tween_property(left_arm, "rotation:x", -1.0, fall_duration * 0.72)
+			death_tween.tween_property(right_arm, "rotation:x", -1.0, fall_duration * 0.72)
+		death_tween.finished.connect(queue_free)
+	else:
+		queue_free()
 
 func _show_headshot_callout() -> void:
 	if not is_instance_valid(visual_root):
