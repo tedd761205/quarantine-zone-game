@@ -367,7 +367,7 @@ func request_interact() -> void:
 				if is_instance_valid(chapter_boss) and chapter_boss.has_method("set_boss_unlocked"):
 					chapter_boss.call("set_boss_unlocked", true)
 				_restore_emergency_power()
-				_set_feedback("發電機啟動！隔離病房緊急照明恢復", 3.2)
+				_set_feedback("發電機啟動！病房統領甦醒 — Boss 戰開始！注意紅色警戒圈", 3.5)
 	_update_hud()
 
 func _get_navigation_target() -> Dictionary:
