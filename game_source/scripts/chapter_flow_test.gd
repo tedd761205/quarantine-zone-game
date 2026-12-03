@@ -24,6 +24,34 @@ func _run_chapter_flow_test() -> void:
 		return
 
 	# Verify the pause overlay remains interactive while the gameplay tree is frozen.
+	var difficulty_option := hud_control.find_child("DifficultyOption", true, false) as OptionButton
+	if not is_instance_valid(difficulty_option) or difficulty_option.item_count != 3:
+		push_error("DIFFICULTY_UI_TEST_FAILED: pause menu must provide Normal, Hard and Survival choices")
+		quit(1)
+		return
+	var difficulty_test_enemy := pause_enemy_list[0] as CharacterBody3D
+	var difficulty_base_health := int(difficulty_test_enemy.get("base_health"))
+	var difficulty_base_speed := float(difficulty_test_enemy.get("base_move_speed"))
+	var difficulty_base_damage := int(difficulty_test_enemy.get("base_attack_damage"))
+	game.call("set_difficulty", 1)
+	if int(game.get("difficulty_id")) != 1 or int(difficulty_test_enemy.get("max_health")) <= difficulty_base_health or float(difficulty_test_enemy.get("move_speed")) <= difficulty_base_speed or int(difficulty_test_enemy.get("attack_damage")) <= difficulty_base_damage:
+		push_error("DIFFICULTY_TEST_FAILED: Hard mode did not scale enemy health, speed and damage")
+		quit(1)
+		return
+	difficulty_option.select(2)
+	difficulty_option.emit_signal("item_selected", 2)
+	if int(game.get("difficulty_id")) != 2 or int(difficulty_test_enemy.get("max_health")) <= roundi(float(difficulty_base_health) * 1.28):
+		push_error("DIFFICULTY_TEST_FAILED: Survival mode UI did not apply its stronger enemy profile")
+		quit(1)
+		return
+	difficulty_option.select(0)
+	difficulty_option.emit_signal("item_selected", 0)
+	if int(game.get("difficulty_id")) != 0 or int(difficulty_test_enemy.get("max_health")) != difficulty_base_health:
+		push_error("DIFFICULTY_TEST_FAILED: Normal mode did not restore default enemy stats")
+		quit(1)
+		return
+	print("DIFFICULTY_TEST_OK: pause menu offers three modes and applies/restores enemy health, speed and damage")
+
 	var pause_button := hud_control.get_node_or_null("PauseButton") as Button if is_instance_valid(hud_control) else null
 	var pause_overlay := hud_control.get_node_or_null("PauseMenuOverlay") as ColorRect if is_instance_valid(hud_control) else null
 	if not is_instance_valid(pause_button) or not is_instance_valid(pause_overlay):
@@ -311,6 +339,63 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 	print("INFECTED_PACK_TEST_OK: unique surround slots, body spacing, and one-at-a-time attack recovery confirmed")
+
+	var elite_commander: CharacterBody3D
+	for member_node in pack_members:
+		var possible_commander := member_node as CharacterBody3D
+		if is_instance_valid(possible_commander) and bool(possible_commander.get("is_elite_commander")):
+			elite_commander = possible_commander
+			break
+	if not is_instance_valid(elite_commander):
+		push_error("ELITE_COMMANDER_TEST_FAILED: chapter does not spawn its elite commander")
+		quit(1)
+		return
+	var elite_badge := elite_commander.find_child("EliteBadge", true, false)
+	var rally_warning := elite_commander.find_child("RallyWarning", true, false) as Label3D
+	if not is_instance_valid(elite_badge) or not is_instance_valid(rally_warning):
+		push_error("ELITE_COMMANDER_TEST_FAILED: commander visual badge or rally warning is missing")
+		quit(1)
+		return
+	var commander_health_before := int(elite_commander.get("health"))
+	elite_commander.call("_begin_commander_rally")
+	if float(elite_commander.get("rally_windup")) <= 0.0 or not rally_warning.visible:
+		push_error("ELITE_COMMANDER_TEST_FAILED: rally wind-up warning did not appear")
+		quit(1)
+		return
+	elite_commander.call("take_hit", 1, false)
+	if float(elite_commander.get("rally_windup")) > 0.0 or rally_warning.visible:
+		push_error("ELITE_COMMANDER_TEST_FAILED: player hit did not interrupt the commander rally")
+		quit(1)
+		return
+	elite_commander.set("health", commander_health_before)
+	elite_commander.set("stagger_timer", 0.0)
+	var saved_rally_states: Array[Dictionary] = []
+	var rally_neighbor_found := false
+	for member_node in pack_members:
+		var member := member_node as CharacterBody3D
+		if not is_instance_valid(member):
+			continue
+		saved_rally_states.append({
+			"enemy": member,
+			"timer": float(member.get("rally_buff_timer")),
+			"speed": float(member.get("rally_buff_speed_multiplier")),
+			"damage": float(member.get("rally_buff_damage_multiplier"))
+		})
+	game.call("on_commander_rally", elite_commander)
+	for member_node in pack_members:
+		var member := member_node as CharacterBody3D
+		if is_instance_valid(member) and member != elite_commander and member.global_position.distance_to(elite_commander.global_position) <= 10.0 and float(member.get("rally_buff_timer")) > 0.0:
+			rally_neighbor_found = true
+	if not rally_neighbor_found:
+		push_error("ELITE_COMMANDER_TEST_FAILED: rally did not empower any nearby infected")
+		quit(1)
+		return
+	for saved_state in saved_rally_states:
+		var restored_enemy := saved_state["enemy"] as CharacterBody3D
+		restored_enemy.set("rally_buff_timer", saved_state["timer"])
+		restored_enemy.set("rally_buff_speed_multiplier", saved_state["speed"])
+		restored_enemy.set("rally_buff_damage_multiplier", saved_state["damage"])
+	print("ELITE_COMMANDER_TEST_OK: marked elite spawns, rally warning is interruptible, and nearby infected receive temporary buffs")
 
 	# Verify the live navigation hint follows every mission stage and points to a target.
 	var navigation_label := hud_control.get_node_or_null("NavigationLabel") as Label
