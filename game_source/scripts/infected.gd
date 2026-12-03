@@ -5,6 +5,7 @@ extends CharacterBody3D
 @export var move_speed: float = 1.45
 @export var is_elite_commander: bool = false
 @export var is_boss: bool = false
+@export var boss_archetype: String = "ward"
 @export_range(0, 2) var difficulty_id: int = 0
 
 var player: CharacterBody3D
@@ -48,6 +49,11 @@ var boss_phase: int = 1
 var boss_attack_kind: String = ""
 var boss_special_cycle: int = 0
 var boss_slam_warning_ring: MeshInstance3D
+var boss_acid_warning: MeshInstance3D
+var boss_acid_pool: MeshInstance3D
+var boss_acid_target: Vector3 = Vector3.ZERO
+var boss_acid_pool_timer: float = 0.0
+var boss_acid_tick_timer: float = 0.0
 var boss_charge_direction: Vector3 = Vector3.ZERO
 var boss_charge_timer: float = 0.0
 var boss_charge_hit: bool = false
@@ -69,6 +75,11 @@ func _ready() -> void:
 		health = 110
 		move_speed = 1.12
 		attack_damage = 18
+		if boss_archetype == "omega":
+			health = 150
+			move_speed = 1.28
+			attack_damage = 16
+			base_body_color = Color(0.15, 0.34, 0.39)
 	base_health = health
 	max_health = health
 	base_move_speed = move_speed
@@ -152,6 +163,11 @@ func _build_infected_model() -> void:
 		skin_color = Color(0.63, 0.82, 0.74)
 		accent_color = Color(0.98, 0.78, 0.43)
 		shoe_color = Color(0.47, 0.43, 0.68)
+	if boss_archetype == "omega":
+		skin_color = Color(0.48, 0.82, 0.84)
+		shirt_color = Color(0.12, 0.25, 0.32)
+		accent_color = Color(0.26, 0.96, 0.72)
+		shoe_color = Color(0.12, 0.27, 0.34)
 
 	var skin := _make_material(skin_color, 0.9)
 	var shirt := _make_material(shirt_color.lightened(0.22), 0.94)
@@ -223,6 +239,28 @@ func _build_infected_model() -> void:
 		leaf_pin.name = "ShamblerLeafPin"
 		variant_mark = shambler_patch
 
+	if boss_archetype == "omega":
+		var omega_shell := _make_material(Color(0.07, 0.20, 0.26), 0.34)
+		var omega_glow := _make_material(Color(0.20, 0.98, 0.72), 0.28, Color(0.08, 0.95, 0.66))
+		var omega_violet := _make_material(Color(0.28, 0.36, 0.62), 0.42, Color(0.16, 0.28, 0.82))
+		var chest_core := _add_sphere(visual_root, Vector3(0.0, 1.12, -0.438), Vector3(0.34, 0.38, 0.09), omega_glow)
+		chest_core.name = "OmegaCore"
+		var core_ring := _add_sphere(visual_root, Vector3(0.0, 1.12, -0.405), Vector3(0.47, 0.50, 0.055), omega_shell)
+		core_ring.name = "OmegaContainmentRing"
+		for side in [-1.0, 1.0]:
+			var shoulder_pod := _add_capsule(visual_root, 0.16, 0.62, Vector3(side * 0.56, 1.42, 0.12), omega_shell)
+			shoulder_pod.rotation.z = side * -0.22
+			var shoulder_light := _add_sphere(visual_root, Vector3(side * 0.56, 1.48, -0.055), Vector3(0.13, 0.18, 0.13), omega_glow)
+			shoulder_light.name = "OmegaShoulderVial"
+			var back_spine := _add_capsule(visual_root, 0.105, 0.78, Vector3(side * 0.33, 1.70, 0.34), omega_violet)
+			back_spine.rotation.z = side * -0.40
+		var crown_spike := _add_capsule(head_pivot, 0.10, 0.62, Vector3(0.0, 0.53, 0.06), omega_violet)
+		crown_spike.rotation.z = -0.18
+		for eye_x in [-0.125, 0.125]:
+			_add_sphere(head_pivot, Vector3(eye_x, 0.105, -0.375), Vector3(0.052, 0.064, 0.025), omega_glow)
+		var rear_vial := _add_capsule(visual_root, 0.13, 0.56, Vector3(0.0, 1.25, 0.45), omega_glow)
+		rear_vial.name = "OmegaBackVial"
+
 	# Short plush arms with mitten-like hands, replacing the old skeletal claws.
 	left_arm = _make_limb_pivot(Vector3(-torso_radius - 0.015, 1.25, 0.0))
 	right_arm = _make_limb_pivot(Vector3(torso_radius + 0.015, 1.25, 0.0))
@@ -275,25 +313,26 @@ func _build_infected_model() -> void:
 		badge.name = "EliteBadge"
 		elite_badge_label = Label3D.new()
 		elite_badge_label.name = "EliteBadgeLabel"
-		elite_badge_label.text = "BOSS" if is_boss else "ELITE"
-		elite_badge_label.font_size = 46 if is_boss else 42
+		elite_badge_label.text = "Ω" if boss_archetype == "omega" else ("BOSS" if is_boss else "ELITE")
+		elite_badge_label.font_size = 58 if boss_archetype == "omega" else (46 if is_boss else 42)
 		elite_badge_label.pixel_size = 0.0045
 		elite_badge_label.outline_size = 8
 		elite_badge_label.modulate = Color(1.0, 0.84, 0.40, 1.0)
 		elite_badge_label.position = Vector3(0.0, 3.08, 0.0)
 		elite_badge_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		visual_root.add_child(elite_badge_label)
-		rally_warning_label = Label3D.new()
-		rally_warning_label.name = "RallyWarning"
-		rally_warning_label.text = "召集！"
-		rally_warning_label.font_size = 74
-		rally_warning_label.pixel_size = 0.005
-		rally_warning_label.outline_size = 10
-		rally_warning_label.modulate = Color(1.0, 0.38, 0.10, 0.0)
-		rally_warning_label.position = Vector3(0.0, 3.62, 0.0)
-		rally_warning_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		rally_warning_label.visible = false
-		visual_root.add_child(rally_warning_label)
+		if boss_archetype != "omega":
+			rally_warning_label = Label3D.new()
+			rally_warning_label.name = "RallyWarning"
+			rally_warning_label.text = "召集！"
+			rally_warning_label.font_size = 74
+			rally_warning_label.pixel_size = 0.005
+			rally_warning_label.outline_size = 10
+			rally_warning_label.modulate = Color(1.0, 0.38, 0.10, 0.0)
+			rally_warning_label.position = Vector3(0.0, 3.62, 0.0)
+			rally_warning_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			rally_warning_label.visible = false
+			visual_root.add_child(rally_warning_label)
 
 	if is_boss:
 		boss_slam_warning_ring = MeshInstance3D.new()
@@ -314,6 +353,33 @@ func _build_infected_model() -> void:
 		boss_slam_warning_ring.position = Vector3(0.0, 0.045, 0.0)
 		boss_slam_warning_ring.visible = false
 		add_child(boss_slam_warning_ring)
+
+		if boss_archetype == "omega":
+			boss_acid_warning = _create_ground_hazard_disc("OmegaAcidWarning", 2.35, Color(0.18, 1.0, 0.46, 0.34), Color(0.12, 1.0, 0.38) * 0.62)
+			boss_acid_pool = _create_ground_hazard_disc("OmegaAcidPool", 2.20, Color(0.10, 0.84, 0.42, 0.45), Color(0.08, 0.95, 0.38) * 0.72)
+			boss_acid_warning.visible = false
+			boss_acid_pool.visible = false
+
+func _create_ground_hazard_disc(node_name: String, radius: float, tint: Color, glow: Color) -> MeshInstance3D:
+	var disc := MeshInstance3D.new()
+	disc.name = node_name
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = 0.045
+	mesh.radial_segments = 48
+	disc.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = tint
+	material.emission_enabled = true
+	material.emission = glow
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.no_depth_test = false
+	disc.material_override = material
+	disc.position.y = 0.045
+	add_child(disc)
+	return disc
 
 func set_boss_unlocked(value: bool) -> void:
 	if not is_boss or boss_unlocked == value:
@@ -350,6 +416,8 @@ func _get_attack_start_range() -> float:
 
 func _get_attack_reach() -> float:
 	if is_boss:
+		if boss_attack_kind == "acid":
+			return 8.0
 		return 7.2 if boss_attack_kind == "charge" else 4.35
 	match variant:
 		"runner":
@@ -422,6 +490,8 @@ func receive_rally_buff(duration: float, speed_multiplier: float = 1.18, damage_
 
 func _update_commander_rally(delta: float, distance_to_player: float) -> void:
 	rally_buff_timer = maxf(0.0, rally_buff_timer - delta)
+	if boss_archetype == "omega":
+		return
 	if rally_buff_timer <= 0.0:
 		rally_buff_speed_multiplier = 1.0
 		rally_buff_damage_multiplier = 1.0
@@ -474,7 +544,14 @@ func _begin_attack_windup() -> void:
 	if is_dying or (is_boss and not boss_unlocked) or stagger_timer > 0.0 or attack_timer > 0.0 or attack_windup > 0.0 or not _can_start_group_attack():
 		return
 	if is_boss:
-		if boss_phase == 1:
+		if boss_archetype == "omega":
+			if boss_phase == 1:
+				boss_attack_kind = "acid"
+			elif boss_phase == 2:
+				boss_attack_kind = "charge"
+			else:
+				boss_attack_kind = "acid" if posmod(boss_special_cycle, 2) == 0 else "charge"
+		elif boss_phase == 1:
 			boss_attack_kind = "slam"
 		elif boss_phase == 2:
 			boss_attack_kind = "charge"
@@ -485,12 +562,19 @@ func _begin_attack_windup() -> void:
 	attack_windup = _get_attack_windup_duration()
 	attack_warning_phase = 0.0
 	if is_instance_valid(attack_warning_label):
-		attack_warning_label.text = ("震地！" if boss_attack_kind == "slam" else "衝鋒！") if is_boss else ("!!" if variant == "brute" else "!")
+		if boss_archetype == "omega":
+			attack_warning_label.text = "酸液！" if boss_attack_kind == "acid" else "突進！"
+		else:
+			attack_warning_label.text = ("震地！" if boss_attack_kind == "slam" else "衝鋒！") if is_boss else ("!!" if variant == "brute" else "!")
 		attack_warning_label.visible = true
 		attack_warning_label.scale = Vector3.ONE
 	if is_instance_valid(boss_slam_warning_ring):
 		boss_slam_warning_ring.visible = is_boss and boss_attack_kind == "slam"
 		boss_slam_warning_ring.scale = Vector3.ONE * (1.16 if boss_phase >= 3 else 1.0)
+	if boss_archetype == "omega" and boss_attack_kind == "acid" and is_instance_valid(player) and is_instance_valid(boss_acid_warning):
+		boss_acid_target = Vector3(player.global_position.x, 0.055, player.global_position.z)
+		boss_acid_warning.global_position = boss_acid_target
+		boss_acid_warning.visible = true
 	_play_attack_animation()
 
 func _cancel_attack_windup() -> void:
@@ -500,6 +584,8 @@ func _cancel_attack_windup() -> void:
 		attack_recovery_timer = maxf(attack_recovery_timer, 0.12)
 	if is_instance_valid(boss_slam_warning_ring):
 		boss_slam_warning_ring.visible = false
+	if is_instance_valid(boss_acid_warning):
+		boss_acid_warning.visible = false
 	if is_instance_valid(attack_warning_label):
 		attack_warning_label.visible = false
 	if is_instance_valid(attack_visual_tween):
@@ -545,24 +631,62 @@ func _resolve_boss_attack() -> void:
 	var final_damage := attack_damage
 	if rally_buff_timer > 0.0:
 		final_damage = roundi(float(final_damage) * rally_buff_damage_multiplier)
-	if boss_attack_kind == "slam":
+	if boss_attack_kind == "acid" and boss_archetype == "omega":
+		_spawn_omega_acid_pool()
+		var omega_feedback := "實驗體 Ω 噴射腐蝕液！離開綠色警戒區！"
+		if is_instance_valid(game_manager) and game_manager.has_method("_set_feedback"):
+			game_manager.call("_set_feedback", omega_feedback, 2.0)
+	elif boss_attack_kind == "slam":
 		var slam_radius := 3.55 if boss_phase < 3 else 4.15
 		if to_player.length() <= slam_radius:
 			var slam_multiplier := 1.22 if boss_phase < 3 else 1.42
 			player.call("take_damage", roundi(float(final_damage) * slam_multiplier))
 			if is_instance_valid(game_manager) and game_manager.has_method("_set_feedback"):
-				game_manager.call("_set_feedback", "震地衝擊命中！下一次請離開紅色警戒圈", 1.8)
+				var boss_name := "實驗體 Ω" if boss_archetype == "omega" else "病房統領"
+				game_manager.call("_set_feedback", "%s 的震地衝擊命中！下一次請離開警戒圈" % boss_name, 1.8)
 		else:
 			if is_instance_valid(game_manager) and game_manager.has_method("_set_feedback"):
-				game_manager.call("_set_feedback", "成功閃過病房統領的震地攻擊！", 1.5)
+				var boss_name := "實驗體 Ω" if boss_archetype == "omega" else "病房統領"
+				game_manager.call("_set_feedback", "成功閃過 %s 的震地攻擊！" % boss_name, 1.5)
 	else:
 		if to_player.length_squared() > 0.01:
 			boss_charge_direction = to_player.normalized()
 			boss_charge_timer = 0.54 if boss_phase < 3 else 0.66
 			boss_charge_hit = false
 			if is_instance_valid(game_manager) and game_manager.has_method("_set_feedback"):
-				game_manager.call("_set_feedback", "病房統領發動衝鋒！向側面移動閃避", 1.5)
+				var boss_name := "實驗體 Ω" if boss_archetype == "omega" else "病房統領"
+				game_manager.call("_set_feedback", "%s 發動突進！向側面移動閃避" % boss_name, 1.5)
 	boss_attack_kind = ""
+	if is_instance_valid(boss_acid_warning):
+		boss_acid_warning.visible = false
+
+func _spawn_omega_acid_pool() -> void:
+	if boss_archetype != "omega" or not is_instance_valid(boss_acid_pool):
+		return
+	boss_acid_pool.global_position = boss_acid_target
+	boss_acid_pool.visible = true
+	boss_acid_pool_timer = 4.2 if boss_phase < 3 else 5.2
+	boss_acid_tick_timer = 0.0
+
+func _update_omega_acid_pool(delta: float) -> void:
+	if boss_archetype != "omega" or boss_acid_pool_timer <= 0.0:
+		return
+	boss_acid_pool_timer = maxf(0.0, boss_acid_pool_timer - delta)
+	boss_acid_tick_timer = maxf(0.0, boss_acid_tick_timer - delta)
+	if is_instance_valid(boss_acid_pool):
+		var pulse := 1.0 + absf(sin(Time.get_ticks_msec() * 0.006)) * 0.055
+		boss_acid_pool.scale = Vector3(pulse, 1.0, pulse)
+		boss_acid_pool.visible = boss_acid_pool_timer > 0.0
+	if boss_acid_pool_timer <= 0.0 or boss_acid_tick_timer > 0.0 or not is_instance_valid(player):
+		return
+	var player_offset := player.global_position - boss_acid_target
+	player_offset.y = 0.0
+	if player_offset.length() <= 2.02 and int(player.get("health")) > 0:
+		var acid_damage := 7 if boss_phase < 3 else 10
+		player.call("take_damage", acid_damage)
+		boss_acid_tick_timer = 0.92
+		if is_instance_valid(game_manager) and game_manager.has_method("_set_feedback"):
+			game_manager.call("_set_feedback", "踩到 Ω 腐蝕液！離開綠色液池", 1.4)
 
 func _play_attack_animation() -> void:
 	if is_instance_valid(attack_visual_tween):
@@ -597,12 +721,16 @@ func _update_attack_warning(delta: float) -> void:
 		var ring_pulse := 1.0 + (1.0 - urgency) * 0.08
 		var phase_scale := 1.16 if boss_phase >= 3 else 1.0
 		boss_slam_warning_ring.scale = Vector3(phase_scale * ring_pulse, 1.0, phase_scale * ring_pulse)
+	if boss_archetype == "omega" and is_instance_valid(boss_acid_warning) and boss_acid_warning.visible:
+		var acid_pulse := 1.0 + absf(sin(attack_warning_phase * 1.25)) * 0.12
+		boss_acid_warning.scale = Vector3(acid_pulse, 1.0, acid_pulse)
 
 func _physics_process(delta: float) -> void:
 	if is_dying or not is_instance_valid(player) or int(player.get("health")) <= 0:
 		_cancel_attack_windup()
 		return
 
+	_update_omega_acid_pool(delta)
 	attack_timer = maxf(0.0, attack_timer - delta)
 	stagger_timer = maxf(0.0, stagger_timer - delta)
 	attack_recovery_timer = maxf(0.0, attack_recovery_timer - delta)
