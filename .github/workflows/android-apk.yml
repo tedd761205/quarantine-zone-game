@@ -94,6 +94,68 @@ jobs:
           All listed models are CC0 1.0 public-domain assets.
           EOF
           ls -lh quarantine_zone/assets/environment/
+      - name: Download CC0 architectural PBR surface textures
+        run: |
+          mkdir -p quarantine_zone/assets/architecture
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://ambientcg.com/get?file=Tiles140_1K-JPG.zip" \
+            -o /tmp/Tiles140_1K-JPG.zip
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://ambientcg.com/get?file=PaintedPlaster017_1K-JPG.zip" \
+            -o /tmp/PaintedPlaster017_1K-JPG.zip
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://ambientcg.com/get?file=PaintedPlaster002_1K-JPG.zip" \
+            -o /tmp/PaintedPlaster002_1K-JPG.zip
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://ambientcg.com/get?file=Metal032_1K-JPG.zip" \
+            -o /tmp/Metal032_1K-JPG.zip
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import shutil
+
+          output = Path("quarantine_zone/assets/architecture")
+          assets = {
+              "Tiles140": (Path("/tmp/Tiles140_1K-JPG.zip"), "floor_tiles"),
+              "PaintedPlaster017": (Path("/tmp/PaintedPlaster017_1K-JPG.zip"), "hospital_wall"),
+              "PaintedPlaster002": (Path("/tmp/PaintedPlaster002_1K-JPG.zip"), "laboratory_wall"),
+              "Metal032": (Path("/tmp/Metal032_1K-JPG.zip"), "ceiling_metal"),
+          }
+          required_maps = {
+              "Color.jpg": "color.jpg",
+              "NormalGL.jpg": "normal.jpg",
+              "Roughness.jpg": "roughness.jpg",
+          }
+          for asset_name, (archive_path, output_prefix) in assets.items():
+              with ZipFile(archive_path) as archive:
+                  names = archive.namelist()
+                  for source_suffix, output_suffix in required_maps.items():
+                      candidates = [
+                          name for name in names
+                          if Path(name).name.startswith(f"{asset_name}_1K-JPG_")
+                          and Path(name).name.endswith(source_suffix)
+                      ]
+                      if not candidates:
+                          raise SystemExit(f"Missing {source_suffix} map in {archive_path}: {names}")
+                      target = output / f"{output_prefix}_{output_suffix}"
+                      with archive.open(candidates[0]) as src, target.open("wb") as dst:
+                          shutil.copyfileobj(src, dst)
+                      if target.stat().st_size < 10000:
+                          raise SystemExit(f"Texture map unexpectedly small: {target}")
+          print("Imported CC0 maps:")
+          for path in sorted(output.glob("*.jpg")):
+              print(f" - {path.name}: {path.stat().st_size} bytes")
+          PY
+          cat > quarantine_zone/assets/architecture/LICENSES.txt <<'EOF'
+          Architectural PBR textures are from ambientCG and are licensed CC0 1.0:
+          - Tiles 140: https://ambientcg.com/view?id=Tiles140
+          - Painted Plaster 017: https://ambientcg.com/view?id=PaintedPlaster017
+          - Painted Plaster 002: https://ambientcg.com/view?id=PaintedPlaster002
+          - Metal 032: https://ambientcg.com/view?id=Metal032
+          The textures are bundled for local use; the exported game does not fetch them at runtime.
+          EOF
+          test "$(find quarantine_zone/assets/architecture -name '*.jpg' | wc -l)" -eq 12
+          ls -lh quarantine_zone/assets/architecture/
       - name: Bundle Taiwan Traditional Chinese UI font
         run: |
           python3 -m pip install --disable-pip-version-check --no-input fonttools brotli
@@ -315,6 +377,68 @@ jobs:
           All listed models are CC0 1.0 public-domain assets.
           EOF
           ls -lh quarantine_zone/assets/environment/
+      - name: Download CC0 architectural PBR surface textures
+        run: |
+          mkdir -p quarantine_zone/assets/architecture
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://ambientcg.com/get?file=Tiles140_1K-JPG.zip" \
+            -o /tmp/Tiles140_1K-JPG.zip
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://ambientcg.com/get?file=PaintedPlaster017_1K-JPG.zip" \
+            -o /tmp/PaintedPlaster017_1K-JPG.zip
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://ambientcg.com/get?file=PaintedPlaster002_1K-JPG.zip" \
+            -o /tmp/PaintedPlaster002_1K-JPG.zip
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://ambientcg.com/get?file=Metal032_1K-JPG.zip" \
+            -o /tmp/Metal032_1K-JPG.zip
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import shutil
+
+          output = Path("quarantine_zone/assets/architecture")
+          assets = {
+              "Tiles140": (Path("/tmp/Tiles140_1K-JPG.zip"), "floor_tiles"),
+              "PaintedPlaster017": (Path("/tmp/PaintedPlaster017_1K-JPG.zip"), "hospital_wall"),
+              "PaintedPlaster002": (Path("/tmp/PaintedPlaster002_1K-JPG.zip"), "laboratory_wall"),
+              "Metal032": (Path("/tmp/Metal032_1K-JPG.zip"), "ceiling_metal"),
+          }
+          required_maps = {
+              "Color.jpg": "color.jpg",
+              "NormalGL.jpg": "normal.jpg",
+              "Roughness.jpg": "roughness.jpg",
+          }
+          for asset_name, (archive_path, output_prefix) in assets.items():
+              with ZipFile(archive_path) as archive:
+                  names = archive.namelist()
+                  for source_suffix, output_suffix in required_maps.items():
+                      candidates = [
+                          name for name in names
+                          if Path(name).name.startswith(f"{asset_name}_1K-JPG_")
+                          and Path(name).name.endswith(source_suffix)
+                      ]
+                      if not candidates:
+                          raise SystemExit(f"Missing {source_suffix} map in {archive_path}: {names}")
+                      target = output / f"{output_prefix}_{output_suffix}"
+                      with archive.open(candidates[0]) as src, target.open("wb") as dst:
+                          shutil.copyfileobj(src, dst)
+                      if target.stat().st_size < 10000:
+                          raise SystemExit(f"Texture map unexpectedly small: {target}")
+          print("Imported CC0 maps:")
+          for path in sorted(output.glob("*.jpg")):
+              print(f" - {path.name}: {path.stat().st_size} bytes")
+          PY
+          cat > quarantine_zone/assets/architecture/LICENSES.txt <<'EOF'
+          Architectural PBR textures are from ambientCG and are licensed CC0 1.0:
+          - Tiles 140: https://ambientcg.com/view?id=Tiles140
+          - Painted Plaster 017: https://ambientcg.com/view?id=PaintedPlaster017
+          - Painted Plaster 002: https://ambientcg.com/view?id=PaintedPlaster002
+          - Metal 032: https://ambientcg.com/view?id=Metal032
+          The textures are bundled for local use; the exported game does not fetch them at runtime.
+          EOF
+          test "$(find quarantine_zone/assets/architecture -name '*.jpg' | wc -l)" -eq 12
+          ls -lh quarantine_zone/assets/architecture/
       - name: Disable automatic LOD generation for the skinned survivor
         run: |
           cat > quarantine_zone/assets/player_base.glb.import <<'EOF'
