@@ -659,6 +659,15 @@ func _resolve_boss_attack() -> void:
 	if is_instance_valid(boss_acid_warning):
 		boss_acid_warning.visible = false
 
+func get_weakpoint_world_position() -> Vector3:
+	return to_global(Vector3(0.0, 1.12, -0.44))
+
+func is_weakpoint_hit(world_position: Vector3) -> bool:
+	if boss_archetype != "omega" or not is_boss:
+		return false
+	var local_hit := to_local(world_position)
+	return absf(local_hit.x) <= 0.25 and local_hit.y >= 0.84 and local_hit.y <= 1.42 and local_hit.z <= -0.27 and local_hit.z >= -0.62
+
 func _spawn_omega_acid_pool() -> void:
 	if boss_archetype != "omega" or not is_instance_valid(boss_acid_pool):
 		return
@@ -682,7 +691,10 @@ func _update_omega_acid_pool(delta: float) -> void:
 	player_offset.y = 0.0
 	if player_offset.length() <= 2.02 and int(player.get("health")) > 0:
 		var acid_damage := 7 if boss_phase < 3 else 10
-		player.call("take_damage", acid_damage)
+		if player.has_method("take_acid_damage"):
+			player.call("take_acid_damage", acid_damage)
+		else:
+			player.call("take_damage", acid_damage)
 		boss_acid_tick_timer = 0.92
 		if is_instance_valid(game_manager) and game_manager.has_method("_set_feedback"):
 			game_manager.call("_set_feedback", "踩到 Ω 腐蝕液！離開綠色液池", 1.4)
