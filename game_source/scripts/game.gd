@@ -10,6 +10,8 @@ var player: CharacterBody3D
 var camera: Camera3D
 var hud: Control
 var remaining_infected: int = 0
+var chapter_boss: Node3D
+var chapter_boss_active: bool = false
 var difficulty_id: int = 0
 var game_finished: bool = false
 var game_paused: bool = false
@@ -238,6 +240,36 @@ func set_difficulty(value: int) -> void:
 	_set_feedback("戰鬥難度已切換：%s" % get_difficulty_name(), 2.0)
 	_update_hud()
 
+func on_boss_activated(boss_node: Node3D) -> void:
+	chapter_boss = boss_node
+	chapter_boss_active = true
+	if is_instance_valid(hud):
+		hud.call("show_boss_health", "病房統領", int(boss_node.get("health")), int(boss_node.get("max_health")), int(boss_node.get("boss_phase")))
+	_set_feedback("章節 Boss 登場：病房統領！紅色警戒圈出現時立刻離開範圍", 3.4)
+
+func on_boss_health_changed(boss_node: Node3D) -> void:
+	if not chapter_boss_active or boss_node != chapter_boss or not is_instance_valid(hud):
+		return
+	hud.call("update_boss_health", "病房統領", int(boss_node.get("health")), int(boss_node.get("max_health")), int(boss_node.get("boss_phase")))
+
+func on_boss_phase_changed(boss_node: Node3D, phase: int) -> void:
+	if not chapter_boss_active or boss_node != chapter_boss:
+		return
+	on_boss_health_changed(boss_node)
+	match phase:
+		2:
+			_set_feedback("病房統領進入第二階段：衝鋒！注意側向閃避", 2.8)
+		3:
+			_set_feedback("病房統領進入最終階段：狂暴震地與連續衝鋒！", 3.0)
+
+func on_boss_defeated(boss_node: Node3D) -> void:
+	if boss_node != chapter_boss:
+		return
+	chapter_boss_active = false
+	if is_instance_valid(hud):
+		hud.call("hide_boss_health")
+	_set_feedback("病房統領已擊倒！繼續清除隔離病房的感染者", 3.2)
+
 func on_commander_rally(commander: Node3D) -> void:
 	var buffed_count := 0
 	for candidate in get_tree().get_nodes_in_group("infected"):
@@ -332,6 +364,8 @@ func request_interact() -> void:
 				has_emergency_fuse = false
 				interaction_points[nearest_index]["used"] = true
 				_remove_story_prop(point)
+				if is_instance_valid(chapter_boss) and chapter_boss.has_method("set_boss_unlocked"):
+					chapter_boss.call("set_boss_unlocked", true)
 				_restore_emergency_power()
 				_set_feedback("發電機啟動！隔離病房緊急照明恢復", 3.2)
 	_update_hud()
@@ -737,7 +771,7 @@ func _spawn_infected() -> void:
 		{"name": "SupplyWalker", "position": Vector3(9.3, 0.05, -8.0), "variant": "shambler"},
 		{"name": "GeneratorBrute", "position": Vector3(-9.0, 0.05, -8.7), "variant": "brute"},
 		{"name": "IsolationPatient", "position": Vector3(-1.8, 0.05, -15.3), "variant": "runner"},
-		{"name": "WardBrute", "position": Vector3(1.7, 0.05, -16.5), "variant": "brute", "elite": true}
+		{"name": "WardBrute", "position": Vector3(1.7, 0.05, -16.5), "variant": "brute", "elite": true, "boss": true}
 	]
 	remaining_infected = enemy_specs.size()
 	for spec in enemy_specs:
@@ -747,10 +781,13 @@ func _spawn_infected() -> void:
 		infected.set("variant", String(spec["variant"]))
 		infected.set("difficulty_id", difficulty_id)
 		infected.set("is_elite_commander", bool(spec.get("elite", false)))
+		infected.set("is_boss", bool(spec.get("boss", false)))
 		infected.set("player", player)
 		infected.set("game_manager", self)
 		infected.position = spec["position"]
 		add_child(infected)
+		if bool(spec.get("boss", false)):
+			chapter_boss = infected
 
 func _spawn_pickups() -> void:
 	_create_pickup("TriageMedicalKit", "medkit", 35, Vector3(-11.4, 0.0, 6.0))
