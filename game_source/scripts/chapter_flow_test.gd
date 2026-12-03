@@ -447,7 +447,8 @@ func _run_chapter_flow_test() -> void:
 	elite_commander.set("boss_unlocked", false)
 	print("ELITE_COMMANDER_TEST_OK: marked elite spawns, rally warning is interruptible, and nearby infected receive temporary buffs")
 
-	# Verify the live navigation hint follows every mission stage and points to a target.
+	# Verify the live navigation hint follows each objective through the actual
+	# doorway openings instead of pointing diagonally into partition walls.
 	var navigation_label := hud_control.get_node_or_null("NavigationLabel") as Label
 	if not is_instance_valid(navigation_label):
 		push_error("NAVIGATION_TEST_FAILED: navigation label is missing")
@@ -457,24 +458,59 @@ func _run_chapter_flow_test() -> void:
 	var saved_has_emergency_fuse := bool(game.get("has_emergency_fuse"))
 	var saved_generator_active := bool(game.get("generator_active"))
 	var saved_remaining_infected := int(game.get("remaining_infected"))
+	var saved_navigation_player_position := player.global_position
+	player.global_position = Vector3(0.0, 0.05, 14.6)
 	game.set("camera_yaw", 0.0)
+	var card_route: Dictionary = game.call("_get_navigation_target")
+	var card_waypoint: Vector3 = card_route.get("position", Vector3.ZERO)
+	if Vector2(card_waypoint.x, card_waypoint.z).distance_to(Vector2(-1.7, 7.5)) > 0.05 or not String(card_route.get("label", "")).contains("TRIAGE"):
+		push_error("NAVIGATION_ROUTE_TEST_FAILED: Chapter 1 security-card route must lead to the TRIAGE doorway first")
+		quit(1)
+		return
 	game.call("_update_navigation_hint")
 	if not navigation_label.visible or not navigation_label.text.contains("安全卡") or not navigation_label.text.contains("m"):
 		push_error("NAVIGATION_TEST_FAILED: initial security-card guidance is missing")
 		quit(1)
 		return
 	game.set("has_access_card", true)
+	var fuse_route: Dictionary = game.call("_get_navigation_target")
+	var fuse_waypoint: Vector3 = fuse_route.get("position", Vector3.ZERO)
+	if Vector2(fuse_waypoint.x, fuse_waypoint.z).distance_to(Vector2(1.7, 7.5)) > 0.05:
+		push_error("NAVIGATION_ROUTE_TEST_FAILED: Chapter 1 fuse route must lead through the RECORDS doorway")
+		quit(1)
+		return
 	game.call("_update_navigation_hint")
 	if not navigation_label.text.contains("備用保險絲"):
 		push_error("NAVIGATION_TEST_FAILED: fuse guidance is missing after obtaining the card")
 		quit(1)
 		return
 	game.set("has_emergency_fuse", true)
+	var generator_exit_route: Dictionary = game.call("_get_navigation_target")
+	var generator_exit_waypoint: Vector3 = generator_exit_route.get("position", Vector3.ZERO)
+	if Vector2(generator_exit_waypoint.x, generator_exit_waypoint.z).distance_to(Vector2(1.7, 7.5)) > 0.05:
+		push_error("NAVIGATION_ROUTE_TEST_FAILED: generator route must first leave the RECORDS room")
+		quit(1)
+		return
+	player.global_position = Vector3(1.7, 0.05, 7.5)
+	var generator_entry_route: Dictionary = game.call("_get_navigation_target")
+	var generator_entry_waypoint: Vector3 = generator_entry_route.get("position", Vector3.ZERO)
+	if Vector2(generator_entry_waypoint.x, generator_entry_waypoint.z).distance_to(Vector2(-1.7, -8.0)) > 0.05:
+		push_error("NAVIGATION_ROUTE_TEST_FAILED: generator route must then guide through the GENERATOR doorway")
+		quit(1)
+		return
+	player.global_position = Vector3(-1.7, 0.05, -8.0)
+	var generator_goal_route: Dictionary = game.call("_get_navigation_target")
+	var generator_goal: Vector3 = generator_goal_route.get("position", Vector3.ZERO)
+	if Vector2(generator_goal.x, generator_goal.z).distance_to(Vector2(-8.4, -7.7)) > 0.05:
+		push_error("NAVIGATION_ROUTE_TEST_FAILED: generator route must finish at the control panel")
+		quit(1)
+		return
 	game.call("_update_navigation_hint")
 	if not navigation_label.text.contains("發電機"):
 		push_error("NAVIGATION_TEST_FAILED: generator guidance is missing while carrying the fuse")
 		quit(1)
 		return
+	player.global_position = saved_navigation_player_position
 	game.set("has_emergency_fuse", false)
 	game.set("generator_active", true)
 	game.set("remaining_infected", maxi(1, saved_remaining_infected))
@@ -494,6 +530,7 @@ func _run_chapter_flow_test() -> void:
 	game.set("generator_active", saved_generator_active)
 	game.set("remaining_infected", saved_remaining_infected)
 	game.call("_update_navigation_hint")
+	print("NAVIGATION_ROUTE_TEST_OK: Chapter 1 objectives route through all three correct doorways")
 	print("NAVIGATION_TEST_OK: security card, fuse, generator, nearest infected and extraction guidance")
 
 	# Verify the shipped survivor is a textured skinned human, not primitive blocks.
