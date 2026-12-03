@@ -25,6 +25,9 @@ var attack_warning_label: Label3D
 var attack_visual_tween: Tween
 var attack_animation_active: bool = false
 var attack_warning_phase: float = 0.0
+var attack_recovery_timer: float = 0.0
+var pack_slot_index: int = 0
+var pack_slot_total: int = 1
 var variant_mark: MeshInstance3D
 var hit_reaction_tween: Tween
 var body_flash_tween: Tween
@@ -34,6 +37,11 @@ var attack_damage: int = 10
 
 func _ready() -> void:
 	add_to_group("infected")
+	var pack_members := get_tree().get_nodes_in_group("infected")
+	pack_slot_index = maxi(0, pack_members.size() - 1)
+	pack_slot_total = maxi(1, pack_members.size())
+	for member in pack_members:
+		member.set("pack_slot_total", pack_slot_total)
 	_apply_variant()
 	_build_infected_model()
 
@@ -245,8 +253,38 @@ func _get_attack_cooldown_duration() -> float:
 		_:
 			return 1.52
 
+func _get_pack_slot_target() -> Vector3:
+	if not is_instance_valid(player):
+		return global_position
+	var slot_count := maxi(1, pack_slot_total)
+	var slot_angle := TAU * float(pack_slot_index) / float(slot_count)
+	var ring_offset := Vector3(cos(slot_angle), 0.0, sin(slot_angle)) * 1.22
+	return player.global_position + ring_offset
+
+func _get_pack_separation_vector() -> Vector3:
+	var separation := Vector3.ZERO
+	for candidate in get_tree().get_nodes_in_group("infected"):
+		var other := candidate as CharacterBody3D
+		if not is_instance_valid(other) or other == self or bool(other.get("is_dying")):
+			continue
+		var offset := global_position - other.global_position
+		offset.y = 0.0
+		var distance := offset.length()
+		if distance > 0.01 and distance < 1.12:
+			separation += offset.normalized() * ((1.12 - distance) / 1.12)
+	return separation
+
+func _can_start_group_attack() -> bool:
+	for candidate in get_tree().get_nodes_in_group("infected"):
+		var other := candidate as CharacterBody3D
+		if not is_instance_valid(other) or other == self or bool(other.get("is_dying")):
+			continue
+		if float(other.get("attack_windup")) > 0.0 or float(other.get("attack_recovery_timer")) > 0.0:
+			return false
+	return true
+
 func _begin_attack_windup() -> void:
-	if is_dying or stagger_timer > 0.0 or attack_timer > 0.0 or attack_windup > 0.0:
+	if is_dying or stagger_timer > 0.0 or attack_timer > 0.0 or attack_windup > 0.0 or not _can_start_group_attack():
 		return
 	attack_timer = _get_attack_cooldown_duration()
 	attack_windup = _get_attack_windup_duration()
@@ -257,7 +295,10 @@ func _begin_attack_windup() -> void:
 	_play_attack_animation()
 
 func _cancel_attack_windup() -> void:
+	var was_winding_up := attack_windup > 0.0
 	attack_windup = 0.0
+	if was_winding_up:
+		attack_recovery_timer = maxf(attack_recovery_timer, 0.12)
 	if is_instance_valid(attack_warning_label):
 		attack_warning_label.visible = false
 	if is_instance_valid(attack_visual_tween):
@@ -277,6 +318,9 @@ func _resolve_attack() -> void:
 	to_player.y = 0.0
 	if to_player.length() > _get_attack_reach():
 		return
+	# A short shared recovery window prevents several infected from landing
+	# damage in the same instant while keeping pressure on the player.
+	attack_recovery_timer = 0.42
 	if variant == "runner" and to_player.length_squared() > 0.01:
 		var pounce := to_player.normalized() * 3.7
 		velocity.x = pounce.x
@@ -320,10 +364,15 @@ func _physics_process(delta: float) -> void:
 
 	attack_timer = maxf(0.0, attack_timer - delta)
 	stagger_timer = maxf(0.0, stagger_timer - delta)
+	attack_recovery_timer = maxf(0.0, attack_recovery_timer - delta)
 	var to_player := player.global_position - global_position
 	to_player.y = 0.0
 	var distance := to_player.length()
 	var attack_range := _get_attack_start_range()
+	var pack_target := _get_pack_slot_target()
+	var to_pack_slot := pack_target - global_position
+	to_pack_slot.y = 0.0
+	var slot_distance := to_pack_slot.length()
 
 	if stagger_timer > 0.0:
 		if attack_windup > 0.0:
@@ -335,16 +384,22 @@ func _physics_process(delta: float) -> void:
 		# than sliding around. The player can still evade beyond its reach.
 		velocity.x = move_toward(velocity.x, 0.0, move_speed * 8.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, move_speed * 8.0 * delta)
-	elif distance > attack_range:
-		var direction := to_player.normalized()
-		velocity.x = direction.x * move_speed
-		velocity.z = direction.z * move_speed
-		rotation.y = lerp_angle(rotation.y, atan2(direction.x, -direction.z), 7.0 * delta)
+	elif distance > attack_range or slot_distance > 0.38:
+		# Each infected claims a different point around the player instead of
+		# following the same straight line. Nearby bodies gently push apart.
+		var approach_direction := to_pack_slot.normalized()
+		var separation := _get_pack_separation_vector()
+		if separation.length_squared() > 0.0001:
+			approach_direction = (approach_direction + separation * 1.15).normalized()
+		velocity.x = approach_direction.x * move_speed
+		velocity.z = approach_direction.z * move_speed
+		if distance > 0.05:
+			rotation.y = lerp_angle(rotation.y, atan2(to_player.x, -to_player.z), 7.0 * delta)
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, move_speed * 7.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, move_speed * 7.0 * delta)
 		rotation.y = lerp_angle(rotation.y, atan2(to_player.x, -to_player.z), 9.0 * delta)
-		if attack_timer <= 0.0:
+		if attack_timer <= 0.0 and _can_start_group_attack():
 			_begin_attack_windup()
 
 	if attack_windup > 0.0:
