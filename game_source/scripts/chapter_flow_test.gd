@@ -989,7 +989,7 @@ func _run_chapter_flow_test() -> void:
 	await physics_frame
 	player.set("fire_cooldown", 0.0)
 	player.call("request_fire")
-	if int(aim_assist_test_enemy.get("health")) != 0 or not bool(aim_assist_test_enemy.get("is_dying")) or int(player.get("last_shot_hit_count")) != 1:
+	if int(aim_assist_test_enemy.get("health")) > 0 or not bool(aim_assist_test_enemy.get("is_dying")) or int(player.get("last_shot_hit_count")) != 1:
 		push_error("AIM ASSIST OCCLUSION TEST FAILED: visible enemy beside a ray-clipping prop did not take lethal pistol damage")
 		quit(1)
 		return
