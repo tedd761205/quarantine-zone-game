@@ -1261,8 +1261,9 @@ func _run_chapter_flow_test() -> void:
 		return
 	var pulse_pickup_node = chapter_two_game.get("chapter_pulse_rifle_pickup")
 	var acid_suit_pickup_node = chapter_two_game.get("chapter_acid_guard_pickup")
+	print("CHAPTER_TWO_EQUIPMENT_REFERENCE_CHECK: pulse_valid=%s acid_valid=%s" % [str(is_instance_valid(pulse_pickup_node)), str(is_instance_valid(acid_suit_pickup_node))])
 	if not is_instance_valid(pulse_pickup_node) or not is_instance_valid(acid_suit_pickup_node):
-		push_error("CHAPTER_TWO_GEAR_TEST_FAILED: electromagnetic rifle or acid guard pickup did not spawn or was collected too early")
+		push_error("CHAPTER_TWO_GEAR_TEST_FAILED: equipment reference was invalid before manual pickup")
 		quit(1)
 		return
 	var pulse_pickup := pulse_pickup_node as Area3D
