@@ -111,7 +111,7 @@ func _run_chapter_flow_test() -> void:
 		push_error("TRADITIONAL_CHINESE_FONT_TEST_FAILED: static font file or HUD is missing")
 		quit(1)
 		return
-	var required_ui_text := "操作提示移動跑步轉視角左鍵開火換彈互動切槍背包醫療包生存者容量任務道具散彈槍手槍門禁卡已取得尚未取得備用保險絲點擊使用關閉"
+	var required_ui_text := "操作提示移動跑步轉視角左鍵開火換彈互動切槍背包醫療包生存者容量任務道具散彈槍手槍門禁卡已取得尚未取得備用保險絲點擊使用關閉導航安全卡最近感染者隔離病房撤離點發電機↑↗→↘↓↙←↖●"
 	for character_index in range(required_ui_text.length()):
 		var codepoint := required_ui_text.unicode_at(character_index)
 		if not ui_font_file.has_char(codepoint):
@@ -165,6 +165,55 @@ func _run_chapter_flow_test() -> void:
 		push_error("CHAPTER TEST FAILED: player was not spawned")
 		quit(1)
 		return
+
+	# Verify the live navigation hint follows every mission stage and points to a target.
+	var navigation_label := hud_control.get_node_or_null("NavigationLabel") as Label
+	if not is_instance_valid(navigation_label):
+		push_error("NAVIGATION_TEST_FAILED: navigation label is missing")
+		quit(1)
+		return
+	var saved_has_access_card := bool(game.get("has_access_card"))
+	var saved_has_emergency_fuse := bool(game.get("has_emergency_fuse"))
+	var saved_generator_active := bool(game.get("generator_active"))
+	var saved_remaining_infected := int(game.get("remaining_infected"))
+	game.set("camera_yaw", 0.0)
+	game.call("_update_navigation_hint")
+	if not navigation_label.visible or not navigation_label.text.contains("安全卡") or not navigation_label.text.contains("m"):
+		push_error("NAVIGATION_TEST_FAILED: initial security-card guidance is missing")
+		quit(1)
+		return
+	game.set("has_access_card", true)
+	game.call("_update_navigation_hint")
+	if not navigation_label.text.contains("備用保險絲"):
+		push_error("NAVIGATION_TEST_FAILED: fuse guidance is missing after obtaining the card")
+		quit(1)
+		return
+	game.set("has_emergency_fuse", true)
+	game.call("_update_navigation_hint")
+	if not navigation_label.text.contains("發電機"):
+		push_error("NAVIGATION_TEST_FAILED: generator guidance is missing while carrying the fuse")
+		quit(1)
+		return
+	game.set("has_emergency_fuse", false)
+	game.set("generator_active", true)
+	game.set("remaining_infected", maxi(1, saved_remaining_infected))
+	game.call("_update_navigation_hint")
+	if not navigation_label.text.contains("最近感染者"):
+		push_error("NAVIGATION_TEST_FAILED: nearest infected guidance is missing")
+		quit(1)
+		return
+	game.set("remaining_infected", 0)
+	game.call("_update_navigation_hint")
+	if not navigation_label.text.contains("撤離點"):
+		push_error("NAVIGATION_TEST_FAILED: extraction guidance is missing after all threats are cleared")
+		quit(1)
+		return
+	game.set("has_access_card", saved_has_access_card)
+	game.set("has_emergency_fuse", saved_has_emergency_fuse)
+	game.set("generator_active", saved_generator_active)
+	game.set("remaining_infected", saved_remaining_infected)
+	game.call("_update_navigation_hint")
+	print("NAVIGATION_TEST_OK: security card, fuse, generator, nearest infected and extraction guidance")
 
 	# Verify the shipped survivor is a textured skinned human, not primitive blocks.
 	var model_skeleton := player.get("model_skeleton") as Skeleton3D
