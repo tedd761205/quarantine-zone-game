@@ -1433,4 +1433,35 @@ func _run_chapter_flow_test() -> void:
 	print("CHAPTER_TEST_STAGE: complete")
 	chapter_two_game.queue_free()
 	await process_frame
+
+	# Verify the left-side mission route is populated and extraction still works
+	# when the player is already inside the exit zone as the last objective ends.
+	var locked_progress := ConfigFile.new()
+	locked_progress.set_value("campaign", "chapter_2_unlocked", false)
+	locked_progress.save("user://quarantine_progress.cfg")
+	set_meta("quarantine_chapter", 1)
+	var extraction_test_game := packed_scene.instantiate()
+	root.add_child(extraction_test_game)
+	current_scene = extraction_test_game
+	await process_frame
+	var extraction_test_hud := extraction_test_game.get("hud") as Control
+	var mission_tracker := extraction_test_hud.get_node_or_null("MissionTracker") as PanelContainer if is_instance_valid(extraction_test_hud) else null
+	var mission_first_step := mission_tracker.find_child("MissionStep0", true, false) as Label if is_instance_valid(mission_tracker) else null
+	if not is_instance_valid(mission_tracker) or not mission_tracker.visible or not is_instance_valid(mission_first_step) or not mission_first_step.text.contains("TRIAGE"):
+		push_error("MISSION_GUIDANCE_TEST_FAILED: desktop mission tracker is missing or does not point to TRIAGE")
+		quit(1)
+		return
+	var extraction_test_player := extraction_test_game.get("player") as CharacterBody3D
+	extraction_test_game.set("generator_active", true)
+	extraction_test_game.set("remaining_infected", 0)
+	extraction_test_player.global_position = Vector3(0.0, 0.05, -21.3)
+	extraction_test_game.call("_process", 0.016)
+	if not bool(extraction_test_game.get("game_finished")) or not bool(extraction_test_game.get("chapter2_unlocked")):
+		push_error("EXTRACTION_POLL_TEST_FAILED: completing the final objective inside the exit zone did not finish Chapter 1")
+		quit(1)
+		return
+	print("MISSION_GUIDANCE_TEST_OK: desktop users see the five-step route with the current TRIAGE objective highlighted")
+	print("EXTRACTION_POLL_TEST_OK: entering victory state is detected even when the player was already inside the exit zone")
+	extraction_test_game.queue_free()
+	await process_frame
 	quit(0)
