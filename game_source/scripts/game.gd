@@ -41,6 +41,7 @@ var boss_reward_claimed: bool = false
 var boss_reward_position: Vector3 = Vector3.ZERO
 var chapter_pulse_rifle_pickup: Node3D
 var chapter_acid_guard_pickup: Node3D
+var architecture_material_cache: Dictionary = {}
 
 func _ready() -> void:
 	chapter_id = clampi(int(get_tree().get_meta("quarantine_chapter", 1)), 1, 2)
@@ -1202,6 +1203,70 @@ func _make_emissive_box(object_name: String, size: Vector3, position: Vector3, c
 	return panel
 
 
+func _get_architecture_material(material_kind: String) -> StandardMaterial3D:
+	if architecture_material_cache.has(material_kind):
+		return architecture_material_cache[material_kind] as StandardMaterial3D
+
+	var texture_stem := ""
+	var tint := Color.WHITE
+	var uv_scale := Vector3.ONE
+	var roughness_value := 0.82
+	var metallic_value := 0.04
+	match material_kind:
+		"hospital_floor":
+			texture_stem = "floor_tiles"
+			tint = Color(0.78, 0.83, 0.77)
+			uv_scale = Vector3(13.0, 1.0, 20.0)
+			roughness_value = 0.92
+		"laboratory_floor":
+			texture_stem = "floor_tiles"
+			tint = Color(0.56, 0.72, 0.82)
+			uv_scale = Vector3(13.0, 1.0, 20.0)
+			roughness_value = 0.80
+		"hospital_wall":
+			texture_stem = "hospital_wall"
+			tint = Color(0.78, 0.85, 0.77)
+			uv_scale = Vector3(5.0, 2.2, 1.0)
+			roughness_value = 0.92
+		"laboratory_wall":
+			texture_stem = "laboratory_wall"
+			tint = Color(0.58, 0.76, 0.88)
+			uv_scale = Vector3(5.0, 2.2, 1.0)
+			roughness_value = 0.72
+		"ceiling":
+			texture_stem = "ceiling_metal"
+			tint = Color(0.70, 0.78, 0.78)
+			uv_scale = Vector3(12.0, 1.0, 18.0)
+			roughness_value = 0.58
+			metallic_value = 0.30
+		_:
+			return null
+
+	var material := StandardMaterial3D.new()
+	material.albedo_color = tint
+	material.albedo_texture = load("res://assets/architecture/%s_color.jpg" % texture_stem) as Texture2D
+	material.normal_enabled = true
+	material.normal_texture = load("res://assets/architecture/%s_normal.jpg" % texture_stem) as Texture2D
+	material.roughness = roughness_value
+	material.roughness_texture = load("res://assets/architecture/%s_roughness.jpg" % texture_stem) as Texture2D
+	material.metallic = metallic_value
+	material.uv1_scale = uv_scale
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	if material.albedo_texture == null or material.normal_texture == null or material.roughness_texture == null:
+		push_error("ARCHITECTURE_TEXTURE_MISSING: %s" % material_kind)
+	architecture_material_cache[material_kind] = material
+	return material
+
+func _get_box_material_kind(object_name: String) -> String:
+	var lower_name := object_name.to_lower()
+	if lower_name.contains("floor") or lower_name.contains("expansion joint") or lower_name.contains("floor guide"):
+		return "laboratory_floor" if chapter_id == 2 else "hospital_floor"
+	if lower_name.contains("ceiling") or lower_name.contains("service spine") or lower_name.contains("light housing"):
+		return "ceiling"
+	if lower_name.contains("wall") or lower_name.contains("bulkhead") or lower_name.contains("partition"):
+		return "laboratory_wall" if chapter_id == 2 else "hospital_wall"
+	return ""
+
 func _make_box(object_name: String, size: Vector3, position: Vector3, color: Color, solid: bool = true) -> Node3D:
 	var holder: Node3D = StaticBody3D.new() if solid else Node3D.new()
 	holder.name = object_name
@@ -1211,10 +1276,15 @@ func _make_box(object_name: String, size: Vector3, position: Vector3, color: Col
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	mesh_instance.mesh = mesh
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.78
-	material.metallic = 0.045
+	var material_kind := _get_box_material_kind(object_name)
+	var material: StandardMaterial3D
+	if not material_kind.is_empty():
+		material = _get_architecture_material(material_kind)
+	else:
+		material = StandardMaterial3D.new()
+		material.albedo_color = color
+		material.roughness = 0.78
+		material.metallic = 0.045
 	mesh_instance.material_override = material
 	holder.add_child(mesh_instance)
 	if solid:
