@@ -20,6 +20,7 @@ var right_arm: Node3D
 var left_leg: Node3D
 var right_leg: Node3D
 var collision_shape: CollisionShape3D
+var head_collision_shape: CollisionShape3D
 var base_body_color: Color = Color(0.43, 0.58, 0.47)
 var attack_damage: int = 10
 
@@ -35,6 +36,16 @@ func _ready() -> void:
 	collision_shape.shape = capsule
 	collision_shape.position.y = capsule.height * 0.5
 	add_child(collision_shape)
+
+	# The head is a separate upper hit zone on the same enemy body. Ray hits
+	# above the torso capsule can now be distinguished as precision headshots.
+	head_collision_shape = CollisionShape3D.new()
+	head_collision_shape.name = "HeadHitShape"
+	var head_hit_shape := SphereShape3D.new()
+	head_hit_shape.radius = 0.48 if variant == "brute" else 0.43
+	head_collision_shape.shape = head_hit_shape
+	head_collision_shape.position = Vector3(0.0, 1.78, 0.0)
+	add_child(head_collision_shape)
 	collision_layer = 1
 	collision_mask = 1
 
@@ -210,11 +221,17 @@ func _animate_infected(delta: float) -> void:
 	if is_instance_valid(head_pivot):
 		head_pivot.rotation.z = sin(walk_phase * 0.5) * 0.045
 
-func take_hit(damage: int) -> void:
+func take_hit(damage: int, headshot: bool = false) -> void:
 	if is_dying:
 		return
 	health -= damage
-	stagger_timer = 0.24
+	stagger_timer = 0.46 if headshot else 0.24
+	if headshot:
+		_show_headshot_callout()
+		if is_instance_valid(head_pivot):
+			var head_reaction := create_tween()
+			head_pivot.rotation.x = -0.32
+			head_reaction.tween_property(head_pivot, "rotation:x", 0.0, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var away := global_position - (player.global_position if is_instance_valid(player) else global_position + Vector3.BACK)
 	away.y = 0.0
 	if away.length_squared() > 0.01:
@@ -222,11 +239,31 @@ func take_hit(damage: int) -> void:
 		velocity.x = away.x * (3.4 if variant != "brute" else 2.0)
 		velocity.z = away.z * (3.4 if variant != "brute" else 2.0)
 	if is_instance_valid(body_material):
-		body_material.albedo_color = Color(0.8, 0.18, 0.12)
+		body_material.albedo_color = Color(1.0, 0.68, 0.18) if headshot else Color(0.8, 0.18, 0.12)
 		var flash_tween := create_tween()
-		flash_tween.tween_property(body_material, "albedo_color", base_body_color, 0.22)
+		flash_tween.tween_property(body_material, "albedo_color", base_body_color, 0.26 if headshot else 0.22)
 	if health <= 0:
 		_die()
+
+func _show_headshot_callout() -> void:
+	if not is_instance_valid(visual_root):
+		return
+	var callout := Label3D.new()
+	callout.name = "HeadshotCallout"
+	callout.text = "爆頭！"
+	callout.font_size = 44
+	callout.pixel_size = 0.004
+	callout.outline_size = 8
+	callout.modulate = Color(1.0, 0.82, 0.30, 1.0)
+	callout.position = Vector3(0.0, 2.48, 0.0)
+	callout.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	visual_root.add_child(callout)
+	var rise_tween := create_tween()
+	rise_tween.set_parallel(true)
+	rise_tween.tween_property(callout, "position:y", 3.22, 0.58)
+	rise_tween.tween_property(callout, "modulate", Color(1.0, 0.82, 0.30, 0.0), 0.58)
+	rise_tween.finished.connect(callout.queue_free)
+
 
 func _die() -> void:
 	if is_dying:
