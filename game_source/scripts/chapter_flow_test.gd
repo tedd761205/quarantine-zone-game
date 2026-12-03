@@ -1259,7 +1259,7 @@ func _run_chapter_flow_test() -> void:
 		push_error("OMEGA_VISUAL_TEST_FAILED: unique core/vial silhouette or disabled rally visual is missing")
 		quit(1)
 		return
-	for omega_enemy in chapter_two_game.get_nodes_in_group("infected"):
+	for omega_enemy in get_nodes_in_group("infected"):
 		if is_instance_valid(omega_enemy):
 			omega_enemy.set_physics_process(false)
 			omega_enemy.set("attack_windup", 0.0)
