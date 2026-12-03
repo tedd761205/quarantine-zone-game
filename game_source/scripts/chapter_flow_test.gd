@@ -1259,12 +1259,14 @@ func _run_chapter_flow_test() -> void:
 		push_error("OMEGA_VISUAL_TEST_FAILED: unique core/vial silhouette or disabled rally visual is missing")
 		quit(1)
 		return
-	var pulse_pickup := chapter_two_game.get("chapter_pulse_rifle_pickup") as Area3D
-	var acid_suit_pickup := chapter_two_game.get("chapter_acid_guard_pickup") as Area3D
-	if not is_instance_valid(pulse_pickup) or not is_instance_valid(acid_suit_pickup):
-		push_error("CHAPTER_TWO_GEAR_TEST_FAILED: electromagnetic rifle or acid guard pickup did not spawn")
+	var pulse_pickup_node = chapter_two_game.get("chapter_pulse_rifle_pickup")
+	var acid_suit_pickup_node = chapter_two_game.get("chapter_acid_guard_pickup")
+	if not is_instance_valid(pulse_pickup_node) or not is_instance_valid(acid_suit_pickup_node):
+		push_error("CHAPTER_TWO_GEAR_TEST_FAILED: electromagnetic rifle or acid guard pickup did not spawn or was collected too early")
 		quit(1)
 		return
+	var pulse_pickup := pulse_pickup_node as Area3D
+	var acid_suit_pickup := acid_suit_pickup_node as Area3D
 	pulse_pickup.call("try_collect_from_player", chapter_two_player)
 	acid_suit_pickup.call("try_collect_from_player", chapter_two_player)
 	if not bool(chapter_two_player.get("has_pulse_rifle")) or int(chapter_two_player.get("pulse_rifle_ammo")) != 12 or int(chapter_two_player.get("pulse_rifle_reserve_ammo")) != 36 or not bool(chapter_two_player.get("has_acid_suit")) or not is_instance_valid(chapter_two_player.find_child("AntiCorrosionModule", true, false)):
