@@ -32,8 +32,19 @@ var generator_active: bool = false
 var inventory_medkits: int = 0
 var inventory_capacity: int = 12
 var backpack_open: bool = false
+var chapter_id: int = 1
+var chapter_boss_title: String = "病房統領"
+var chapter2_unlocked: bool = false
+var chapter_boss_defeated: bool = false
+var boss_reward_available: bool = false
+var boss_reward_claimed: bool = false
+var boss_reward_position: Vector3 = Vector3.ZERO
 
 func _ready() -> void:
+	chapter_id = clampi(int(get_tree().get_meta("quarantine_chapter", 1)), 1, 2)
+	chapter_boss_title = "病房統領" if chapter_id == 1 else "實驗體 Ω"
+	chapter2_unlocked = _load_chapter2_unlocked()
+	get_tree().set_meta("quarantine_chapter", chapter_id)
 	difficulty_id = clampi(int(get_tree().get_meta("quarantine_difficulty", 0)), 0, 2)
 	get_tree().set_meta("quarantine_difficulty", difficulty_id)
 	_setup_input_actions()
@@ -48,7 +59,10 @@ func _ready() -> void:
 	_spawn_exit()
 	_spawn_hud()
 	_update_hud()
-	_set_feedback("CHAPTER 01  /  ZERO WARD — 搜尋安全卡，找到撤離路線", 3.5)
+	if chapter_id == 1:
+		_set_feedback("CHAPTER 01  /  ZERO WARD — 搜尋安全卡，找到撤離路線", 3.5)
+	else:
+		_set_feedback("CHAPTER 02  /  UNDERGROUND LAB — 研究所封鎖程序失效，尋找淨化控制權", 3.8)
 
 func _process(_delta: float) -> void:
 	if game_paused:
@@ -216,6 +230,33 @@ func set_game_paused(value: bool) -> void:
 
 func restart_chapter() -> void:
 	get_tree().set_meta("quarantine_difficulty", difficulty_id)
+	get_tree().set_meta("quarantine_chapter", chapter_id)
+	game_paused = false
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+func _load_chapter2_unlocked() -> bool:
+	var progress := ConfigFile.new()
+	var load_error := progress.load("user://quarantine_progress.cfg")
+	if load_error != OK and load_error != ERR_FILE_NOT_FOUND:
+		return false
+	return bool(progress.get_value("campaign", "chapter_2_unlocked", false))
+
+func _save_chapter2_unlocked() -> void:
+	chapter2_unlocked = true
+	var progress := ConfigFile.new()
+	progress.load("user://quarantine_progress.cfg")
+	progress.set_value("campaign", "chapter_2_unlocked", true)
+	var save_error := progress.save("user://quarantine_progress.cfg")
+	if save_error != OK:
+		push_warning("Unable to save chapter unlock progress: %s" % error_string(save_error))
+
+func start_chapter_two() -> void:
+	if not chapter2_unlocked:
+		_set_feedback("第二章尚未解鎖 — 先完成第一章撤離任務", 2.2)
+		return
+	get_tree().set_meta("quarantine_difficulty", difficulty_id)
+	get_tree().set_meta("quarantine_chapter", 2)
 	game_paused = false
 	get_tree().paused = false
 	get_tree().reload_current_scene()
@@ -244,13 +285,13 @@ func on_boss_activated(boss_node: Node3D) -> void:
 	chapter_boss = boss_node
 	chapter_boss_active = true
 	if is_instance_valid(hud):
-		hud.call("show_boss_health", "病房統領", int(boss_node.get("health")), int(boss_node.get("max_health")), int(boss_node.get("boss_phase")))
-	_set_feedback("章節 Boss 登場：病房統領！紅色警戒圈出現時立刻離開範圍", 3.4)
+		hud.call("show_boss_health", chapter_boss_title, int(boss_node.get("health")), int(boss_node.get("max_health")), int(boss_node.get("boss_phase")))
+	_set_feedback("章節 Boss 登場：%s！紅色警戒圈出現時立刻離開範圍" % chapter_boss_title, 3.4)
 
 func on_boss_health_changed(boss_node: Node3D) -> void:
 	if not chapter_boss_active or boss_node != chapter_boss or not is_instance_valid(hud):
 		return
-	hud.call("update_boss_health", "病房統領", int(boss_node.get("health")), int(boss_node.get("max_health")), int(boss_node.get("boss_phase")))
+	hud.call("update_boss_health", chapter_boss_title, int(boss_node.get("health")), int(boss_node.get("max_health")), int(boss_node.get("boss_phase")))
 
 func on_boss_phase_changed(boss_node: Node3D, phase: int) -> void:
 	if not chapter_boss_active or boss_node != chapter_boss:
@@ -258,17 +299,84 @@ func on_boss_phase_changed(boss_node: Node3D, phase: int) -> void:
 	on_boss_health_changed(boss_node)
 	match phase:
 		2:
-			_set_feedback("病房統領進入第二階段：衝鋒！注意側向閃避", 2.8)
+			_set_feedback("%s 進入第二階段：衝鋒！注意側向閃避" % chapter_boss_title, 2.8)
 		3:
-			_set_feedback("病房統領進入最終階段：狂暴震地與連續衝鋒！", 3.0)
+			_set_feedback("%s 進入最終階段：狂暴震地與連續衝鋒！" % chapter_boss_title, 3.0)
 
 func on_boss_defeated(boss_node: Node3D) -> void:
-	if boss_node != chapter_boss:
+	if boss_node != chapter_boss or chapter_boss_defeated:
 		return
 	chapter_boss_active = false
+	chapter_boss_defeated = true
 	if is_instance_valid(hud):
 		hud.call("hide_boss_health")
-	_set_feedback("病房統領已擊倒！繼續清除隔離病房的感染者", 3.2)
+	_create_boss_reward_cache(boss_node.global_position + Vector3(0.0, 0.0, 2.8))
+	_set_feedback("%s 已擊倒！戰利品補給箱已掉落，可選擇領取後再撤離" % chapter_boss_title, 3.4)
+
+func _create_boss_reward_cache(spawn_position: Vector3) -> void:
+	if boss_reward_available or boss_reward_claimed:
+		return
+	var cache := Node3D.new()
+	cache.name = "BossRewardCache"
+	cache.global_position = spawn_position
+	add_child(cache)
+	var case_material := StandardMaterial3D.new()
+	case_material.albedo_color = Color(0.15, 0.25, 0.20)
+	case_material.metallic = 0.32
+	case_material.roughness = 0.42
+	var gold_material := StandardMaterial3D.new()
+	gold_material.albedo_color = Color(0.92, 0.68, 0.27)
+	gold_material.metallic = 0.62
+	gold_material.roughness = 0.32
+	var base := MeshInstance3D.new()
+	base.name = "RewardCaseBase"
+	var base_mesh := BoxMesh.new()
+	base_mesh.size = Vector3(1.18, 0.62, 0.82)
+	base.mesh = base_mesh
+	base.position.y = 0.38
+	base.material_override = case_material
+	cache.add_child(base)
+	var lid := MeshInstance3D.new()
+	lid.name = "RewardCaseLid"
+	var lid_mesh := BoxMesh.new()
+	lid_mesh.size = Vector3(1.24, 0.16, 0.88)
+	lid.mesh = lid_mesh
+	lid.position.y = 0.76
+	lid.material_override = gold_material
+	cache.add_child(lid)
+	var crest := MeshInstance3D.new()
+	var crest_mesh := BoxMesh.new()
+	crest_mesh.size = Vector3(0.32, 0.28, 0.08)
+	crest.mesh = crest_mesh
+	crest.position = Vector3(0.0, 0.47, -0.45)
+	crest.material_override = gold_material
+	cache.add_child(crest)
+	var label := Label3D.new()
+	label.name = "RewardLabel"
+	label.text = "BOSS REWARD\n補給品"
+	label.font_size = 34
+	label.pixel_size = 0.004
+	label.outline_size = 7
+	label.modulate = Color(1.0, 0.83, 0.48)
+	label.position = Vector3(0.0, 1.45, 0.0)
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	cache.add_child(label)
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(1.0, 0.67, 0.25)
+	glow.light_energy = 1.0
+	glow.omni_range = 4.0
+	glow.position.y = 1.1
+	cache.add_child(glow)
+	boss_reward_position = Vector3(spawn_position.x, 0.7, spawn_position.z)
+	boss_reward_available = true
+	interaction_points.append({
+		"type": "boss_reward",
+		"prompt": "開啟 Boss 戰利品補給箱",
+		"position": boss_reward_position,
+		"node": cache,
+		"used": false
+	})
+	_update_hud()
 
 func on_commander_rally(commander: Node3D) -> void:
 	var buffed_count := 0
@@ -348,39 +456,62 @@ func request_interact() -> void:
 			interaction_points[nearest_index]["used"] = true
 			_remove_story_prop(point)
 			_open_gate(records_gate, 3.5)
-			_set_feedback("取得安全門禁卡 — RECORDS 記錄室已解鎖", 3.0)
+			var card_message := "取得安全門禁卡 — RECORDS 記錄室已解鎖" if chapter_id == 1 else "取得研究所通行晶片 — CRYO 樣本庫已解鎖"
+			_set_feedback(card_message, 3.0)
 		"emergency_fuse":
 			has_emergency_fuse = true
 			interaction_points[nearest_index]["used"] = true
 			_remove_story_prop(point)
-			_set_feedback("取得備用保險絲 — 前往 GENERATOR 發電機室", 3.0)
+			var fuse_message := "取得備用保險絲 — 前往 GENERATOR 發電機室" if chapter_id == 1 else "取得冷卻啟動模組 — 前往 PURGE 淨化控制室"
+			_set_feedback(fuse_message, 3.0)
 		"generator":
 			if generator_active:
-				_set_feedback("緊急電力已恢復", 1.8)
+				_set_feedback("緊急控制系統已啟動", 1.8)
 			elif not has_emergency_fuse:
-				_set_feedback("發電機缺少保險絲 — 先到 RECORDS 找備用品", 2.4)
+				var missing_module := "發電機缺少保險絲 — 先到 RECORDS 找備用品" if chapter_id == 1 else "淨化核心缺少冷卻模組 — 先到 CRYO 樣本庫尋找"
+				_set_feedback(missing_module, 2.4)
 			else:
 				generator_active = true
 				has_emergency_fuse = false
 				interaction_points[nearest_index]["used"] = true
 				_remove_story_prop(point)
-				# The final ward encounter stays dormant until emergency power is restored.
 				if is_instance_valid(chapter_boss) and chapter_boss.has_method("set_boss_unlocked"):
 					chapter_boss.call("set_boss_unlocked", true)
 				_restore_emergency_power()
-				_set_feedback("發電機啟動！病房統領甦醒 — Boss 戰開始！注意紅色警戒圈", 3.5)
+				var intro_message := "發電機啟動！病房統領甦醒 — Boss 戰開始！注意紅色警戒圈" if chapter_id == 1 else "淨化核心啟動！實驗體 Ω 甦醒 — Boss 戰開始！注意紅色警戒圈"
+				_set_feedback(intro_message, 3.5)
+		"boss_reward":
+			if boss_reward_available and not boss_reward_claimed:
+				boss_reward_available = false
+				boss_reward_claimed = true
+				interaction_points[nearest_index]["used"] = true
+				_remove_story_prop(point)
+				var medkits_before := inventory_medkits
+				inventory_medkits = mini(5, inventory_medkits + 1)
+				var shells_before := int(player.get("reserve_ammo")) if is_instance_valid(player) else 48
+				var pistol_before := int(player.get("pistol_reserve_ammo")) if is_instance_valid(player) else 72
+				if is_instance_valid(player):
+					player.set("reserve_ammo", mini(48, shells_before + 12))
+					player.set("pistol_reserve_ammo", mini(72, pistol_before + 24))
+				var medkit_text := "醫療包 +1" if inventory_medkits > medkits_before else "醫療包已滿"
+				var shell_added := mini(12, 48 - shells_before)
+				var pistol_added := mini(24, 72 - pistol_before)
+				_set_feedback("戰利品已領取：%s、散彈 +%d、手槍彈藥 +%d" % [medkit_text, shell_added, pistol_added], 3.2)
+				_update_backpack_hud()
 	_update_hud()
 
 func _get_navigation_target() -> Dictionary:
 	if not is_instance_valid(player) or game_finished:
 		return {}
 
+	if boss_reward_available and not boss_reward_claimed:
+		return {"position": boss_reward_position, "label": "Boss 戰利品"}
 	if not has_access_card:
-		return {"position": Vector3(-9.4, 0.95, 6.7), "label": "安全卡"}
+		return {"position": Vector3(-9.4, 0.95, 6.7), "label": "研究所通行晶片" if chapter_id == 2 else "安全卡"}
 	if not has_emergency_fuse and not generator_active:
-		return {"position": Vector3(9.6, 0.88, 6.4), "label": "備用保險絲"}
+		return {"position": Vector3(9.6, 0.88, 6.4), "label": "冷卻模組" if chapter_id == 2 else "備用保險絲"}
 	if has_emergency_fuse:
-		return {"position": Vector3(-8.4, 0.82, -7.7), "label": "發電機"}
+		return {"position": Vector3(-8.4, 0.82, -7.7), "label": "淨化核心" if chapter_id == 2 else "發電機"}
 	if generator_active and remaining_infected > 0:
 		var nearest_infected: Node3D
 		var nearest_distance_squared := INF
@@ -492,15 +623,16 @@ func _add_mouse_action(action: String, button: int) -> void:
 func _build_environment() -> void:
 	var world_environment := WorldEnvironment.new()
 	var environment := Environment.new()
+	var is_research_lab := chapter_id == 2
 	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color(0.022, 0.030, 0.032)
+	environment.background_color = Color(0.014, 0.022, 0.034) if is_research_lab else Color(0.022, 0.030, 0.032)
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.68, 0.74, 0.71)
-	environment.ambient_light_energy = 1.22
+	environment.ambient_light_color = Color(0.52, 0.69, 0.78) if is_research_lab else Color(0.68, 0.74, 0.71)
+	environment.ambient_light_energy = 1.12 if is_research_lab else 1.22
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.fog_enabled = true
-	environment.fog_light_color = Color(0.37, 0.45, 0.42)
-	environment.fog_density = 0.0026
+	environment.fog_light_color = Color(0.24, 0.40, 0.48) if is_research_lab else Color(0.37, 0.45, 0.42)
+	environment.fog_density = 0.0032 if is_research_lab else 0.0026
 	environment.glow_enabled = true
 	environment.glow_intensity = 0.28
 	environment.glow_bloom = 0.06
@@ -513,14 +645,17 @@ func _build_environment() -> void:
 
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48.0, -25.0, 0.0)
-	sun.light_color = Color(0.78, 0.88, 0.84)
-	sun.light_energy = 0.68
+	sun.light_color = Color(0.56, 0.76, 0.90) if chapter_id == 2 else Color(0.78, 0.88, 0.84)
+	sun.light_energy = 0.62 if chapter_id == 2 else 0.68
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 42.0
 	add_child(sun)
 
 
 func _build_chapter_layout() -> void:
+	if chapter_id == 2:
+		_build_research_lab_layout()
+		return
 	var floor_material := Color(0.17, 0.19, 0.18)
 	var wall_material := Color(0.105, 0.13, 0.13)
 	var trim_material := Color(0.25, 0.28, 0.25)
@@ -628,6 +763,99 @@ func _build_chapter_layout() -> void:
 	_make_box("Blood smear A", Vector3(1.1, 0.012, 0.42), Vector3(-1.2, 0.012, 3.0), Color(0.22, 0.035, 0.028), false)
 	_make_box("Blood smear B", Vector3(0.75, 0.012, 0.26), Vector3(0.95, 0.013, -12.2), Color(0.25, 0.04, 0.026), false)
 	_make_box("Hazard stripe", Vector3(5.8, 0.018, 0.14), Vector3(0.0, 0.016, -18.0), Color(0.62, 0.38, 0.10), false)
+
+func _build_research_lab_layout() -> void:
+	var floor_material := Color(0.105, 0.15, 0.17)
+	var wall_material := Color(0.055, 0.095, 0.12)
+	var trim_material := Color(0.16, 0.30, 0.34)
+	var dark_material := Color(0.025, 0.045, 0.060)
+	var cyan := Color(0.20, 0.85, 0.95)
+	var amber := Color(0.98, 0.56, 0.22)
+	_make_box("Underground lab floor", Vector3(31.0, 0.5, 46.0), Vector3(0.0, -0.25, -0.75), floor_material)
+	_make_box("Lab west bulkhead", Vector3(0.55, 4.2, 46.0), Vector3(-15.5, 2.1, -0.75), wall_material)
+	_make_box("Lab east bulkhead", Vector3(0.55, 4.2, 46.0), Vector3(15.5, 2.1, -0.75), wall_material)
+	_make_box("Lab entrance bulkhead", Vector3(31.0, 4.2, 0.55), Vector3(0.0, 2.1, 22.25), wall_material)
+	_make_box("Lab reactor bulkhead", Vector3(31.0, 4.2, 0.55), Vector3(0.0, 2.1, -23.75), wall_material)
+	_make_box("Lab ceiling", Vector3(31.0, 0.30, 46.0), Vector3(0.0, 4.32, -0.75), Color(0.025, 0.045, 0.058), false)
+	for side_x in [-3.4, 3.4]:
+		_make_box("Lab partition north %s" % side_x, Vector3(0.38, 3.8, 10.6), Vector3(side_x, 1.9, 15.0), wall_material)
+		_make_box("Lab partition middle %s" % side_x, Vector3(0.38, 3.8, 11.6), Vector3(side_x, 1.9, -0.2), wall_material)
+		_make_box("Lab partition south %s" % side_x, Vector3(0.38, 3.8, 10.8), Vector3(side_x, 1.9, -15.2), wall_material)
+		_make_box("Lab partition upper trim %s" % side_x, Vector3(0.46, 0.12, 32.0), Vector3(side_x, 3.76, -0.8), trim_material)
+		_make_box("Lab wing divider %s" % side_x, Vector3(11.4, 3.5, 0.38), Vector3(side_x * 2.78, 1.75, 1.35), wall_material)
+	_create_arch(-3.4, 7.5, trim_material)
+	_create_arch(-3.4, -8.0, trim_material)
+	_create_arch(3.4, -8.0, trim_material)
+	records_gate = _create_gate("ResearchSecurityGate", Vector3(3.4, 1.55, 7.5), Vector3(0.34, 3.1, 3.55), Color(0.12, 0.42, 0.52))
+	exit_gate = _create_gate("ResearchExitShutter", Vector3(0.0, 1.6, -19.0), Vector3(6.75, 3.2, 0.35), Color(0.12, 0.38, 0.46))
+	_make_room_sign("SECURITY  /  保全控制室", Vector3(-9.0, 3.0, 11.7), cyan)
+	_make_box("Security terminal A", Vector3(2.4, 1.1, 0.72), Vector3(-9.4, 0.72, 9.8), dark_material, false)
+	_make_box("Security terminal screen", Vector3(1.25, 0.72, 0.08), Vector3(-9.4, 1.64, 9.38), Color(0.025, 0.22, 0.28), false)
+	_make_emissive_box("Security terminal status", Vector3(0.68, 0.045, 0.025), Vector3(-9.4, 1.58, 9.32), cyan, 1.8)
+	for rack_x in [-13.5, -12.1]:
+		_make_box("Security data rack", Vector3(0.78, 2.3, 0.72), Vector3(rack_x, 1.15, 6.2), dark_material, false)
+		_make_emissive_box("Data rack indicator", Vector3(0.055, 0.13, 0.035), Vector3(rack_x, 1.62, 5.82), cyan, 1.2)
+	_make_room_sign("CRYO STORAGE  /  低溫樣本庫", Vector3(9.0, 3.0, 11.7), Color(0.62, 0.84, 1.0))
+	for pod_index in range(3):
+		var pod_x := 7.0 + float(pod_index) * 2.3
+		_make_box("Cryo pod base %d" % pod_index, Vector3(1.5, 0.32, 2.2), Vector3(pod_x, 0.28, 8.4), trim_material, false)
+		var pod := MeshInstance3D.new()
+		pod.name = "Cryo specimen pod %d" % pod_index
+		var pod_mesh := CylinderMesh.new()
+		pod_mesh.top_radius = 0.48
+		pod_mesh.bottom_radius = 0.48
+		pod_mesh.height = 1.95
+		pod.mesh = pod_mesh
+		var pod_material := StandardMaterial3D.new()
+		pod_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		pod_material.albedo_color = Color(0.18, 0.66, 0.78, 0.40)
+		pod_material.metallic = 0.25
+		pod_material.roughness = 0.20
+		pod.material_override = pod_material
+		pod.position = Vector3(pod_x, 1.35, 8.4)
+		add_child(pod)
+		_make_emissive_box("Cryo pod light %d" % pod_index, Vector3(0.70, 0.06, 0.06), Vector3(pod_x, 2.42, 8.4), cyan, 1.4)
+	_make_room_sign("REACTOR CONTROL  /  淨化控制室", Vector3(-9.0, 3.0, -3.7), amber)
+	_make_box("Purge reactor console", Vector3(2.5, 1.35, 0.90), Vector3(-10.2, 0.68, -9.4), dark_material, false)
+	_make_box("Purge reactor console screen", Vector3(1.15, 0.76, 0.08), Vector3(-10.2, 1.76, -9.88), Color(0.25, 0.09, 0.035), false)
+	_make_emissive_box("Purge console warning", Vector3(0.72, 0.055, 0.028), Vector3(-10.2, 1.63, -9.82), amber, 1.8)
+	_make_box("Coolant storage rack", Vector3(0.7, 2.1, 3.0), Vector3(-13.4, 1.05, -7.1), dark_material, false)
+	_make_room_sign("SPECIMEN ARCHIVE  /  樣本檔案庫", Vector3(9.0, 3.0, -3.7), Color(0.80, 0.74, 0.96))
+	for shelf_x in [8.0, 11.0, 13.5]:
+		_make_box("Specimen archive shelf", Vector3(0.52, 2.1, 3.3), Vector3(shelf_x, 1.05, -8.0), dark_material, false)
+		_make_emissive_box("Archive shelf strip", Vector3(0.045, 1.1, 0.035), Vector3(shelf_x - 0.28, 1.05, -8.0), Color(0.52, 0.60, 0.96), 1.1)
+	_make_room_sign("CONTAINMENT CORE  /  收容核心", Vector3(0.0, 3.35, -13.2), Color(1.0, 0.40, 0.25))
+	_make_box("Containment core platform", Vector3(4.2, 0.34, 3.2), Vector3(-1.9, 0.20, -15.8), trim_material, false)
+	var core_ring := MeshInstance3D.new()
+	core_ring.name = "Containment core ring"
+	var core_mesh := CylinderMesh.new()
+	core_mesh.top_radius = 1.05
+	core_mesh.bottom_radius = 1.05
+	core_mesh.height = 2.6
+	core_ring.mesh = core_mesh
+	var core_material := StandardMaterial3D.new()
+	core_material.albedo_color = Color(0.22, 0.42, 0.48, 0.48)
+	core_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	core_material.emission_enabled = true
+	core_material.emission = Color(0.12, 0.62, 0.78) * 0.45
+	core_ring.material_override = core_material
+	core_ring.position = Vector3(-1.9, 1.55, -15.8)
+	add_child(core_ring)
+	_make_emissive_box("Core warning strip", Vector3(4.0, 0.08, 0.08), Vector3(-1.9, 2.95, -17.3), amber, 1.5)
+	for z_pos in [17.0, 11.0, 2.0, -5.0, -12.0, -17.0]:
+		_make_box("Lab light housing", Vector3(2.05, 0.10, 0.72), Vector3(0.0, 3.98, z_pos), Color(0.018, 0.034, 0.045), false)
+		_make_emissive_box("Lab light diffuser", Vector3(1.78, 0.035, 0.48), Vector3(0.0, 3.915, z_pos), Color(0.25, 0.72, 0.88), 1.6)
+		_add_point_light(Vector3(0.0, 3.32, z_pos), Color(0.26, 0.70, 0.88), 0.9, 8.5)
+	_make_room_sign("01 / SECURITY", Vector3(-3.0, 2.55, 8.7), cyan)
+	_make_room_sign("02 / CRYO", Vector3(3.0, 2.55, 8.7), Color(0.62, 0.84, 1.0))
+	_make_room_sign("03 / PURGE", Vector3(-3.0, 2.55, -4.2), amber)
+	_make_room_sign("04 / ARCHIVE", Vector3(3.0, 2.55, -4.2), Color(0.80, 0.74, 0.96))
+	_make_room_sign("EMERGENCY EXIT  →", Vector3(0.0, 3.20, -17.8), Color(0.36, 0.88, 0.90))
+	_add_point_light(Vector3(-9.0, 3.3, 8.0), Color(0.22, 0.70, 0.88), 1.2, 7.0)
+	_add_point_light(Vector3(9.0, 3.3, 8.0), Color(0.42, 0.72, 0.96), 1.0, 6.5)
+	_add_point_light(Vector3(-9.0, 3.3, -8.0), Color(0.96, 0.42, 0.20), 1.0, 6.0)
+	_add_point_light(Vector3(9.0, 3.3, -8.0), Color(0.52, 0.58, 0.96), 1.0, 6.5)
+	_add_point_light(Vector3(0.0, 3.2, -16.0), Color(1.0, 0.22, 0.10), 1.3, 8.0)
 
 func _create_arch(x: float, z: float, color: Color) -> void:
 	_make_box("Door frame post", Vector3(0.46, 3.45, 0.34), Vector3(x, 1.72, z - 1.82), color, false)
@@ -766,14 +994,25 @@ func _spawn_camera() -> void:
 	camera.look_at(player.global_position + Vector3(0.0, 1.15, -2.0), Vector3.UP)
 
 func _spawn_infected() -> void:
-	var enemy_specs: Array[Dictionary] = [
-		{"name": "TriageShambler", "position": Vector3(-9.2, 0.05, 8.8), "variant": "shambler"},
-		{"name": "RecordsRunner", "position": Vector3(9.5, 0.05, 9.0), "variant": "runner"},
-		{"name": "SupplyWalker", "position": Vector3(9.3, 0.05, -8.0), "variant": "shambler"},
-		{"name": "GeneratorBrute", "position": Vector3(-9.0, 0.05, -8.7), "variant": "brute"},
-		{"name": "IsolationPatient", "position": Vector3(-1.8, 0.05, -15.3), "variant": "runner"},
-		{"name": "WardBrute", "position": Vector3(1.7, 0.05, -16.5), "variant": "brute", "elite": true, "boss": true}
-	]
+	var enemy_specs: Array[Dictionary]
+	if chapter_id == 1:
+		enemy_specs = [
+			{"name": "TriageShambler", "position": Vector3(-9.2, 0.05, 8.8), "variant": "shambler"},
+			{"name": "RecordsRunner", "position": Vector3(9.5, 0.05, 9.0), "variant": "runner"},
+			{"name": "SupplyWalker", "position": Vector3(9.3, 0.05, -8.0), "variant": "shambler"},
+			{"name": "GeneratorBrute", "position": Vector3(-9.0, 0.05, -8.7), "variant": "brute"},
+			{"name": "IsolationPatient", "position": Vector3(-1.8, 0.05, -15.3), "variant": "runner"},
+			{"name": "WardBrute", "position": Vector3(1.7, 0.05, -16.5), "variant": "brute", "elite": true, "boss": true}
+		]
+	else:
+		enemy_specs = [
+			{"name": "LabSpecimenA", "position": Vector3(-9.2, 0.05, 8.8), "variant": "shambler"},
+			{"name": "CryoRunner", "position": Vector3(9.5, 0.05, 9.0), "variant": "runner"},
+			{"name": "ArchiveSpecimen", "position": Vector3(9.3, 0.05, -8.0), "variant": "shambler"},
+			{"name": "PurgeBrute", "position": Vector3(-9.0, 0.05, -8.7), "variant": "brute"},
+			{"name": "CoreRunner", "position": Vector3(-1.8, 0.05, -15.3), "variant": "runner"},
+			{"name": "PrototypeOmega", "position": Vector3(1.7, 0.05, -16.5), "variant": "brute", "elite": true, "boss": true}
+		]
 	remaining_infected = enemy_specs.size()
 	for spec in enemy_specs:
 		var infected := CharacterBody3D.new()
@@ -806,9 +1045,14 @@ func _create_pickup(item_name: String, supply_type: String, amount: int, spawn_p
 	add_child(pickup)
 
 func _spawn_story_items() -> void:
-	_spawn_story_prop("security_card", "SECURITY CARD", "取得安全門禁卡", Vector3(-9.4, 0.95, 6.7), Color(0.18, 0.58, 0.46))
-	_spawn_story_prop("emergency_fuse", "EMERGENCY FUSE", "拿取備用保險絲", Vector3(9.6, 0.88, 6.4), Color(0.78, 0.60, 0.22))
-	_spawn_story_prop("generator", "GENERATOR CONTROL", "安裝保險絲並啟動發電機", Vector3(-8.4, 0.82, -7.7), Color(0.75, 0.22, 0.12))
+	if chapter_id == 1:
+		_spawn_story_prop("security_card", "SECURITY CARD", "取得安全門禁卡", Vector3(-9.4, 0.95, 6.7), Color(0.18, 0.58, 0.46))
+		_spawn_story_prop("emergency_fuse", "EMERGENCY FUSE", "拿取備用保險絲", Vector3(9.6, 0.88, 6.4), Color(0.78, 0.60, 0.22))
+		_spawn_story_prop("generator", "GENERATOR CONTROL", "安裝保險絲並啟動發電機", Vector3(-8.4, 0.82, -7.7), Color(0.75, 0.22, 0.12))
+	else:
+		_spawn_story_prop("security_card", "LAB ACCESS KEY", "取得研究所通行晶片", Vector3(-9.4, 0.95, 6.7), Color(0.12, 0.68, 0.88))
+		_spawn_story_prop("emergency_fuse", "CRYO CANISTER", "取回冷卻啟動模組", Vector3(9.6, 0.88, 6.4), Color(0.34, 0.78, 0.92))
+		_spawn_story_prop("generator", "PURGE CONTROL", "安裝冷卻模組並啟動淨化核心", Vector3(-8.4, 0.82, -7.7), Color(0.95, 0.42, 0.20))
 
 func _spawn_story_prop(item_type: String, title: String, prompt: String, position: Vector3, color: Color) -> void:
 	var prop := Node3D.new()
@@ -918,11 +1162,13 @@ func _finish_game(victory: bool) -> void:
 	if game_paused:
 		set_game_paused(false)
 	game_finished = true
+	if victory and chapter_id == 1:
+		_save_chapter2_unlocked()
 	if is_instance_valid(player):
 		player.set_physics_process(false)
 		player.set_process(false)
 	if is_instance_valid(hud):
-		hud.call("show_end_screen", victory)
+		hud.call("show_end_screen", victory, chapter_id, chapter2_unlocked)
 
 func _set_feedback(message: String, duration: float = 2.0) -> void:
 	if is_instance_valid(hud):
@@ -937,17 +1183,32 @@ func _update_hud() -> void:
 		var active_reserve := int(player.call("get_active_reserve_ammo"))
 		var active_name := String(player.call("get_active_weapon_name"))
 		hud.call("set_status", int(player.get("health")), active_ammo, active_reserve, remaining_infected, active_name)
-	hud.call("set_chapter", "CHAPTER 01  /  ZERO WARD  ·  " + get_difficulty_name())
+	var chapter_title := "CHAPTER 01  /  ZERO WARD" if chapter_id == 1 else "CHAPTER 02  /  UNDERGROUND LAB"
+	hud.call("set_chapter", chapter_title + "  ·  " + get_difficulty_name())
 	var objective := ""
-	if not has_access_card:
-		objective = "任務 1：進入 TRIAGE 護理站，尋找安全門禁卡"
-	elif not has_emergency_fuse and not generator_active:
-		objective = "任務 2：進入 RECORDS 記錄室，取回備用保險絲"
-	elif has_emergency_fuse:
-		objective = "任務 3：前往 GENERATOR 發電機室，安裝保險絲"
-	elif generator_active and remaining_infected > 0:
-		objective = "任務 4：清除隔離病房感染者（剩餘 %d）" % remaining_infected
-	elif generator_active and remaining_infected <= 0:
-		objective = "任務 5：撤離閘門已開啟，前往出口"
+	if boss_reward_available and not boss_reward_claimed:
+		objective = "可選補給：開啟 Boss 戰利品箱，取得額外醫療包與彈藥"
+	elif chapter_id == 1:
+		if not has_access_card:
+			objective = "任務 1：進入 TRIAGE 護理站，尋找安全門禁卡"
+		elif not has_emergency_fuse and not generator_active:
+			objective = "任務 2：進入 RECORDS 記錄室，取回備用保險絲"
+		elif has_emergency_fuse:
+			objective = "任務 3：前往 GENERATOR 發電機室，安裝保險絲"
+		elif generator_active and remaining_infected > 0:
+			objective = "任務 4：擊敗病房統領並清除隔離病房感染者（剩餘 %d）" % remaining_infected
+		elif generator_active and remaining_infected <= 0:
+			objective = "任務 5：撤離閘門已開啟，前往出口"
+	else:
+		if not has_access_card:
+			objective = "任務 1：進入 SECURITY 保全控制室，尋找通行晶片"
+		elif not has_emergency_fuse and not generator_active:
+			objective = "任務 2：進入 CRYO 低溫樣本庫，取回冷卻啟動模組"
+		elif has_emergency_fuse:
+			objective = "任務 3：前往 PURGE 淨化控制室，啟動淨化核心"
+		elif generator_active and remaining_infected > 0:
+			objective = "任務 4：擊敗實驗體 Ω 並清除研究所感染者（剩餘 %d）" % remaining_infected
+		elif generator_active and remaining_infected <= 0:
+			objective = "任務 5：前往緊急出口，離開地下研究所"
 	hud.call("set_objective", objective)
 	_update_backpack_hud()
