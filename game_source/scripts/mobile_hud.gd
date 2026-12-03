@@ -16,6 +16,8 @@ var game_manager: Node
 var joystick_vector: Vector2 = Vector2.ZERO
 var ended: bool = false
 var feedback_timer: float = 0.0
+var hit_marker_timer: float = 0.0
+var hit_marker_headshot: bool = false
 var ui_font: FontFile
 var backpack_panel: PanelContainer
 var backpack_slots: Array[Button] = []
@@ -477,6 +479,8 @@ func _process(delta: float) -> void:
 		feedback_timer = maxf(0.0, feedback_timer - delta)
 		if feedback_timer <= 0.0 and is_instance_valid(feedback_label):
 			feedback_label.text = ""
+	if hit_marker_timer > 0.0:
+		hit_marker_timer = maxf(0.0, hit_marker_timer - delta)
 	queue_redraw()
 
 func _input(event: InputEvent) -> void:
@@ -575,6 +579,12 @@ func set_interaction_prompt(value: String) -> void:
 		interaction_label.text = value
 		interaction_label.visible = not value.is_empty()
 
+func show_hit_marker(headshot: bool = false) -> void:
+	hit_marker_headshot = headshot
+	hit_marker_timer = 0.24
+	queue_redraw()
+
+
 func set_reload_feedback(value: String) -> void:
 	if is_instance_valid(feedback_label):
 		feedback_label.text = value
@@ -604,6 +614,13 @@ func _draw() -> void:
 	draw_line(center + Vector2(7, 0), center + Vector2(17, 0), Color(0.9, 0.92, 0.86, 0.82), 1.5)
 	draw_line(center + Vector2(0, -17), center + Vector2(0, -7), Color(0.9, 0.92, 0.86, 0.82), 1.5)
 	draw_line(center + Vector2(0, 7), center + Vector2(0, 17), Color(0.9, 0.92, 0.86, 0.82), 1.5)
+
+	if hit_marker_timer > 0.0:
+		var marker_alpha := clampf(hit_marker_timer / 0.24, 0.0, 1.0)
+		var marker_color := Color(1.0, 0.78, 0.20, marker_alpha) if hit_marker_headshot else Color(1.0, 0.30, 0.22, marker_alpha)
+		for marker_offset in [Vector2(-14, -14), Vector2(14, -14), Vector2(-14, 14), Vector2(14, 14)]:
+			var inward := Vector2(5.0 if marker_offset.x < 0.0 else -5.0, 5.0 if marker_offset.y < 0.0 else -5.0)
+			draw_line(center + marker_offset, center + marker_offset + inward, marker_color, 2.8)
 
 	# Desktop players use keyboard and mouse; do not cover the scene with
 	# touch-only controls on a non-touch display.
