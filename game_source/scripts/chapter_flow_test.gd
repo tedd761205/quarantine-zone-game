@@ -1237,18 +1237,21 @@ func _run_chapter_flow_test() -> void:
 	var chapter_two_player := chapter_two_game.get("player") as CharacterBody3D
 	chapter_two_player.global_position = Vector3(-9.4, 0.05, 6.7)
 	chapter_two_game.call("request_interact")
+	print("CHAPTER_TWO_GEAR_STATE_AFTER_KEY: pulse=%s acid=%s" % [str(is_instance_valid(chapter_two_game.get("chapter_pulse_rifle_pickup"))), str(is_instance_valid(chapter_two_game.get("chapter_acid_guard_pickup")))])
 	if not bool(chapter_two_game.get("has_access_card")):
 		push_error("CHAPTER_TWO_TEST_FAILED: lab access key did not unlock the cryo area")
 		quit(1)
 		return
 	chapter_two_player.global_position = Vector3(9.6, 0.05, 6.4)
 	chapter_two_game.call("request_interact")
+	print("CHAPTER_TWO_GEAR_STATE_AFTER_CRYO: pulse=%s acid=%s" % [str(is_instance_valid(chapter_two_game.get("chapter_pulse_rifle_pickup"))), str(is_instance_valid(chapter_two_game.get("chapter_acid_guard_pickup")))])
 	if not bool(chapter_two_game.get("has_emergency_fuse")):
 		push_error("CHAPTER_TWO_TEST_FAILED: cryo canister was not collected")
 		quit(1)
 		return
 	chapter_two_player.global_position = Vector3(-8.4, 0.05, -7.7)
 	chapter_two_game.call("request_interact")
+	print("CHAPTER_TWO_GEAR_STATE_AFTER_PURGE: pulse=%s acid=%s" % [str(is_instance_valid(chapter_two_game.get("chapter_pulse_rifle_pickup"))), str(is_instance_valid(chapter_two_game.get("chapter_acid_guard_pickup")))])
 	if not bool(chapter_two_game.get("generator_active")) or not bool(chapter_two_boss.get("boss_unlocked")) or not bool(chapter_two_hud.get("boss_panel").visible):
 		push_error("CHAPTER_TWO_TEST_FAILED: purge core did not awaken the Omega boss")
 		quit(1)
