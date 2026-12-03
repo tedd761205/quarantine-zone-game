@@ -355,6 +355,11 @@ func _run_chapter_flow_test() -> void:
 		push_error("ELITE_COMMANDER_TEST_FAILED: chapter does not spawn its elite commander")
 		quit(1)
 		return
+	var boss_panel_initial := hud_control.get_node_or_null("BossHealthPanel") as PanelContainer
+	if not bool(elite_commander.get("is_boss")) or bool(elite_commander.get("boss_unlocked")) or not is_instance_valid(boss_panel_initial) or boss_panel_initial.visible:
+		push_error("BOSS_INTRO_TEST_FAILED: chapter boss must remain dormant and its health panel hidden before generator activation")
+		quit(1)
+		return
 	var elite_badge := elite_commander.find_child("EliteBadge", true, false)
 	var rally_warning := elite_commander.find_child("RallyWarning", true, false) as Label3D
 	if not is_instance_valid(elite_badge) or not is_instance_valid(rally_warning):
@@ -362,6 +367,7 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 	var commander_health_before := int(elite_commander.get("health"))
+	elite_commander.set("boss_unlocked", true)
 	elite_commander.call("_begin_commander_rally")
 	if float(elite_commander.get("rally_windup")) <= 0.0 or not rally_warning.visible:
 		push_error("ELITE_COMMANDER_TEST_FAILED: rally wind-up warning did not appear")
@@ -400,6 +406,7 @@ func _run_chapter_flow_test() -> void:
 		restored_enemy.set("rally_buff_timer", saved_state["timer"])
 		restored_enemy.set("rally_buff_speed_multiplier", saved_state["speed"])
 		restored_enemy.set("rally_buff_damage_multiplier", saved_state["damage"])
+	elite_commander.set("boss_unlocked", false)
 	print("ELITE_COMMANDER_TEST_OK: marked elite spawns, rally warning is interruptible, and nearby infected receive temporary buffs")
 
 	# Verify the live navigation hint follows every mission stage and points to a target.
@@ -805,7 +812,7 @@ func _run_chapter_flow_test() -> void:
 		push_error("KNIFE TEST FAILED: knife should have its own weapon name and unlimited melee use")
 		quit(1)
 		return
-	var knife_target := game.get_node("WardBrute") as CharacterBody3D
+	var knife_target := game.get_node("GeneratorBrute") as CharacterBody3D
 	var knife_target_original_position := knife_target.global_position
 	var knife_target_original_health := int(knife_target.get("health"))
 	knife_target.set_physics_process(false)
@@ -1048,6 +1055,63 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 
+	# The generator awakens the chapter boss. Freeze live AI here so this
+	# deterministic headless test can verify its warnings and phase thresholds.
+	for boss_test_enemy in get_nodes_in_group("infected"):
+		if is_instance_valid(boss_test_enemy):
+			boss_test_enemy.set_physics_process(false)
+			boss_test_enemy.set("attack_windup", 0.0)
+			boss_test_enemy.set("attack_recovery_timer", 0.0)
+			boss_test_enemy.set("stagger_timer", 0.0)
+	var boss_health_panel := hud_control.get_node_or_null("BossHealthPanel") as PanelContainer
+	var boss_health_bar := hud_control.find_child("BossHealthBar", true, false) as ProgressBar
+	if not bool(elite_commander.get("boss_unlocked")) or not is_instance_valid(boss_health_panel) or not boss_health_panel.visible or not is_instance_valid(boss_health_bar) or int(boss_health_bar.max_value) != int(elite_commander.get("max_health")):
+		push_error("BOSS_INTRO_TEST_FAILED: generator activation did not unlock the boss and show its health bar")
+		quit(1)
+		return
+	elite_commander.call("_begin_attack_windup")
+	var boss_ring := elite_commander.get("boss_slam_warning_ring") as MeshInstance3D
+	if String(elite_commander.get("boss_attack_kind")) != "slam" or not is_instance_valid(boss_ring) or not boss_ring.visible:
+		push_error("BOSS_ATTACK_TEST_FAILED: phase one slam warning ring did not appear")
+		quit(1)
+		return
+	elite_commander.call("_cancel_attack_windup")
+	elite_commander.set("attack_timer", 0.0)
+	elite_commander.call("take_hit", 40, false)
+	if int(elite_commander.get("boss_phase")) != 2:
+		push_error("BOSS_PHASE_TEST_FAILED: 66 percent health threshold did not enter phase two")
+		quit(1)
+		return
+	elite_commander.set("stagger_timer", 0.0)
+	elite_commander.set("attack_timer", 0.0)
+	elite_commander.call("_begin_attack_windup")
+	if String(elite_commander.get("boss_attack_kind")) != "charge":
+		push_error("BOSS_ATTACK_TEST_FAILED: phase two did not select the charge attack")
+		quit(1)
+		return
+	elite_commander.call("_cancel_attack_windup")
+	elite_commander.set("attack_timer", 0.0)
+	elite_commander.call("take_hit", 40, false)
+	if int(elite_commander.get("boss_phase")) != 3:
+		push_error("BOSS_PHASE_TEST_FAILED: 33 percent health threshold did not enter the final phase")
+		quit(1)
+		return
+	var phase_three_text := String(hud_control.get("boss_phase_label").text) if is_instance_valid(hud_control.get("boss_phase_label")) else ""
+	if not phase_three_text.contains("狂暴"):
+		push_error("BOSS_PHASE_TEST_FAILED: HUD phase label did not update to final rage phase")
+		quit(1)
+		return
+	elite_commander.set("health", int(elite_commander.get("max_health")))
+	elite_commander.call("_update_boss_phase")
+	game.call("on_boss_health_changed", elite_commander)
+	if int(elite_commander.get("boss_phase")) != 1 or float(boss_health_bar.value) != float(boss_health_bar.max_value):
+		push_error("BOSS_HEALTH_TEST_FAILED: restoring boss health did not refresh the phase and bar")
+		quit(1)
+		return
+	print("BOSS_INTRO_TEST_OK: boss awakens on generator activation and displays its health bar")
+	print("BOSS_ATTACK_TEST_OK: phase one telegraphs a dodgeable slam and phase two selects a charge")
+	print("BOSS_PHASE_TEST_OK: health thresholds switch phases and update the HUD")
+
 	# Simulate the six infected being cleared and verify the extraction shutter.
 	for index in range(6):
 		game.call("on_infected_killed")
@@ -1057,7 +1121,7 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 
-	print("CHAPTER_FLOW_TEST_OK: access card -> fuse -> generator -> clear ward -> exit")
+	print("CHAPTER_FLOW_TEST_OK: access card -> fuse -> generator -> boss -> clear ward -> exit")
 	print("CHAPTER_TEST_STAGE: complete")
 	game.queue_free()
 	await process_frame
