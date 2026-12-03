@@ -62,7 +62,7 @@ func _ready() -> void:
 	_spawn_hud()
 	_update_hud()
 	if chapter_id == 1:
-		_set_feedback("CHAPTER 01  /  ZERO WARD — 搜尋安全卡，找到撤離路線", 3.5)
+		_set_feedback("任務開始：往前走，左轉進入 TRIAGE 護理站找發光安全卡，靠近按 E", 5.5)
 	else:
 		_set_feedback("CHAPTER 02  /  UNDERGROUND LAB — 搜尋淨化控制權；保全室與低溫庫另有特殊裝備", 4.2)
 
@@ -88,6 +88,12 @@ func _process(_delta: float) -> void:
 		last_interaction_prompt = next_prompt
 		if is_instance_valid(hud):
 			hud.call("set_interaction_prompt", next_prompt)
+
+	# Do not rely only on Area3D.body_entered: the player may already be standing
+	# in the extraction zone when the final objective is completed.
+	if not game_finished and generator_active and remaining_infected <= 0 and _player_inside_extraction_zone():
+		_finish_game(true)
+		return
 
 func _input(event: InputEvent) -> void:
 	# Browser builds can miss the first canvas click; the player also listens
@@ -795,6 +801,9 @@ func _build_chapter_layout() -> void:
 	_make_room_sign("03  /  GENERATOR", Vector3(-3.00, 2.55, -4.2), Color(0.94, 0.63, 0.39))
 	_make_room_sign("04  /  SUPPLY", Vector3(3.00, 2.55, -4.2), Color(0.70, 0.90, 0.57))
 	_make_room_sign("EXIT  →", Vector3(0.0, 3.20, -17.8), Color(0.96, 0.36, 0.27))
+	# Bright floor guides make both left-side objective rooms easier to locate.
+	_make_emissive_box("TRIAGE objective floor guide", Vector3(5.4, 0.018, 0.12), Vector3(-6.35, 0.022, 7.5), Color(0.22, 0.88, 0.64), 1.0)
+	_make_emissive_box("GENERATOR objective floor guide", Vector3(5.4, 0.018, 0.12), Vector3(-6.35, 0.022, -8.0), Color(0.98, 0.62, 0.24), 1.0)
 
 	# Scattered blood smears and warning marks.
 	_make_box("Blood smear A", Vector3(1.1, 0.012, 0.42), Vector3(-1.2, 0.012, 3.0), Color(0.22, 0.035, 0.028), false)
@@ -1251,6 +1260,12 @@ func _spawn_hud() -> void:
 	layer.add_child(hud)
 
 
+func _player_inside_extraction_zone() -> bool:
+	if not is_instance_valid(player) or not is_instance_valid(exit_area):
+		return false
+	var local_position := exit_area.to_local(player.global_position)
+	return absf(local_position.x) <= 3.1 and absf(local_position.y) <= 1.3 and absf(local_position.z) <= 0.75
+
 func _on_exit_body_entered(body: Node3D) -> void:
 	if body != player or game_finished:
 		return
@@ -1333,4 +1348,5 @@ func _update_hud() -> void:
 		elif generator_active and remaining_infected <= 0:
 			objective = "任務 5：前往緊急出口，離開地下研究所"
 	hud.call("set_objective", objective)
+	hud.call("set_mission_progress", chapter_id, has_access_card, has_emergency_fuse, generator_active, remaining_infected, game_finished)
 	_update_backpack_hud()
