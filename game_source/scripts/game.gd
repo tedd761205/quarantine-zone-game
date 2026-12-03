@@ -39,8 +39,8 @@ var chapter_boss_defeated: bool = false
 var boss_reward_available: bool = false
 var boss_reward_claimed: bool = false
 var boss_reward_position: Vector3 = Vector3.ZERO
-var chapter_pulse_rifle_pickup: Area3D
-var chapter_acid_guard_pickup: Area3D
+var chapter_pulse_rifle_pickup: Node3D
+var chapter_acid_guard_pickup: Node3D
 
 func _ready() -> void:
 	chapter_id = clampi(int(get_tree().get_meta("quarantine_chapter", 1)), 1, 2)
@@ -497,16 +497,13 @@ func request_interact() -> void:
 				var intro_message := "發電機啟動！病房統領甦醒 — Boss 戰開始！注意紅色警戒圈" if chapter_id == 1 else "淨化核心啟動！實驗體 Ω 甦醒 — Boss 戰開始！留意綠色腐蝕警戒區與胸前核心弱點"
 				_set_feedback(intro_message, 3.8)
 		"special_equipment":
-			var equipment_node := point.get("node") as Area3D
+			var equipment_node := point.get("node") as Node3D
 			var equipment_type := String(point.get("supply_type", ""))
 			if is_instance_valid(equipment_node) and is_instance_valid(player) and player.has_method("apply_supply"):
 				var equipment_accepted := bool(player.call("apply_supply", equipment_type, 0))
 				if equipment_accepted:
 					interaction_points[nearest_index]["used"] = true
-					equipment_node.set("collected", true)
-					equipment_node.monitoring = false
-					equipment_node.remove_from_group("pickups")
-					equipment_node.queue_free()
+					_remove_story_prop(point)
 					var equipment_feedback := "已取得電磁步槍：按 4 或 Q 切換，R 更換能量匣" if equipment_type == "pulse_rifle" else "防腐蝕模組已裝備：Ω 腐蝕液傷害降低 50%"
 					_set_feedback(equipment_feedback, 3.0)
 					_update_backpack_hud()
@@ -1065,11 +1062,9 @@ func _spawn_pickups() -> void:
 	_create_pickup("StorageShellCache", "ammo", 24, Vector3(11.3, 0.0, -6.8))
 	_create_pickup("StoragePistolAmmo", "pistol_ammo", 24, Vector3(12.8, 0.0, -10.2))
 	if chapter_id == 2:
-		chapter_pulse_rifle_pickup = _create_pickup("ResearchPulseRifle", "pulse_rifle", 0, Vector3(-13.4, 0.05, 5.1), false)
-		interaction_points.append({"type": "special_equipment", "supply_type": "pulse_rifle", "prompt": "領取電磁步槍", "position": chapter_pulse_rifle_pickup.global_position, "node": chapter_pulse_rifle_pickup, "used": false})
-		chapter_acid_guard_pickup = _create_pickup("CryoAcidGuard", "acid_suit", 0, Vector3(13.5, 0.05, 5.1), false)
-		interaction_points.append({"type": "special_equipment", "supply_type": "acid_suit", "prompt": "裝備防腐蝕模組", "position": chapter_acid_guard_pickup.global_position, "node": chapter_acid_guard_pickup, "used": false})
-		print("CHAPTER_TWO_EQUIPMENT_SPAWNED: pulse=%s acid_guard=%s (manual interaction)" % [str(is_instance_valid(chapter_pulse_rifle_pickup)), str(is_instance_valid(chapter_acid_guard_pickup))])
+		chapter_pulse_rifle_pickup = _create_special_equipment_prop("ResearchPulseRifle", "pulse_rifle", "領取電磁步槍", Vector3(-13.4, 0.05, 5.1))
+		chapter_acid_guard_pickup = _create_special_equipment_prop("CryoAcidGuard", "acid_suit", "裝備防腐蝕模組", Vector3(13.5, 0.05, 5.1))
+		print("CHAPTER_TWO_EQUIPMENT_SPAWNED: pulse=%s acid_guard=%s (interactive 3D props)" % [str(is_instance_valid(chapter_pulse_rifle_pickup)), str(is_instance_valid(chapter_acid_guard_pickup))])
 
 func _create_pickup(item_name: String, supply_type: String, amount: int, spawn_position: Vector3, auto_collect: bool = true) -> Area3D:
 	var pickup := Area3D.new()
@@ -1082,6 +1077,85 @@ func _create_pickup(item_name: String, supply_type: String, amount: int, spawn_p
 	pickup.position = spawn_position
 	add_child(pickup)
 	return pickup
+
+func _create_special_equipment_prop(item_name: String, equipment_type: String, prompt: String, spawn_position: Vector3) -> Node3D:
+	var prop := Node3D.new()
+	prop.name = item_name
+	prop.position = spawn_position
+	add_child(prop)
+
+	var shell := StandardMaterial3D.new()
+	shell.albedo_color = Color(0.035, 0.09, 0.13) if equipment_type == "pulse_rifle" else Color(0.10, 0.22, 0.27)
+	shell.metallic = 0.48
+	shell.roughness = 0.34
+	var glow := StandardMaterial3D.new()
+	glow.albedo_color = Color(0.16, 0.88, 0.96) if equipment_type == "pulse_rifle" else Color(0.22, 0.88, 0.76)
+	glow.emission_enabled = true
+	glow.emission = Color(0.12, 0.80, 1.0) if equipment_type == "pulse_rifle" else Color(0.08, 0.85, 0.68)
+	glow.emission_energy_multiplier = 2.0
+
+	var base := MeshInstance3D.new()
+	var base_mesh := BoxMesh.new()
+	base_mesh.size = Vector3(0.88, 0.28, 0.62)
+	base.mesh = base_mesh
+	base.position.y = 0.18
+	base.material_override = shell
+	prop.add_child(base)
+
+	if equipment_type == "pulse_rifle":
+		var rail := MeshInstance3D.new()
+		var rail_mesh := BoxMesh.new()
+		rail_mesh.size = Vector3(0.12, 0.12, 0.72)
+		rail.mesh = rail_mesh
+		rail.position = Vector3(0.0, 0.40, 0.0)
+		rail.material_override = glow
+		prop.add_child(rail)
+		for coil_z in [-0.20, 0.20]:
+			var coil := MeshInstance3D.new()
+			var coil_mesh := TorusMesh.new()
+			coil_mesh.inner_radius = 0.07
+			coil_mesh.outer_radius = 0.105
+			coil.mesh = coil_mesh
+			coil.rotation.x = PI * 0.5
+			coil.position = Vector3(0.0, 0.40, coil_z)
+			coil.material_override = glow
+			prop.add_child(coil)
+	else:
+		var shield := MeshInstance3D.new()
+		var shield_mesh := BoxMesh.new()
+		shield_mesh.size = Vector3(0.50, 0.34, 0.11)
+		shield.mesh = shield_mesh
+		shield.position = Vector3(0.0, 0.39, -0.22)
+		shield.material_override = glow
+		prop.add_child(shield)
+		var core := MeshInstance3D.new()
+		var core_mesh := SphereMesh.new()
+		core_mesh.radius = 0.12
+		core_mesh.height = 0.24
+		core.mesh = core_mesh
+		core.position = Vector3(0.0, 0.42, -0.30)
+		core.material_override = glow
+		prop.add_child(core)
+
+	var label := Label3D.new()
+	label.text = "電磁步槍  /  EMP" if equipment_type == "pulse_rifle" else "防腐蝕模組  /  ACID GUARD"
+	label.position = Vector3(0.0, 1.06, 0.0)
+	label.font_size = 30
+	label.pixel_size = 0.004
+	label.outline_size = 7
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.modulate = Color(0.56, 0.95, 1.0) if equipment_type == "pulse_rifle" else Color(0.58, 1.0, 0.82)
+	prop.add_child(label)
+
+	var halo := OmniLight3D.new()
+	halo.light_color = Color(0.12, 0.78, 1.0) if equipment_type == "pulse_rifle" else Color(0.14, 0.95, 0.72)
+	halo.light_energy = 0.9
+	halo.omni_range = 3.1
+	halo.position.y = 0.72
+	prop.add_child(halo)
+
+	interaction_points.append({"type": "special_equipment", "supply_type": equipment_type, "prompt": prompt, "position": prop.global_position, "node": prop, "used": false})
+	return prop
 
 func _spawn_story_items() -> void:
 	if chapter_id == 1:
