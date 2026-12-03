@@ -916,13 +916,14 @@ func _run_chapter_flow_test() -> void:
 	camera.look_at(player.global_position + Vector3(0.16, 1.20, -20.0), Vector3.UP)
 	camera.current = true
 	await process_frame
-	# Confirm a pistol shot consumes one round and deals one precise 4-point hit.
+	# Confirm a pistol shot consumes one round and deals one precise 6-point hit.
 	var pistol_target := game.get_node("TriageShambler") as CharacterBody3D
 	pistol_target.set_physics_process(false)
 	var pistol_center := get_root().get_viewport().get_visible_rect().size * 0.5
 	var pistol_origin := camera.project_ray_origin(pistol_center)
 	var pistol_direction := camera.project_ray_normal(pistol_center)
 	pistol_target.global_position = pistol_origin + pistol_direction * 8.0 - Vector3.UP * 0.91
+	pistol_target.set("health", 30)
 	await physics_frame
 	var pistol_health_before := int(pistol_target.get("health"))
 	var pistol_ammo_before := int(player.get("pistol_ammo"))
@@ -934,7 +935,7 @@ func _run_chapter_flow_test() -> void:
 	player.set("fire_cooldown", 0.0)
 	player.call("request_fire")
 	var pistol_health_after := int(pistol_target.get("health"))
-	if int(player.get("pistol_ammo")) != pistol_ammo_before - 1 or pistol_health_after != pistol_health_before - 4 or int(player.get("last_shot_hit_count")) < 1:
+	if int(player.get("pistol_ammo")) != pistol_ammo_before - 1 or pistol_health_after != pistol_health_before - 6 or int(player.get("last_shot_hit_count")) < 1:
 		push_error("PISTOL TEST FAILED: no confirmed single-round damage. ammo=%d health=%d->%d" % [int(player.get("pistol_ammo")), pistol_health_before, pistol_health_after])
 		quit(1)
 		return
@@ -954,8 +955,8 @@ func _run_chapter_flow_test() -> void:
 	var headshot_health_after := int(pistol_target.get("health"))
 	var headshot_hud_ok := bool(hud_control.get("hit_marker_headshot")) and float(hud_control.get("hit_marker_timer")) > 0.0
 	var headshot_callout := pistol_target.find_child("HeadshotCallout", true, false)
-	if headshot_health_before - headshot_health_after != 8 or int(player.get("last_shot_headshot_count")) != 1 or not headshot_hud_ok or not is_instance_valid(headshot_callout):
-		push_error("HEADSHOT TEST FAILED: expected 8 damage and gold hit feedback; health=%d->%d headshots=%d HUD=%s callout=%s" % [headshot_health_before, headshot_health_after, int(player.get("last_shot_headshot_count")), str(headshot_hud_ok), str(is_instance_valid(headshot_callout))])
+	if headshot_health_before - headshot_health_after != 12 or int(player.get("last_shot_headshot_count")) != 1 or not headshot_hud_ok or not is_instance_valid(headshot_callout):
+		push_error("HEADSHOT TEST FAILED: expected 12 damage and gold hit feedback; health=%d->%d headshots=%d HUD=%s callout=%s" % [headshot_health_before, headshot_health_after, int(player.get("last_shot_headshot_count")), str(headshot_hud_ok), str(is_instance_valid(headshot_callout))])
 		quit(1)
 		return
 	print("HEADSHOT_TEST_OK: upper hitbox deals double pistol damage; head reaction, callout and gold hit marker confirmed")
