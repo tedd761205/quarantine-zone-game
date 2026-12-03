@@ -35,6 +35,7 @@ var boss_panel: PanelContainer
 var boss_name_label: Label
 var boss_phase_label: Label
 var boss_health_bar: ProgressBar
+var boss_hint_label: Label
 var chapter_two_button: Button
 var chapter_next_button: Button
 
@@ -156,8 +157,8 @@ func _build_boss_health_panel() -> void:
 	var panel_width := minf(360.0, maxf(260.0, get_viewport_rect().size.x - 40.0))
 	var panel_top := 266.0 if get_viewport_rect().size.x < 980.0 and not DisplayServer.is_touchscreen_available() else 214.0
 	boss_panel.position = Vector2(20.0, panel_top)
-	boss_panel.size = Vector2(panel_width, 76.0)
-	boss_panel.custom_minimum_size = Vector2(panel_width, 76.0)
+	boss_panel.size = Vector2(panel_width, 96.0)
+	boss_panel.custom_minimum_size = Vector2(panel_width, 96.0)
 	var panel_style := StyleBoxFlat.new()
 	panel_style.bg_color = Color(0.025, 0.035, 0.032, 0.88)
 	panel_style.border_color = Color(0.82, 0.56, 0.22, 0.92)
@@ -203,10 +204,26 @@ func _build_boss_health_panel() -> void:
 	boss_health_bar.add_theme_stylebox_override("background", bar_background)
 	boss_health_bar.add_theme_stylebox_override("fill", bar_fill)
 	column.add_child(boss_health_bar)
+	boss_hint_label = Label.new()
+	_apply_control_font(boss_hint_label)
+	boss_hint_label.name = "BossWeakpointHint"
+	boss_hint_label.text = ""
+	boss_hint_label.add_theme_font_size_override("font_size", 12)
+	boss_hint_label.add_theme_color_override("font_color", Color(0.48, 0.96, 0.83))
+	boss_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(boss_hint_label)
 	boss_panel.visible = false
 	add_child(boss_panel)
 
-func _boss_phase_name(phase: int) -> String:
+func _boss_phase_name(phase: int, omega_boss: bool = false) -> String:
+	if omega_boss:
+		match phase:
+			2:
+				return "第二階段・突進"
+			3:
+				return "最終階段・腐蝕狂暴"
+			_:
+				return "第一階段・腐蝕"
 	match phase:
 		2:
 			return "第二階段・衝鋒"
@@ -224,8 +241,12 @@ func show_boss_health(boss_name: String, health: int, max_health: int, phase: in
 func update_boss_health(boss_name: String, health: int, max_health: int, phase: int) -> void:
 	if is_instance_valid(boss_name_label):
 		boss_name_label.text = "BOSS  /  " + boss_name
+	var omega_boss := boss_name.contains("Ω")
 	if is_instance_valid(boss_phase_label):
-		boss_phase_label.text = _boss_phase_name(phase)
+		boss_phase_label.text = _boss_phase_name(phase, omega_boss)
+	if is_instance_valid(boss_hint_label):
+		boss_hint_label.text = "弱點：胸前發光核心｜電磁步槍命中可造成雙倍傷害" if omega_boss else ""
+		boss_hint_label.visible = omega_boss
 	if is_instance_valid(boss_health_bar):
 		boss_health_bar.max_value = maxf(1.0, float(max_health))
 		boss_health_bar.value = clampf(float(health), 0.0, boss_health_bar.max_value)
@@ -355,6 +376,12 @@ func _build_backpack_panel() -> void:
 			slot.text = "門禁卡\n尚未取得"
 		elif index == 5:
 			slot.text = "備用保險絲\n無"
+		elif index == 6:
+			slot.text = "電磁步槍\n尚未取得"
+			slot.pressed.connect(_select_pulse_rifle)
+		elif index == 7:
+			slot.text = "防腐蝕模組\n尚未取得"
+			slot.disabled = true
 		else:
 			slot.text = "空置\n—"
 		grid.add_child(slot)
@@ -587,6 +614,10 @@ func _select_knife() -> void:
 	if is_instance_valid(game_manager) and game_manager.has_method("request_weapon_switch"):
 		game_manager.call("request_weapon_switch", "knife")
 
+func _select_pulse_rifle() -> void:
+	if is_instance_valid(game_manager) and game_manager.has_method("request_weapon_switch"):
+		game_manager.call("request_weapon_switch", "pulse_rifle")
+
 func _use_medkit() -> void:
 	if is_instance_valid(game_manager) and game_manager.has_method("use_inventory_item"):
 		game_manager.call("use_inventory_item", "medkit")
@@ -595,13 +626,13 @@ func set_backpack_open(value: bool) -> void:
 	if is_instance_valid(backpack_panel):
 		backpack_panel.visible = value
 
-func set_backpack_data(medkits: int, capacity: int, reserve: int, weapon_name: String, shotgun_ammo: int, pistol_ammo: int, pistol_reserve: int, active_weapon: String, has_access_card: bool, has_fuse: bool) -> void:
+func set_backpack_data(medkits: int, capacity: int, reserve: int, weapon_name: String, shotgun_ammo: int, pistol_ammo: int, pistol_reserve: int, active_weapon: String, has_access_card: bool, has_fuse: bool, pulse_ammo: int = 0, pulse_reserve: int = 0, has_pulse_rifle: bool = false, has_acid_suit: bool = false) -> void:
 	if not is_instance_valid(backpack_panel):
 		return
 	var summary := backpack_panel.find_child("BackpackSummary", true, false) as Label
 	if is_instance_valid(summary):
-		var used := 2 + (1 if medkits > 0 else 0) + (1 if has_access_card else 0) + (1 if has_fuse else 0)
-		summary.text = "容量 %d / %d    ·    醫療包 %d    ·    任務道具 %d" % [used, capacity, medkits, int(has_access_card) + int(has_fuse)]
+		var used := 2 + (1 if medkits > 0 else 0) + (1 if has_access_card else 0) + (1 if has_fuse else 0) + (1 if has_pulse_rifle else 0) + (1 if has_acid_suit else 0)
+		summary.text = "容量 %d / %d    ·    醫療包 %d    ·    任務道具 %d" % [used, capacity, medkits, int(has_access_card) + int(has_fuse) + int(has_pulse_rifle) + int(has_acid_suit)]
 	if backpack_slots.size() >= 6:
 		backpack_slots[0].text = "醫療包 ×%d\n點擊使用 [H]" % medkits if medkits > 0 else "醫療包\n目前沒有"
 		backpack_slots[0].disabled = medkits <= 0
@@ -610,6 +641,11 @@ func set_backpack_data(medkits: int, capacity: int, reserve: int, weapon_name: S
 		backpack_slots[3].text = ("▶ 小刀\n近距離揮砍") if active_weapon == "knife" else "小刀\n近距離揮砍"
 		backpack_slots[4].text = "門禁卡\n已取得 ✓" if has_access_card else "門禁卡\n尚未取得"
 		backpack_slots[5].text = "備用保險絲\n×1" if has_fuse else "備用保險絲\n無"
+	if backpack_slots.size() >= 8:
+		backpack_slots[6].text = ("▶ 電磁步槍\n%02d / %02d" % [pulse_ammo, pulse_reserve]) if active_weapon == "pulse_rifle" else ("電磁步槍\n%02d / %02d" % [pulse_ammo, pulse_reserve]) if has_pulse_rifle else "電磁步槍\n尚未取得"
+		backpack_slots[6].disabled = not has_pulse_rifle
+		backpack_slots[7].text = "防腐蝕模組\n已裝備 ✓" if has_acid_suit else "防腐蝕模組\n尚未取得"
+		backpack_slots[7].disabled = true
 
 func _make_label(position: Vector2, font_size: int, color: Color) -> Label:
 	var label := Label.new()
