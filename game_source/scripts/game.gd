@@ -56,8 +56,9 @@ func _process(_delta: float) -> void:
 		var camera_forward := Vector3(sin(camera_yaw), 0.0, -cos(camera_yaw))
 		# Aim toward a distant point rather than just in front of the player's feet.
 		# This keeps the crosshair near chest height at long shotgun ranges.
-		camera.look_at(player.global_position + Vector3(0.16, 1.20, 0.0) + camera_forward * 20.0, Vector3.UP)
+		camera.look_at(player.global_position + Vector3(0.16, 1.20, 0.0) + camera_forward * 20.0)
 
+	_update_navigation_hint()
 	var next_prompt := ""
 	var nearest_index := _nearest_interaction_index(3.1)
 	if nearest_index >= 0:
@@ -296,6 +297,63 @@ func request_interact() -> void:
 				_restore_emergency_power()
 				_set_feedback("發電機啟動！隔離病房緊急照明恢復", 3.2)
 	_update_hud()
+
+func _get_navigation_target() -> Dictionary:
+	if not is_instance_valid(player) or game_finished:
+		return {}
+
+	if not has_access_card:
+		return {"position": Vector3(-9.4, 0.95, 6.7), "label": "安全卡"}
+	if not has_emergency_fuse and not generator_active:
+		return {"position": Vector3(9.6, 0.88, 6.4), "label": "備用保險絲"}
+	if has_emergency_fuse:
+		return {"position": Vector3(-8.4, 0.82, -7.7), "label": "發電機"}
+	if generator_active and remaining_infected > 0:
+		var nearest_infected: Node3D
+		var nearest_distance_squared := INF
+		for candidate in get_tree().get_nodes_in_group("infected"):
+			if not is_instance_valid(candidate) or not candidate is Node3D or bool(candidate.get("is_dying")):
+				continue
+			var infected_node := candidate as Node3D
+			var distance_squared := player.global_position.distance_squared_to(infected_node.global_position)
+			if distance_squared < nearest_distance_squared:
+				nearest_distance_squared = distance_squared
+				nearest_infected = infected_node
+		if is_instance_valid(nearest_infected):
+			return {"position": nearest_infected.global_position, "label": "最近感染者"}
+		return {"position": Vector3(0.0, 0.0, -15.8), "label": "隔離病房"}
+	if generator_active and remaining_infected <= 0:
+		return {"position": Vector3(0.0, 1.0, -21.3), "label": "撤離點"}
+	return {}
+
+
+func _update_navigation_hint() -> void:
+	if not is_instance_valid(hud) or not is_instance_valid(player):
+		return
+	var target_info := _get_navigation_target()
+	if target_info.is_empty():
+		hud.call("set_navigation_hint", "")
+		return
+
+	var target_position: Vector3 = target_info["position"]
+	var direction := target_position - player.global_position
+	direction.y = 0.0
+	var distance := direction.length()
+	var arrow := "●"
+	if distance > 1.8:
+		var world_direction := direction / distance
+		var camera_forward := Vector3(sin(camera_yaw), 0.0, -cos(camera_yaw))
+		var camera_right := Vector3(cos(camera_yaw), 0.0, sin(camera_yaw))
+		var relative_angle := atan2(world_direction.dot(camera_right), world_direction.dot(camera_forward))
+		var direction_index := roundi(relative_angle / (PI / 4.0))
+		var arrows: Array[String] = ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"]
+		arrow = arrows[posmod(direction_index, arrows.size())]
+	var target_label := String(target_info["label"])
+	var hint := "導航  %s  %s  %dm" % [arrow, target_label, roundi(distance)]
+	if distance <= 1.8:
+		hint = "導航  ●  已抵達附近：%s" % target_label
+	hud.call("set_navigation_hint", hint)
+
 
 func _nearest_interaction_index(max_distance: float) -> int:
 	if not is_instance_valid(player):
