@@ -1388,7 +1388,8 @@ func _play_3d_sound(stream: AudioStream, source_position: Vector3, volume: float
 	audio.play()
 
 func _play_shot_effects(muzzle_position: Vector3, impact_position: Vector3) -> void:
-	# Brief warm muzzle flash and a light pulse make each shot visible.
+	# The electromagnetic rifle gets a distinct cyan pulse instead of the conventional warm muzzle flash.
+	var pulse_shot := current_weapon == "pulse_rifle"
 	var flash := MeshInstance3D.new()
 	var flash_mesh := SphereMesh.new()
 	flash_mesh.radius = 0.16
@@ -1397,9 +1398,9 @@ func _play_shot_effects(muzzle_position: Vector3, impact_position: Vector3) -> v
 	flash.mesh = flash_mesh
 	var flash_material := StandardMaterial3D.new()
 	flash_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	flash_material.albedo_color = Color(1.0, 0.78, 0.32)
+	flash_material.albedo_color = Color(0.42, 0.94, 1.0) if pulse_shot else Color(1.0, 0.78, 0.32)
 	flash_material.emission_enabled = true
-	flash_material.emission = Color(1.0, 0.48, 0.08)
+	flash_material.emission = Color(0.08, 0.78, 1.0) if pulse_shot else Color(1.0, 0.48, 0.08)
 	flash_material.emission_energy_multiplier = 3.0
 	flash.material_override = flash_material
 	get_tree().current_scene.add_child(flash)
@@ -1410,7 +1411,7 @@ func _play_shot_effects(muzzle_position: Vector3, impact_position: Vector3) -> v
 	flash_tween.finished.connect(flash.queue_free)
 
 	var muzzle_light := OmniLight3D.new()
-	muzzle_light.light_color = Color(1.0, 0.56, 0.22)
+	muzzle_light.light_color = Color(0.10, 0.82, 1.0) if pulse_shot else Color(1.0, 0.56, 0.22)
 	muzzle_light.light_energy = 2.6
 	muzzle_light.omni_range = 2.8
 	get_tree().current_scene.add_child(muzzle_light)
@@ -1429,9 +1430,9 @@ func _play_shot_effects(muzzle_position: Vector3, impact_position: Vector3) -> v
 		var tracer_material := StandardMaterial3D.new()
 		tracer_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		tracer_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		tracer_material.albedo_color = Color(1.0, 0.88, 0.48, 0.9)
+		tracer_material.albedo_color = Color(0.48, 0.96, 1.0, 0.94) if pulse_shot else Color(1.0, 0.88, 0.48, 0.9)
 		tracer_material.emission_enabled = true
-		tracer_material.emission = Color(1.0, 0.63, 0.19)
+		tracer_material.emission = Color(0.08, 0.82, 1.0) if pulse_shot else Color(1.0, 0.63, 0.19)
 		tracer_material.emission_energy_multiplier = 2.2
 		tracer.material_override = tracer_material
 		get_tree().current_scene.add_child(tracer)
