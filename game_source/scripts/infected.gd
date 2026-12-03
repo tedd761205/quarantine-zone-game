@@ -822,10 +822,10 @@ func _die() -> void:
 		hit_reaction_tween.kill()
 	if is_instance_valid(body_flash_tween):
 		body_flash_tween.kill()
-	if is_boss and is_instance_valid(game_manager) and game_manager.has_method("on_boss_defeated"):
-		game_manager.call("on_boss_defeated", self)
 	if game_manager and game_manager.has_method("on_infected_killed"):
 		game_manager.call("on_infected_killed")
+	if is_boss and is_instance_valid(game_manager) and game_manager.has_method("on_boss_defeated"):
+		game_manager.call("on_boss_defeated", self)
 	if is_instance_valid(visual_root):
 		var profile := _get_death_animation_profile()
 		death_tween = create_tween()
