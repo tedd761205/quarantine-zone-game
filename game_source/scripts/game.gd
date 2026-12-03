@@ -259,14 +259,27 @@ func _save_chapter2_unlocked() -> void:
 		push_warning("Unable to save chapter unlock progress: %s" % error_string(save_error))
 
 func start_chapter_two() -> void:
+	# Re-read the saved campaign flag as well as the live in-memory flag. This
+	# keeps the title-menu entry available after returning to the game later.
+	chapter2_unlocked = chapter2_unlocked or _load_chapter2_unlocked()
 	if not chapter2_unlocked:
 		_set_feedback("第二章尚未解鎖 — 先完成第一章撤離任務", 2.2)
 		return
-	get_tree().set_meta("quarantine_difficulty", difficulty_id)
-	get_tree().set_meta("quarantine_chapter", 2)
+
+	var scene_tree := get_tree()
+	scene_tree.set_meta("quarantine_difficulty", difficulty_id)
+	scene_tree.set_meta("quarantine_chapter", 2)
 	game_paused = false
-	get_tree().paused = false
-	get_tree().reload_current_scene()
+	scene_tree.paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+	# Use the known main scene path rather than relying on reload_current_scene()
+	# to infer the current scene path in a browser export.
+	var change_error := scene_tree.change_scene_to_file("res://main.tscn")
+	if change_error != OK:
+		push_error("Unable to enter Chapter 2: %s" % error_string(change_error))
+		game_finished = false
+		_set_feedback("第二章載入失敗，請再按一次進入第二章", 3.0)
 
 func get_difficulty_name() -> String:
 	match difficulty_id:
