@@ -318,7 +318,7 @@ func _create_boss_reward_cache(spawn_position: Vector3) -> void:
 		return
 	var cache := Node3D.new()
 	cache.name = "BossRewardCache"
-	cache.global_position = spawn_position
+	cache.position = spawn_position
 	add_child(cache)
 	var case_material := StandardMaterial3D.new()
 	case_material.albedo_color = Color(0.15, 0.25, 0.20)
