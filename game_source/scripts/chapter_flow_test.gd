@@ -1466,6 +1466,28 @@ func _run_chapter_flow_test() -> void:
 		push_error("AUTOPILOT_UI_TEST_FAILED: autoplay hitbox overlaps backpack or pause button")
 		quit(1)
 		return
+	await physics_frame
+	var blocked_wall_segment := bool(chapter_two_game.call("_autopilot_segment_is_blocked", Vector3(0.0, 0.05, 12.0), Vector3(-6.0, 0.05, 12.0)))
+	var open_door_segment := bool(chapter_two_game.call("_autopilot_segment_is_blocked", Vector3(0.0, 0.05, 7.5), Vector3(-6.0, 0.05, 7.5)))
+	if not blocked_wall_segment or open_door_segment:
+		push_error("AUTOPILOT_COLLISION_SENSING_TEST_FAILED: solid partition must block the route while the open doorway remains traversable")
+		quit(1)
+		return
+	var wall_avoidance_path: Array = chapter_two_game.call("_autopilot_build_path", Vector3(0.0, 0.05, 12.0), Vector3(-6.0, 0.05, 12.0))
+	if wall_avoidance_path.is_empty():
+		push_error("AUTOPILOT_PATHFINDING_TEST_FAILED: A* did not find a route around the partition through the doorway")
+		quit(1)
+		return
+	var crossed_doorway_region := false
+	for path_point in wall_avoidance_path:
+		var point_value := path_point as Vector3
+		if point_value.z < 9.4:
+			crossed_doorway_region = true
+	if not crossed_doorway_region:
+		push_error("AUTOPILOT_PATHFINDING_TEST_FAILED: detour did not route through the clear doorway corridor")
+		quit(1)
+		return
+	print("AUTOPILOT_PATHFINDING_TEST_OK: collision probes distinguish a solid wall from an open doorway and A* finds a doorway detour")
 	var route_from_generator: Vector3 = chapter_two_game.call("_get_autopilot_route_waypoint", Vector3(-8.4, 0.05, -7.7), Vector3(-1.8, 0.05, -15.3))
 	var route_to_left_north: Vector3 = chapter_two_game.call("_get_autopilot_route_waypoint", Vector3(0.0, 0.05, 7.5), Vector3(-9.2, 0.05, 8.8))
 	var route_within_left_north: Vector3 = chapter_two_game.call("_get_autopilot_route_waypoint", Vector3(-5.4, 0.05, 7.5), Vector3(-9.2, 0.05, 8.8))

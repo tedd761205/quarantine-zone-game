@@ -49,6 +49,17 @@ var autopilot_chapter_one_won: bool = false
 var autopilot_last_finish_victory: bool = false
 var autopilot_camera_aim_active: bool = false
 var autopilot_camera_aim_point: Vector3 = Vector3.ZERO
+var autopilot_path: Array[Vector3] = []
+var autopilot_path_index: int = 0
+var autopilot_path_goal: Vector3 = Vector3.ZERO
+var autopilot_force_repath: bool = false
+var autopilot_stuck_sample_timer: float = 0.0
+var autopilot_stuck_duration: float = 0.0
+var autopilot_last_sample_position: Vector3 = Vector3.ZERO
+var autopilot_has_sampled_position: bool = false
+var autopilot_escape_target: Vector3 = Vector3.ZERO
+var autopilot_escape_timer: float = 0.0
+var autopilot_navigation_shape: CapsuleShape3D
 
 func _ready() -> void:
 	chapter_id = clampi(int(get_tree().get_meta("quarantine_chapter", 1)), 1, 2)
@@ -304,6 +315,17 @@ func start_autopilot_demo() -> void:
 
 func _start_autopilot_runtime() -> void:
 	autopilot_enabled = true
+	autopilot_navigation_shape = CapsuleShape3D.new()
+	autopilot_navigation_shape.radius = 0.31
+	autopilot_navigation_shape.height = 1.72
+	autopilot_path.clear()
+	autopilot_path_index = 0
+	autopilot_force_repath = false
+	autopilot_stuck_sample_timer = 0.0
+	autopilot_stuck_duration = 0.0
+	autopilot_has_sampled_position = false
+	autopilot_escape_target = Vector3.ZERO
+	autopilot_escape_timer = 0.0
 	autopilot_action_timer = 0.0
 	autopilot_transition_timer = 0.0
 	autopilot_chapter_one_won = false
@@ -521,14 +543,259 @@ func _autopilot_move_toward(target_position: Vector3, stop_distance: float, delt
 	if distance <= stop_distance:
 		_autopilot_stop_movement()
 		return true
-	var world_direction := direction / distance
+
+	_autopilot_watch_for_stuck(delta, target_position)
+	var steering_target := target_position
+	var direct_blocked := _autopilot_segment_is_blocked(player.global_position, target_position)
+	var goal_changed := autopilot_path.is_empty() or autopilot_path_goal.distance_to(target_position) > 0.85
+
+	if autopilot_force_repath or direct_blocked:
+		if goal_changed or autopilot_path.is_empty() or autopilot_force_repath:
+			autopilot_path = _autopilot_build_path(player.global_position, target_position)
+			autopilot_path_goal = target_position
+			autopilot_path_index = 0
+			autopilot_force_repath = false
+			if not autopilot_path.is_empty():
+				_autopilot_update_status("自動演示：偵測障礙，正在繞行")
+	elif not direct_blocked:
+		autopilot_path.clear()
+		autopilot_path_index = 0
+		autopilot_escape_target = Vector3.ZERO
+		autopilot_escape_timer = 0.0
+
+	if not autopilot_path.is_empty():
+		while autopilot_path_index < autopilot_path.size():
+			var waypoint := autopilot_path[autopilot_path_index]
+			var waypoint_distance := Vector2(waypoint.x - player.global_position.x, waypoint.z - player.global_position.z).length()
+			if waypoint_distance > 0.62:
+				break
+			autopilot_path_index += 1
+		if autopilot_path_index < autopilot_path.size():
+			steering_target = autopilot_path[autopilot_path_index]
+		else:
+			autopilot_path.clear()
+			autopilot_path_index = 0
+
+	if steering_target.distance_to(player.global_position) < 0.28 and direct_blocked:
+		if autopilot_escape_timer <= 0.0 or autopilot_escape_target == Vector3.ZERO:
+			autopilot_escape_target = _autopilot_find_escape_step(target_position)
+			autopilot_escape_timer = 1.6
+		if autopilot_escape_target != Vector3.ZERO:
+			steering_target = autopilot_escape_target
+			autopilot_escape_timer = maxf(0.0, autopilot_escape_timer - delta)
+			if player.global_position.distance_to(autopilot_escape_target) <= 0.45:
+				autopilot_escape_target = Vector3.ZERO
+				autopilot_path.clear()
+
+	var steering_direction := steering_target - player.global_position
+	steering_direction.y = 0.0
+	if steering_direction.length_squared() < 0.0001:
+		_autopilot_stop_movement()
+		return false
+	var world_direction := steering_direction.normalized()
 	var desired_yaw := atan2(world_direction.x, -world_direction.z)
-	camera_yaw = rotate_toward(camera_yaw, desired_yaw, 5.0 * delta)
+	camera_yaw = rotate_toward(camera_yaw, desired_yaw, 3.6 * delta)
 	var local_direction := world_direction.rotated(Vector3.UP, camera_yaw)
 	keyboard_move_vector = Vector2(local_direction.x, local_direction.z).normalized()
-	sprint_pressed = distance > 3.2
+	sprint_pressed = distance > 3.2 and steering_target.distance_to(target_position) < 0.75
 	autopilot_camera_aim_active = false
 	return false
+
+func _autopilot_watch_for_stuck(delta: float, target_position: Vector3) -> void:
+	autopilot_stuck_sample_timer += delta
+	if not autopilot_has_sampled_position:
+		autopilot_last_sample_position = player.global_position
+		autopilot_has_sampled_position = true
+		return
+	if autopilot_stuck_sample_timer < 0.70:
+		return
+	var moved := Vector2(
+		player.global_position.x - autopilot_last_sample_position.x,
+		player.global_position.z - autopilot_last_sample_position.z
+	).length()
+	if moved < 0.10 and keyboard_move_vector.length() > 0.15:
+		autopilot_stuck_duration += autopilot_stuck_sample_timer
+	else:
+		autopilot_stuck_duration = 0.0
+		autopilot_escape_target = Vector3.ZERO
+		autopilot_escape_timer = 0.0
+	autopilot_last_sample_position = player.global_position
+	autopilot_stuck_sample_timer = 0.0
+	if autopilot_stuck_duration >= 1.4:
+		autopilot_stuck_duration = 0.0
+		autopilot_force_repath = true
+		autopilot_path.clear()
+		autopilot_path_index = 0
+		autopilot_escape_target = Vector3.ZERO
+		_autopilot_update_status("自動演示：卡住了，正在重新規劃路線")
+
+func _autopilot_query_exclusions() -> Array[RID]:
+	var exclusions: Array[RID] = []
+	if is_instance_valid(player):
+		exclusions.append(player.get_rid())
+	for enemy_node in get_tree().get_nodes_in_group("infected"):
+		if enemy_node is CollisionObject3D and is_instance_valid(enemy_node):
+			exclusions.append((enemy_node as CollisionObject3D).get_rid())
+	return exclusions
+
+func _autopilot_segment_is_blocked(from_position: Vector3, to_position: Vector3) -> bool:
+	if not is_instance_valid(player):
+		return false
+	var flat := to_position - from_position
+	flat.y = 0.0
+	if flat.length() < 0.65:
+		return false
+	var side := Vector3(-flat.z, 0.0, flat.x).normalized() * 0.24
+	var exclusions := _autopilot_query_exclusions()
+	var space := get_world_3d().direct_space_state
+	for offset in [Vector3.ZERO, side, -side]:
+		for height in [0.42, 0.94, 1.46]:
+			var ray_start := from_position + Vector3.UP * height + offset
+			var ray_end := to_position + Vector3.UP * height + offset
+			var ray := PhysicsRayQueryParameters3D.create(ray_start, ray_end, player.collision_mask, exclusions)
+			ray.collide_with_areas = false
+			if not space.intersect_ray(ray).is_empty():
+				return true
+	return false
+
+func _autopilot_nav_cell_blocked(world_x: float, world_z: float, query: PhysicsShapeQueryParameters3D, space: PhysicsDirectSpaceState3D) -> bool:
+	query.transform = Transform3D(Basis(), Vector3(world_x, player.global_position.y + 0.96, world_z))
+	return not space.intersect_shape(query, 1).is_empty()
+
+func _autopilot_find_nearest_open_cell(blocked: PackedByteArray, columns: int, rows: int, minimum_x: float, minimum_z: float, cell_size: float, requested: Vector3) -> int:
+	var best_id := -1
+	var best_distance := INF
+	for row in range(rows):
+		for column in range(columns):
+			var index := row * columns + column
+			if blocked[index] != 0:
+				continue
+			var world_x := minimum_x + float(column) * cell_size
+			var world_z := minimum_z + float(row) * cell_size
+			var distance := Vector2(world_x - requested.x, world_z - requested.z).length_squared()
+			if distance < best_distance:
+				best_distance = distance
+				best_id = index + 1
+	return best_id
+
+func _autopilot_build_path(from_position: Vector3, to_position: Vector3) -> Array[Vector3]:
+	var result: Array[Vector3] = []
+	if not is_instance_valid(player):
+		return result
+	var cell_size := 0.65
+	var margin := 5.25
+	var minimum_x := floorf((minf(from_position.x, to_position.x) - margin) / cell_size) * cell_size
+	var maximum_x := ceilf((maxf(from_position.x, to_position.x) + margin) / cell_size) * cell_size
+	var minimum_z := floorf((minf(from_position.z, to_position.z) - margin) / cell_size) * cell_size
+	var maximum_z := ceilf((maxf(from_position.z, to_position.z) + margin) / cell_size) * cell_size
+	var columns := ceili((maximum_x - minimum_x) / cell_size) + 1
+	var rows := ceili((maximum_z - minimum_z) / cell_size) + 1
+	while columns * rows > 2200:
+		cell_size += 0.05
+		minimum_x = floorf((minf(from_position.x, to_position.x) - margin) / cell_size) * cell_size
+		maximum_x = ceilf((maxf(from_position.x, to_position.x) + margin) / cell_size) * cell_size
+		minimum_z = floorf((minf(from_position.z, to_position.z) - margin) / cell_size) * cell_size
+		maximum_z = ceilf((maxf(from_position.z, to_position.z) + margin) / cell_size) * cell_size
+		columns = ceili((maximum_x - minimum_x) / cell_size) + 1
+		rows = ceili((maximum_z - minimum_z) / cell_size) + 1
+
+	var blocked := PackedByteArray()
+	blocked.resize(columns * rows)
+	var astar := AStar2D.new()
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = autopilot_navigation_shape
+	query.collision_mask = player.collision_mask
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	query.margin = 0.015
+	query.exclude = _autopilot_query_exclusions()
+	var space := get_world_3d().direct_space_state
+
+	for row in range(rows):
+		for column in range(columns):
+			var index := row * columns + column
+			var world_x := minimum_x + float(column) * cell_size
+			var world_z := minimum_z + float(row) * cell_size
+			var is_blocked := _autopilot_nav_cell_blocked(world_x, world_z, query, space)
+			blocked[index] = 1 if is_blocked else 0
+			if not is_blocked:
+				astar.add_point(index + 1, Vector2(world_x, world_z))
+
+	# Build an eight-way graph, but never allow diagonal corner-cutting through walls.
+	for row in range(rows):
+		for column in range(columns):
+			var index := row * columns + column
+			if blocked[index] != 0:
+				continue
+			var point_id := index + 1
+			for offset in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(-1, 1)]:
+				var next_x := column + offset.x
+				var next_z := row + offset.y
+				if next_x < 0 or next_x >= columns or next_z < 0 or next_z >= rows:
+					continue
+				var next_index := next_z * columns + next_x
+				if blocked[next_index] != 0:
+					continue
+				if offset.x != 0 and offset.y != 0:
+					var horizontal_index := row * columns + next_x
+					var vertical_index := next_z * columns + column
+					if blocked[horizontal_index] != 0 or blocked[vertical_index] != 0:
+						continue
+				astar.connect_points(point_id, next_index + 1, true)
+
+	var start_id := _autopilot_find_nearest_open_cell(blocked, columns, rows, minimum_x, minimum_z, cell_size, from_position)
+	var goal_id := _autopilot_find_nearest_open_cell(blocked, columns, rows, minimum_x, minimum_z, cell_size, to_position)
+	if start_id < 0 or goal_id < 0 or start_id == goal_id:
+		return result
+	var raw_path := astar.get_id_path(start_id, goal_id)
+	if raw_path.size() < 2:
+		return result
+
+	# Smooth the grid route by joining the furthest visible cells without crossing walls.
+	var raw_points: Array[Vector3] = []
+	for point_id in raw_path:
+		var point: Vector2 = astar.get_point_position(int(point_id))
+		raw_points.append(Vector3(point.x, player.global_position.y, point.y))
+	var anchor := from_position
+	var raw_index := 1
+	while raw_index < raw_points.size():
+		var best_index := raw_index
+		for candidate_index in range(raw_points.size() - 1, raw_index - 1, -1):
+			if not _autopilot_segment_is_blocked(anchor, raw_points[candidate_index]):
+				best_index = candidate_index
+				break
+		result.append(raw_points[best_index])
+		anchor = raw_points[best_index]
+		raw_index = best_index + 1
+	return result
+
+func _autopilot_find_escape_step(target_position: Vector3) -> Vector3:
+	if not is_instance_valid(player):
+		return Vector3.ZERO
+	var desired := target_position - player.global_position
+	desired.y = 0.0
+	if desired.length_squared() < 0.001:
+		return Vector3.ZERO
+	var navigation_query := PhysicsShapeQueryParameters3D.new()
+	navigation_query.shape = autopilot_navigation_shape
+	navigation_query.collision_mask = player.collision_mask
+	navigation_query.collide_with_areas = false
+	navigation_query.collide_with_bodies = true
+	navigation_query.margin = 0.015
+	navigation_query.exclude = _autopilot_query_exclusions()
+	var space := get_world_3d().direct_space_state
+	var best_score := -INF
+	var best_position := Vector3.ZERO
+	for angle in [0.0, PI / 4.0, -PI / 4.0, PI / 2.0, -PI / 2.0, PI]:
+		var candidate_direction := desired.normalized().rotated(Vector3.UP, angle)
+		var candidate := player.global_position + candidate_direction * 1.35
+		if _autopilot_nav_cell_blocked(candidate.x, candidate.z, navigation_query, space):
+			continue
+		var score := candidate_direction.dot(desired.normalized())
+		if score > best_score:
+			best_score = score
+			best_position = candidate
+	return best_position
 
 func _autopilot_set_aim(enemy: Node3D) -> void:
 	var aim_point := enemy.global_position + Vector3.UP * 0.95
@@ -562,6 +829,9 @@ func _autopilot_try_boss_dodge(enemy: Node3D, delta: float) -> bool:
 func _autopilot_stop_movement() -> void:
 	keyboard_move_vector = Vector2.ZERO
 	sprint_pressed = false
+	autopilot_stuck_duration = 0.0
+	autopilot_stuck_sample_timer = 0.0
+	autopilot_has_sampled_position = false
 
 func start_chapter_two() -> void:
 	# Re-read the saved campaign flag as well as the live in-memory flag. This
