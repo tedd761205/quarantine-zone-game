@@ -650,8 +650,8 @@ func _autopilot_segment_is_blocked(from_position: Vector3, to_position: Vector3)
 	var space := get_world_3d().direct_space_state
 	for offset in [Vector3.ZERO, side, -side]:
 		for height in [0.42, 0.94, 1.46]:
-			var ray_start := from_position + Vector3.UP * height + offset
-			var ray_end := to_position + Vector3.UP * height + offset
+			var ray_start: Vector3 = from_position + Vector3.UP * height + offset
+			var ray_end: Vector3 = to_position + Vector3.UP * height + offset
 			var ray := PhysicsRayQueryParameters3D.create(ray_start, ray_end, player.collision_mask, exclusions)
 			ray.collide_with_areas = false
 			if not space.intersect_ray(ray).is_empty():
@@ -729,16 +729,16 @@ func _autopilot_build_path(from_position: Vector3, to_position: Vector3) -> Arra
 				continue
 			var point_id := index + 1
 			for offset in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(-1, 1)]:
-				var next_x := column + offset.x
-				var next_z := row + offset.y
+				var next_x: int = column + offset.x
+				var next_z: int = row + offset.y
 				if next_x < 0 or next_x >= columns or next_z < 0 or next_z >= rows:
 					continue
-				var next_index := next_z * columns + next_x
+				var next_index: int = next_z * columns + next_x
 				if blocked[next_index] != 0:
 					continue
 				if offset.x != 0 and offset.y != 0:
-					var horizontal_index := row * columns + next_x
-					var vertical_index := next_z * columns + column
+					var horizontal_index: int = row * columns + next_x
+					var vertical_index: int = next_z * columns + column
 					if blocked[horizontal_index] != 0 or blocked[vertical_index] != 0:
 						continue
 				astar.connect_points(point_id, next_index + 1, true)
