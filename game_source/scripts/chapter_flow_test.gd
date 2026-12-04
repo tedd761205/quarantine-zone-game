@@ -1767,6 +1767,27 @@ func _run_chapter_flow_test() -> void:
 		return
 	chapter_two_game.set("camera_yaw", saved_wrap_test_yaw)
 	print("AUTOPILOT_SHORTEST_YAW_TEST_OK: heading crosses +/-180 degrees using the shortest arc and stays normalized")
+	var saved_normalize_test_yaw := float(chapter_two_game.get("camera_yaw"))
+	chapter_two_game.set("camera_yaw", -4.58)
+	chapter_two_game.call("_normalize_camera_yaw")
+	var repaired_yaw := float(chapter_two_game.get("camera_yaw"))
+	if repaired_yaw < -PI or repaired_yaw > PI:
+		push_error("AUTOPILOT_YAW_RECOVERY_TEST_FAILED: out-of-range yaw was not repaired")
+		quit(1)
+		return
+	chapter_two_game.set("camera_yaw", saved_normalize_test_yaw)
+	print("AUTOPILOT_YAW_RECOVERY_TEST_OK: out-of-range runtime yaw is normalized before camera update")
+	var saved_target_lock := float(chapter_two_game.get("autopilot_combat_target_lock_timer"))
+	chapter_two_game.set("autopilot_combat_target_lock_timer", 0.35)
+	var minimum_lock_active := bool(chapter_two_game.call("_autopilot_target_min_lock_active"))
+	chapter_two_game.set("autopilot_combat_target_lock_timer", 1.50)
+	var minimum_lock_expired := not bool(chapter_two_game.call("_autopilot_target_min_lock_active"))
+	chapter_two_game.set("autopilot_combat_target_lock_timer", saved_target_lock)
+	if not minimum_lock_active or not minimum_lock_expired:
+		push_error("AUTOPILOT_MIN_TARGET_LOCK_TEST_FAILED: target must remain stable for at least 1.35 seconds")
+		quit(1)
+		return
+	print("AUTOPILOT_MIN_TARGET_LOCK_TEST_OK: visible target is held for at least 1.35 seconds")
 	var saved_los_grace := float(chapter_two_game.get("autopilot_combat_target_lost_sight_timer"))
 	chapter_two_game.set("autopilot_combat_target_lost_sight_timer", 0.30)
 	var brief_occlusion_keeps_lock := bool(chapter_two_game.call("_autopilot_target_lock_grace_active"))
