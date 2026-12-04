@@ -211,11 +211,34 @@ func _run_chapter_flow_test() -> void:
 
 	var hud_control := game.get("hud") as Control
 	var log_refresh_button := hud_control.find_child("AutopilotLogRefreshButton", true, false) as Button
-	if not is_instance_valid(log_refresh_button):
-		push_error("AUTOPILOT_LOG_REFRESH_UI_TEST_FAILED: diagnostic panel requires a manual refresh action")
+	var log_panel := hud_control.find_child("AutopilotLogPanel", true, false) as PanelContainer
+	var log_text_edit := hud_control.find_child("AutopilotLogText", true, false) as TextEdit
+	if not is_instance_valid(log_refresh_button) or not is_instance_valid(log_panel) or not is_instance_valid(log_text_edit):
+		push_error("AUTOPILOT_LOG_REFRESH_UI_TEST_FAILED: diagnostic panel requires refresh, panel and text controls")
 		quit(1)
 		return
-	print("AUTOPILOT_LOG_REFRESH_UI_TEST_OK: diagnostic text can be refreshed on demand without per-event rebuilding")
+	# Open the panel before starting autoplay to reproduce the empty-log case.
+	log_panel.visible = true
+	hud_control.call("_refresh_autopilot_log_panel")
+	if not log_text_edit.text.contains("尚無紀錄"):
+		push_error("AUTOPILOT_LOG_EMPTY_STATE_TEST_FAILED: an empty diagnostic panel must explain how to start logging")
+		quit(1)
+		return
+	game.call("_start_autopilot_runtime")
+	hud_control.call("_process", 0.80)
+	if not String(game.call("get_autopilot_log_text")).contains("START") or not log_text_edit.text.contains("START"):
+		push_error("AUTOPILOT_LOG_LIVE_REFRESH_TEST_FAILED: START event must appear when autoplay starts with the panel already open")
+		quit(1)
+		return
+	game.call("_autopilot_log", "DIAGNOSTIC_TEST", "live refresh")
+	hud_control.call("_process", 0.80)
+	if not log_text_edit.text.contains("DIAGNOSTIC_TEST"):
+		push_error("AUTOPILOT_LOG_LIVE_REFRESH_TEST_FAILED: visible panel did not refresh newly appended events")
+		quit(1)
+		return
+	game.call("_stop_autopilot_demo", "DIAGNOSTIC TEST COMPLETE")
+	log_panel.visible = false
+	print("AUTOPILOT_LOG_LIVE_REFRESH_TEST_OK: empty state is explained and visible panel refreshes start/new events automatically")
 	var player_hud := hud_control
 	if not is_instance_valid(player_hud) or player_hud.get_method_list().is_empty():
 		push_error("WEAPON HUD TEST FAILED: HUD is unavailable")

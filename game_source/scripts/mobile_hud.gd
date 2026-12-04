@@ -43,6 +43,7 @@ var autopilot_status_label: Label
 var autopilot_log_button: Button
 var autopilot_log_panel: PanelContainer
 var autopilot_log_text_edit: TextEdit
+var autopilot_log_refresh_timer: float = 0.0
 var mission_panel: PanelContainer
 var mission_rows: Array[Label] = []
 
@@ -310,10 +311,16 @@ func _toggle_autopilot_log_panel() -> void:
 
 
 func _refresh_autopilot_log_panel() -> void:
-	if not is_instance_valid(game_manager) or not game_manager.has_method("get_autopilot_log_text"):
+	if not is_instance_valid(autopilot_log_text_edit):
 		return
-	if is_instance_valid(autopilot_log_text_edit):
-		autopilot_log_text_edit.text = String(game_manager.call("get_autopilot_log_text"))
+	if not is_instance_valid(game_manager) or not game_manager.has_method("get_autopilot_log_text"):
+		autopilot_log_text_edit.text = "診斷系統尚未就緒，請重新載入遊戲。"
+		return
+	var trace_text := String(game_manager.call("get_autopilot_log_text"))
+	if trace_text.is_empty():
+		trace_text = "尚無紀錄。\n請按「AUTO DEMO」啟動自動演示；角色開始移動後，這裡會自動更新。"
+	if autopilot_log_text_edit.text != trace_text:
+		autopilot_log_text_edit.text = trace_text
 		_autoscroll_autopilot_log()
 
 
@@ -978,6 +985,14 @@ func _make_label(position: Vector2, font_size: int, color: Color) -> Label:
 	return label
 
 func _process(delta: float) -> void:
+	# Refresh only while the diagnostic window is visible. This keeps the log
+	# useful when it was opened before AUTO DEMO starts, without rebuilding UI
+	# text on every combat event.
+	if is_instance_valid(autopilot_log_panel) and autopilot_log_panel.visible:
+		autopilot_log_refresh_timer += delta
+		if autopilot_log_refresh_timer >= 0.75:
+			autopilot_log_refresh_timer = 0.0
+			_refresh_autopilot_log_panel()
 	if is_instance_valid(game_manager) and bool(game_manager.get("game_paused")):
 		return
 	_update_mobile_actions()
