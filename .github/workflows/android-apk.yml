@@ -670,10 +670,10 @@ jobs:
           html = html_path.read_text(encoding="utf-8")
           script_tag = '<script src="remote_watchdog.js"></script>'
           if script_tag not in html:
-              match = re.search(r"</head\\s*>", html, flags=re.IGNORECASE)
+              match = re.search(r"</head\s*>", html, flags=re.IGNORECASE)
               if not match:
                   raise SystemExit("Could not find </head> in exported Web page")
-              html = html[:match.start()] + script_tag + "\\n" + html[match.start():]
+              html = html[:match.start()] + script_tag + "\n" + html[match.start():]
               html_path.write_text(html, encoding="utf-8")
           assert script_tag in html_path.read_text(encoding="utf-8")
           assert Path("quarantine_zone/build/web/remote_watchdog.js").is_file()
