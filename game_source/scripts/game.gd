@@ -833,8 +833,15 @@ func _autopilot_combat_strafe(target: Node3D, delta: float) -> void:
 		_autopilot_stop_movement()
 		return
 
-	# Keep the reticle on the target while the character makes short lateral
-	# movements. Backpedal only when a threat gets dangerously close.
+	# Shotgun-range engagements should be deliberate: hold position and let the
+	# camera settle instead of circling at 3.6-8 m. Only retreat when crowded;
+	# wider engagements use measured lateral movement for survivability.
+	var enemy_winding_up := float(target.get("attack_windup")) > 0.0 or float(target.get("boss_charge_timer")) > 0.0
+	if distance >= 3.6 and distance <= 8.0 and not enemy_winding_up:
+		_autopilot_stop_movement()
+		autopilot_combat_strafe_timer = maxf(0.0, autopilot_combat_strafe_timer - delta)
+		return
+
 	autopilot_combat_strafe_timer = maxf(0.0, autopilot_combat_strafe_timer - delta)
 	if autopilot_combat_strafe_timer <= 0.0:
 		autopilot_combat_strafe_sign *= -1.0

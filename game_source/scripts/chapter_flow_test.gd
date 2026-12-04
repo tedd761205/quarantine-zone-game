@@ -62,6 +62,13 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 	print("AIM_ASSIST_LOCKED_BOSS_FILTER_TEST_OK: weapon aim assist ignores invulnerable bosses until activation")
+	var locked_boss_health_before := int(chapter_one_boss.get("health"))
+	var locked_boss_applied_damage := int(test_player.call("_apply_weapon_damage", chapter_one_boss, 6, false))
+	if locked_boss_applied_damage != 0 or int(chapter_one_boss.get("health")) != locked_boss_health_before:
+		push_error("LOCKED_BOSS_DAMAGE_REGISTRATION_TEST_FAILED: invulnerable boss collision must not count as damage")
+		quit(1)
+		return
+	print("LOCKED_BOSS_DAMAGE_REGISTRATION_TEST_OK: invulnerable boss collision is not counted as a hit")
 
 	# The firing gate must verify the real viewport center ray, not merely a
 	# previous-frame camera basis. This prevents shots while the view is slewing.
@@ -1822,10 +1829,22 @@ func _run_chapter_flow_test() -> void:
 		push_error("AUTOPILOT_COMBAT_TEST_FAILED: visible enemy must be detected, aimed at its head, and aligned before firing (line=%s alignment=%.4f height=%.2f)" % [str(clear_combat_line), aim_alignment, headshot_aim_height])
 		quit(1)
 		return
+	# At practical shotgun range the survivor should hold a stable firing stance;
+	# at longer range it should make a short flank move instead of standing still.
+	line_test_enemy.global_position = Vector3(0.0, 0.05, -5.5)
+	await physics_frame
+	chapter_two_game.call("_autopilot_combat_strafe", line_test_enemy, 0.016)
+	var close_combat_vector: Vector2 = chapter_two_game.get("keyboard_move_vector")
+	if close_combat_vector.length() > 0.05:
+		push_error("AUTOPILOT_COMBAT_HOLD_TEST_FAILED: survivor should hold position in the 3.6-8 m firing band")
+		quit(1)
+		return
+	line_test_enemy.global_position = Vector3(0.0, 0.05, -10.0)
+	await physics_frame
 	chapter_two_game.call("_autopilot_combat_strafe", line_test_enemy, 0.016)
 	var combat_strafe_vector: Vector2 = chapter_two_game.get("keyboard_move_vector")
 	if combat_strafe_vector.length() < 0.9:
-		push_error("AUTOPILOT_COMBAT_TEST_FAILED: survivor did not generate a safe combat strafe vector")
+		push_error("AUTOPILOT_COMBAT_TEST_FAILED: survivor did not generate a safe longer-range flank vector")
 		quit(1)
 		return
 	chapter_two_game.call("_autopilot_stop_movement")
@@ -1834,7 +1853,7 @@ func _run_chapter_flow_test() -> void:
 	line_test_enemy.set_physics_process(saved_combat_test_enemy_physics)
 	chapter_two_game.set("autopilot_combat_target", null)
 	chapter_two_game.set("autopilot_camera_aim_active", false)
-	print("AUTOPILOT_COMBAT_TEST_OK: visible enemies are targeted at head height, camera aim slews smoothly before firing, and safe combat strafing is active")
+	print("AUTOPILOT_COMBAT_TEST_OK: visible enemies are targeted at head height, camera aim slews smoothly; close-range firing stance and longer-range flanking are active")
 
 	var route_from_generator: Vector3 = chapter_two_game.call("_get_autopilot_route_waypoint", Vector3(-8.4, 0.05, -7.7), Vector3(-1.8, 0.05, -15.3))
 	var route_to_left_north: Vector3 = chapter_two_game.call("_get_autopilot_route_waypoint", Vector3(0.0, 0.05, 7.5), Vector3(-9.2, 0.05, 8.8))

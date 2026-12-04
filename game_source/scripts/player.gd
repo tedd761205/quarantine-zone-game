@@ -1116,7 +1116,12 @@ func _fire_weapon() -> void:
 	else:
 		ammo -= 1
 	shots_fired += 1
-	_trace_autopilot_attack("ATTACK_FIRE", "weapon=%s ammo_after=%d shot=%d" % [current_weapon, get_active_ammo(), shots_fired])
+	var trace_target_name := "manual"
+	if is_instance_valid(game_manager) and bool(game_manager.get("autopilot_enabled")):
+		var trace_target := game_manager.get("autopilot_combat_target") as Node3D
+		if is_instance_valid(trace_target):
+			trace_target_name = String(trace_target.name)
+	_trace_autopilot_attack("ATTACK_FIRE", "target=%s weapon=%s ammo_after=%d shot=%d" % [trace_target_name, current_weapon, get_active_ammo(), shots_fired])
 	var camera := get_viewport().get_camera_3d()
 	if camera:
 		var screen_center := get_viewport().get_visible_rect().size * 0.5
@@ -1157,7 +1162,7 @@ func _fire_weapon() -> void:
 				if not hit.is_empty():
 					pellet_end = hit.get("position", pellet_end)
 					var collider := hit.get("collider") as Node
-					if collider != null and collider.is_in_group("infected"):
+					if collider != null and collider.is_in_group("infected") and _is_aim_assist_targetable(collider as Node3D):
 						var target_id := collider.get_instance_id()
 						damage_by_enemy[target_id] = int(damage_by_enemy.get(target_id, 0)) + 1
 						enemy_targets[target_id] = collider
@@ -1180,7 +1185,7 @@ func _fire_weapon() -> void:
 			var precision_damage := 12 if current_weapon == "pulse_rifle" else 6
 			var precision_collider := precision_hit.get("collider") as Node if not precision_hit.is_empty() else null
 			var precision_target: Node3D = null
-			if precision_collider != null and precision_collider.is_in_group("infected"):
+			if precision_collider != null and precision_collider.is_in_group("infected") and _is_aim_assist_targetable(precision_collider as Node3D):
 				precision_target = precision_collider as Node3D
 			elif is_instance_valid(assisted_target):
 				# If the center ray clips a nearby prop, keep the verified aim-assist
@@ -1211,16 +1216,21 @@ func _fire_weapon() -> void:
 				var final_damage := int(damage_by_enemy[target_id])
 				if is_headshot:
 					final_damage *= 2
-					last_shot_headshot_count += 1
 				var weakpoint_multiplier := float(weakpoint_multiplier_by_enemy.get(target_id, 1.0))
 				if weakpoint_multiplier > 1.0 and not is_headshot:
 					final_damage = roundi(float(final_damage) * weakpoint_multiplier)
-					weakpoint_hit_this_shot = true
-				target.call("take_hit", final_damage, is_headshot)
-				last_shot_hit_count += 1
-				_trace_autopilot_attack("ATTACK_HIT", "target=%s damage=%d headshot=%s health_after=%d" % [
-					String(target.name), final_damage, str(is_headshot), int(target.get("health"))
-				])
+				var actual_damage := _apply_weapon_damage(target as Node3D, final_damage, is_headshot)
+				if actual_damage > 0:
+					last_shot_hit_count += 1
+					if is_headshot:
+						last_shot_headshot_count += 1
+					if weakpoint_multiplier > 1.0 and not is_headshot:
+						weakpoint_hit_this_shot = true
+					_trace_autopilot_attack("ATTACK_HIT", "target=%s damage=%d headshot=%s health_after=%d" % [
+						String(target.name), actual_damage, str(is_headshot), int(target.get("health"))
+					])
+				else:
+					_trace_autopilot_attack("ATTACK_BLOCKED", "target=%s; damage rejected; health=%d" % [String(target.name), int(target.get("health"))])
 		if last_shot_hit_count > 0:
 			shots_hit += 1
 			_trace_autopilot_attack("ATTACK_RESULT", "hit_count=%d headshots=%d" % [last_shot_hit_count, last_shot_headshot_count])
@@ -1315,6 +1325,14 @@ func _is_aim_assist_targetable(enemy: Node3D) -> bool:
 	if bool(enemy.get("is_boss")) and not bool(enemy.get("boss_unlocked")):
 		return false
 	return true
+
+
+func _apply_weapon_damage(target: Node3D, damage: int, headshot: bool = false) -> int:
+	if not _is_aim_assist_targetable(target) or not target.has_method("take_hit"):
+		return 0
+	var health_before := int(target.get("health"))
+	target.call("take_hit", damage, headshot)
+	return maxi(0, health_before - int(target.get("health")))
 
 
 func _find_aim_assist_target(ray_origin: Vector3, aim_direction: Vector3) -> Node3D:
