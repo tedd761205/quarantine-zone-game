@@ -634,7 +634,7 @@ func _telemetry_process(delta: float) -> void:
 		var position := player.global_position if is_instance_valid(player) else Vector3.ZERO
 		var speed := Vector2(player.velocity.x, player.velocity.z).length() if is_instance_valid(player) else 0.0
 		var target_name := String(autopilot_combat_target.name) if is_instance_valid(autopilot_combat_target) else ""
-		_telemetry_enqueue_event("HEARTBEAT", now_usec - autopilot_trace_start_msec * 1000, {
+		_telemetry_enqueue_event("HEARTBEAT", int(float(now_usec - autopilot_trace_start_msec * 1000) / 1000.0), {
 			"chapter": chapter_id,
 			"fps": Engine.get_frames_per_second(),
 			"frame_gap_ms": telemetry_last_frame_gap_ms,
