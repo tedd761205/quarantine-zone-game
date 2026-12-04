@@ -1426,8 +1426,8 @@ func _run_chapter_flow_test() -> void:
 	var chapter_two_player := chapter_two_game.get("player") as CharacterBody3D
 	var chapter_two_card_route: Dictionary = chapter_two_game.call("_get_navigation_target")
 	var chapter_two_card_waypoint: Vector3 = chapter_two_card_route.get("position", Vector3.ZERO)
-	if Vector2(chapter_two_card_waypoint.x, chapter_two_card_waypoint.z).distance_to(Vector2(-1.7, 7.5)) > 0.05 or not String(chapter_two_card_route.get("label", "")).contains("SECURITY"):
-		push_error("CHAPTER_TWO_NAVIGATION_ROUTE_TEST_FAILED: Chapter 2 must guide the player to the SECURITY doorway")
+	if Vector2(chapter_two_card_waypoint.x, chapter_two_card_waypoint.z).distance_to(Vector2(-5.4, 6.0)) > 0.05 or not String(chapter_two_card_route.get("label", "")).contains("SECURITY"):
+		push_error("CHAPTER_TWO_NAVIGATION_ROUTE_TEST_FAILED: Chapter 2 must guide the player through the SECURITY doorway into the room")
 		quit(1)
 		return
 	chapter_two_player.global_position = Vector3(-9.4, 0.05, 6.7)
@@ -1436,10 +1436,17 @@ func _run_chapter_flow_test() -> void:
 		push_error("CHAPTER_TWO_TEST_FAILED: lab access key did not unlock the cryo area")
 		quit(1)
 		return
-	var chapter_two_cryo_route: Dictionary = chapter_two_game.call("_get_navigation_target")
-	var chapter_two_cryo_waypoint: Vector3 = chapter_two_cryo_route.get("position", Vector3.ZERO)
-	if Vector2(chapter_two_cryo_waypoint.x, chapter_two_cryo_waypoint.z).distance_to(Vector2(1.7, 7.5)) > 0.05:
-		push_error("CHAPTER_TWO_NAVIGATION_ROUTE_TEST_FAILED: Chapter 2 must guide the player through the CRYO doorway")
+	var chapter_two_cryo_exit: Dictionary = chapter_two_game.call("_get_navigation_target")
+	var chapter_two_cryo_exit_waypoint: Vector3 = chapter_two_cryo_exit.get("position", Vector3.ZERO)
+	if Vector2(chapter_two_cryo_exit_waypoint.x, chapter_two_cryo_exit_waypoint.z).distance_to(Vector2(-1.7, 7.5)) > 0.05:
+		push_error("CHAPTER_TWO_NAVIGATION_ROUTE_TEST_FAILED: route to CRYO must first leave SECURITY into the hallway")
+		quit(1)
+		return
+	chapter_two_player.global_position = Vector3(-1.7, 0.05, 7.5)
+	var chapter_two_cryo_entry: Dictionary = chapter_two_game.call("_get_navigation_target")
+	var chapter_two_cryo_entry_waypoint: Vector3 = chapter_two_cryo_entry.get("position", Vector3.ZERO)
+	if Vector2(chapter_two_cryo_entry_waypoint.x, chapter_two_cryo_entry_waypoint.z).distance_to(Vector2(5.4, 6.0)) > 0.05:
+		push_error("CHAPTER_TWO_NAVIGATION_ROUTE_TEST_FAILED: route to CRYO must cross the open doorway into the room")
 		quit(1)
 		return
 	chapter_two_player.global_position = Vector3(9.6, 0.05, 6.4)
@@ -1455,10 +1462,17 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 	chapter_two_player.global_position = Vector3(1.7, 0.05, 7.5)
+	var chapter_two_purge_hall: Dictionary = chapter_two_game.call("_get_navigation_target")
+	var chapter_two_purge_hall_waypoint: Vector3 = chapter_two_purge_hall.get("position", Vector3.ZERO)
+	if Vector2(chapter_two_purge_hall_waypoint.x, chapter_two_purge_hall_waypoint.z).distance_to(Vector2(-1.7, -8.0)) > 0.05:
+		push_error("CHAPTER_TWO_NAVIGATION_ROUTE_TEST_FAILED: purge route must follow the central hallway")
+		quit(1)
+		return
+	chapter_two_player.global_position = Vector3(-1.7, 0.05, -8.0)
 	var chapter_two_purge_entry: Dictionary = chapter_two_game.call("_get_navigation_target")
 	var chapter_two_purge_entry_waypoint: Vector3 = chapter_two_purge_entry.get("position", Vector3.ZERO)
-	if Vector2(chapter_two_purge_entry_waypoint.x, chapter_two_purge_entry_waypoint.z).distance_to(Vector2(-1.7, -8.0)) > 0.05:
-		push_error("CHAPTER_TWO_NAVIGATION_ROUTE_TEST_FAILED: purge route must then lead through the PURGE doorway")
+	if Vector2(chapter_two_purge_entry_waypoint.x, chapter_two_purge_entry_waypoint.z).distance_to(Vector2(-5.4, -8.0)) > 0.05:
+		push_error("CHAPTER_TWO_NAVIGATION_ROUTE_TEST_FAILED: purge route must cross the PURGE doorway into the room")
 		quit(1)
 		return
 	chapter_two_player.global_position = Vector3(-8.4, 0.05, -7.7)
