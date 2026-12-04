@@ -50,6 +50,7 @@ func _ready() -> void:
 
 	chapter_label = _make_label(Vector2(24.0, 14.0), 15, Color(0.72, 0.77, 0.68))
 	chapter_label.text = "QUARANTINE ZONE  /  ZERO WARD"
+	chapter_label.visible = not DisplayServer.is_touchscreen_available()
 	add_child(chapter_label)
 
 	autopilot_button = Button.new()
@@ -57,16 +58,25 @@ func _ready() -> void:
 	autopilot_button.name = "AutopilotButton"
 	autopilot_button.text = "▶ 自動通關演示"
 	autopilot_button.tooltip_text = "角色將自動完成第一章與第二章，方便觀看完整遊玩流程"
-	autopilot_button.anchor_left = 1.0
-	autopilot_button.anchor_right = 1.0
-	autopilot_button.offset_left = -210.0
-	autopilot_button.offset_right = -18.0
-	autopilot_button.offset_top = 14.0 if DisplayServer.is_touchscreen_available() else 96.0
-	autopilot_button.offset_bottom = 62.0 if DisplayServer.is_touchscreen_available() else 144.0
+	var touch_layout := DisplayServer.is_touchscreen_available()
+	if touch_layout:
+		autopilot_button.anchor_left = 0.0
+		autopilot_button.anchor_right = 0.0
+		autopilot_button.offset_left = 12.0
+		autopilot_button.offset_right = 212.0
+		autopilot_button.offset_top = 14.0
+		autopilot_button.offset_bottom = 62.0
+	else:
+		autopilot_button.anchor_left = 1.0
+		autopilot_button.anchor_right = 1.0
+		autopilot_button.offset_left = -380.0
+		autopilot_button.offset_right = -170.0
+		autopilot_button.offset_top = 96.0
+		autopilot_button.offset_bottom = 144.0
 	autopilot_button.add_theme_font_size_override("font_size", 15)
 	autopilot_button.focus_mode = Control.FOCUS_NONE
 	autopilot_button.mouse_filter = Control.MOUSE_FILTER_STOP
-	autopilot_button.z_index = 20
+	autopilot_button.z_index = 80
 	autopilot_button.pressed.connect(_toggle_autopilot)
 	add_child(autopilot_button)
 
@@ -74,11 +84,19 @@ func _ready() -> void:
 	autopilot_status_label.name = "AutopilotStatusLabel"
 	autopilot_status_label.anchor_left = 1.0
 	autopilot_status_label.anchor_right = 1.0
-	autopilot_status_label.offset_left = -340.0
-	autopilot_status_label.offset_right = -18.0
-	autopilot_status_label.offset_top = 66.0 if DisplayServer.is_touchscreen_available() else 148.0
-	autopilot_status_label.offset_bottom = 88.0 if DisplayServer.is_touchscreen_available() else 170.0
+	if touch_layout:
+		autopilot_status_label.offset_left = -340.0
+		autopilot_status_label.offset_right = -18.0
+		autopilot_status_label.offset_top = 66.0
+		autopilot_status_label.offset_bottom = 88.0
+	else:
+		autopilot_status_label.offset_left = -430.0
+		autopilot_status_label.offset_right = -170.0
+		autopilot_status_label.offset_top = 148.0
+		autopilot_status_label.offset_bottom = 170.0
 	autopilot_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	autopilot_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	autopilot_status_label.z_index = 80
 	autopilot_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	autopilot_status_label.visible = false
 	autopilot_status_label.z_index = 20
@@ -166,8 +184,8 @@ func _ready() -> void:
 	backpack_button.anchor_right = 1.0
 	backpack_button.offset_left = -154.0
 	backpack_button.offset_right = -22.0
-	backpack_button.offset_top = 48.0
-	backpack_button.offset_bottom = 88.0
+	backpack_button.offset_top = 96.0 if DisplayServer.is_touchscreen_available() else 48.0
+	backpack_button.offset_bottom = 136.0 if DisplayServer.is_touchscreen_available() else 88.0
 	backpack_button.focus_mode = Control.FOCUS_NONE
 	backpack_button.pressed.connect(_toggle_backpack)
 	add_child(backpack_button)
@@ -180,8 +198,8 @@ func _ready() -> void:
 	pause_button.anchor_right = 1.0
 	pause_button.offset_left = -154.0
 	pause_button.offset_right = -22.0
-	pause_button.offset_top = 96.0
-	pause_button.offset_bottom = 136.0
+	pause_button.offset_top = 144.0 if DisplayServer.is_touchscreen_available() else 96.0
+	pause_button.offset_bottom = 184.0 if DisplayServer.is_touchscreen_available() else 136.0
 	pause_button.focus_mode = Control.FOCUS_NONE
 	pause_button.pressed.connect(_request_pause)
 	add_child(pause_button)
@@ -591,6 +609,10 @@ func _build_pause_overlay() -> void:
 	difficulty_option.add_item("普通")
 	difficulty_option.add_item("困難")
 	difficulty_option.add_item("生存")
+	var difficulty_popup := difficulty_option.get_popup()
+	if is_instance_valid(difficulty_popup) and is_instance_valid(ui_font):
+		difficulty_popup.add_theme_font_override("font", ui_font)
+		difficulty_popup.add_theme_font_size_override("font_size", 15)
 	difficulty_option.tooltip_text = "普通：標準強度；困難：敵人更快、更耐打；生存：高壓挑戰"
 	difficulty_option.item_selected.connect(_on_difficulty_option_selected)
 	difficulty_row.add_child(difficulty_option)
@@ -671,8 +693,19 @@ func set_difficulty_selection(index: int) -> void:
 		difficulty_option.select(clampi(index, 0, 2))
 
 func _toggle_autopilot() -> void:
-	if is_instance_valid(game_manager) and game_manager.has_method("toggle_autopilot"):
-		game_manager.call("toggle_autopilot")
+	if not is_instance_valid(game_manager) or not game_manager.has_method("toggle_autopilot"):
+		set_autopilot_state(false, "無法啟動：遊戲控制器尚未就緒")
+		return
+	var was_enabled := bool(game_manager.get("autopilot_enabled"))
+	if is_instance_valid(autopilot_button):
+		autopilot_button.disabled = true
+		autopilot_button.text = "正在停止…" if was_enabled else "正在啟動…"
+	if is_instance_valid(autopilot_status_label):
+		autopilot_status_label.text = "正在停止自動演示…" if was_enabled else "正在啟動自動演示…"
+		autopilot_status_label.visible = true
+	game_manager.call("toggle_autopilot")
+	if is_instance_valid(autopilot_button):
+		autopilot_button.disabled = false
 
 func set_autopilot_state(enabled: bool, status_text: String = "") -> void:
 	if is_instance_valid(autopilot_button):

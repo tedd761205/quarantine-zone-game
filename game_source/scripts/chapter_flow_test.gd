@@ -182,7 +182,7 @@ func _run_chapter_flow_test() -> void:
 		push_error("TRADITIONAL_CHINESE_FONT_TEST_FAILED: static font file or HUD is missing")
 		quit(1)
 		return
-	var required_ui_text := "操作提示移動跑步轉視角左鍵開火換彈互動切槍背包醫療包生存者容量任務道具散彈槍手槍門禁卡已取得尚未取得備用保險絲點擊使用關閉導航安全卡最近感染者隔離病房撤離點發電機↑↗→↘↓↙←↖●爆頭"
+	var required_ui_text := "操作提示移動跑步轉視角左鍵開火換彈互動切槍背包醫療包生存者容量任務道具散彈槍手槍門禁卡已取得尚未取得備用保險絲點擊使用關閉導航安全卡最近感染者隔離病房撤離點發電機戰鬥難度普通困難生存自動通關演示停止自動演示正在啟動正在停止↑↗→↘↓↙←↖●爆頭"
 	for character_index in range(required_ui_text.length()):
 		var codepoint := required_ui_text.unicode_at(character_index)
 		if not ui_font_file.has_char(codepoint):
@@ -192,6 +192,11 @@ func _run_chapter_flow_test() -> void:
 	var applied_ui_font := hud_control.get_theme_font("font") as FontFile
 	if applied_ui_font != ui_font_file:
 		push_error("TRADITIONAL_CHINESE_FONT_TEST_FAILED: static CJK font is not applied to HUD")
+		quit(1)
+		return
+	var difficulty_popup := difficulty_option.get_popup()
+	if not is_instance_valid(difficulty_popup) or difficulty_popup.get_theme_font("font") != ui_font_file:
+		push_error("TRADITIONAL_CHINESE_FONT_TEST_FAILED: difficulty dropdown popup is missing the bundled CJK font")
 		quit(1)
 		return
 	var backpack_panel := hud_control.get_node_or_null("BackpackPanel") as Control
@@ -1444,6 +1449,21 @@ func _run_chapter_flow_test() -> void:
 	var autoplay_status := chapter_two_hud.find_child("AutopilotStatusLabel", true, false) as Label
 	if not is_instance_valid(autoplay_button) or not is_instance_valid(autoplay_status) or String(autoplay_button.text).is_empty():
 		push_error("AUTOPILOT_UI_TEST_FAILED: one-click autoplay control or status label is missing")
+		quit(1)
+		return
+	var backpack_button := chapter_two_hud.find_child("BackpackButton", true, false) as Button
+	var pause_ui_button := chapter_two_hud.find_child("PauseButton", true, false) as Button
+	var has_autopilot_handler := false
+	for connection in autoplay_button.pressed.get_connections():
+		var handler: Callable = connection["callable"]
+		if handler.get_object() == chapter_two_hud and handler.get_method() == "_toggle_autopilot":
+			has_autopilot_handler = true
+	if not has_autopilot_handler or chapter_two_hud.get("game_manager") != chapter_two_game or not is_instance_valid(backpack_button) or not is_instance_valid(pause_ui_button):
+		push_error("AUTOPILOT_UI_TEST_FAILED: button callback or game-manager binding is missing")
+		quit(1)
+		return
+	if autoplay_button.get_global_rect().intersects(backpack_button.get_global_rect()) or autoplay_button.get_global_rect().intersects(pause_ui_button.get_global_rect()):
+		push_error("AUTOPILOT_UI_TEST_FAILED: autoplay hitbox overlaps backpack or pause button")
 		quit(1)
 		return
 	var route_from_generator: Vector3 = chapter_two_game.call("_get_autopilot_route_waypoint", Vector3(-8.4, 0.05, -7.7), Vector3(-1.8, 0.05, -15.3))

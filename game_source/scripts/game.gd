@@ -298,6 +298,8 @@ func start_autopilot_demo() -> void:
 	if change_error != OK:
 		scene_tree.set_meta("quarantine_autopilot", false)
 		push_error("Unable to start autopilot demo: %s" % error_string(change_error))
+		if is_instance_valid(hud):
+			hud.call("set_autopilot_state", false, "自動演示啟動失敗，請再按一次")
 		_set_feedback("自動演示啟動失敗，請再按一次", 3.0)
 
 func _start_autopilot_runtime() -> void:
