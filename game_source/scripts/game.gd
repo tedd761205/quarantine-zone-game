@@ -6,6 +6,7 @@ const HUD_SCRIPT = preload("res://scripts/mobile_hud.gd")
 const PICKUP_SCRIPT = preload("res://scripts/pickup.gd")
 const PAUSE_INPUT_SCRIPT = preload("res://scripts/pause_input.gd")
 const AUTOPILOT_DECISION_INTERVAL := 0.10
+const AUTOPILOT_TARGET_LOS_GRACE := 0.65
 const AUTOPILOT_TRACE_LIMIT := 500
 const BROWSER_DETAIL_REFRESH_INTERVAL := 0.40
 const BROWSER_DETAIL_VISIBLE_RADIUS := 14.0
@@ -70,6 +71,7 @@ var autopilot_navigation_shape: CapsuleShape3D
 var autopilot_last_goal_distance: float = INF
 var autopilot_progress_duration: float = 0.0
 var autopilot_combat_target: Node3D
+var autopilot_combat_target_lost_sight_timer: float = 0.0
 var autopilot_combat_strafe_timer: float = 0.0
 var autopilot_route_signature: String = ""
 var autopilot_route_waypoint_index: int = -1
@@ -448,6 +450,7 @@ func _start_autopilot_runtime() -> void:
 	autopilot_last_goal_distance = INF
 	autopilot_progress_duration = 0.0
 	autopilot_combat_target = null
+	autopilot_combat_target_lost_sight_timer = 0.0
 	autopilot_combat_strafe_timer = 0.0
 	autopilot_route_signature = ""
 	autopilot_route_waypoint_index = -1
@@ -573,6 +576,13 @@ func _update_autopilot(delta: float) -> void:
 	if not is_instance_valid(player):
 		return
 
+	# Keep a selected enemy during brief line-of-sight interruptions. Repeatedly
+	# swapping targets behind doorframes causes aim oscillation and wasted shots.
+	if _autopilot_enemy_is_targetable(autopilot_combat_target) and not _autopilot_has_clear_shot(autopilot_combat_target):
+		autopilot_combat_target_lost_sight_timer += decision_delta
+	else:
+		autopilot_combat_target_lost_sight_timer = 0.0
+
 	autopilot_action_timer = maxf(0.0, autopilot_action_timer - decision_delta)
 	if int(player.get("health")) < 58 and inventory_medkits > 0 and autopilot_action_timer <= 0.0:
 		_autopilot_stop_movement()
@@ -660,17 +670,17 @@ func _autopilot_run_navigation(target_info: Dictionary, delta: float) -> void:
 func _autopilot_run_combat(delta: float) -> void:
 	if not _autopilot_enemy_is_targetable(autopilot_combat_target):
 		autopilot_combat_target = _autopilot_nearest_enemy()
-	if is_instance_valid(autopilot_combat_target):
+		autopilot_combat_target_lost_sight_timer = 0.0
+	else:
 		var better_target := _autopilot_nearest_enemy()
-		if is_instance_valid(better_target) and better_target != autopilot_combat_target and _autopilot_has_clear_shot(better_target):
-			var locked_distance := player.global_position.distance_to(autopilot_combat_target.global_position)
-			var better_distance := player.global_position.distance_to(better_target.global_position)
-			if not _autopilot_has_clear_shot(autopilot_combat_target) or better_distance + 2.0 < locked_distance:
-				autopilot_combat_target = better_target
+		if is_instance_valid(better_target) and better_target != autopilot_combat_target:
+			autopilot_combat_target = better_target
+			autopilot_combat_target_lost_sight_timer = 0.0
 	var target := autopilot_combat_target
 	if not is_instance_valid(target):
 		_autopilot_stop_movement()
 		return
+
 
 	var offset := player.global_position - target.global_position
 	offset.y = 0.0
@@ -736,6 +746,8 @@ func _autopilot_attack_enemy(target: Node3D, delta: float) -> void:
 	# Keep one live target across decision ticks. _autopilot_nearest_enemy()
 	# applies a small challenger threshold so nearby enemies do not make the
 	# survivor flick its aim and movement direction every few frames.
+	if autopilot_combat_target != target:
+		autopilot_combat_target_lost_sight_timer = 0.0
 	autopilot_combat_target = target
 	var target_instance_id := target.get_instance_id()
 	if target_instance_id != autopilot_trace_last_target_id:
@@ -806,7 +818,7 @@ func _autopilot_combat_strafe(target: Node3D, delta: float) -> void:
 	if autopilot_combat_strafe_timer <= 0.0:
 		autopilot_combat_strafe_sign *= -1.0
 		# Hold a flank for a little longer instead of twitching left/right.
-		autopilot_combat_strafe_timer = randf_range(1.35, 1.85)
+		autopilot_combat_strafe_timer = randf_range(2.2, 3.0)
 	var movement_direction := offset.normalized() if distance < 3.6 else Vector3(-offset.z, 0.0, offset.x).normalized() * autopilot_combat_strafe_sign
 	var candidate_position := player.global_position + movement_direction * 1.25
 	if _autopilot_segment_is_blocked(player.global_position, candidate_position):
@@ -872,16 +884,20 @@ func _autopilot_nearest_enemy() -> Node3D:
 	var locked := autopilot_combat_target as Node3D
 	if _autopilot_enemy_is_targetable(locked):
 		var locked_distance := player.global_position.distance_to(locked.global_position)
-		if locked_distance <= 20.0 and _autopilot_has_clear_shot(locked):
-			if not is_instance_valid(best_enemy) or best_enemy == locked:
+		if locked_distance <= 20.0:
+			var locked_has_clear_shot := _autopilot_has_clear_shot(locked)
+			if not locked_has_clear_shot and _autopilot_target_lock_grace_active():
 				return locked
-			var challenger_distance := player.global_position.distance_to(best_enemy.global_position)
-			var locked_winding_up := float(locked.get("attack_windup")) > 0.0 or float(locked.get("boss_charge_timer")) > 0.0
-			var challenger_winding_up := float(best_enemy.get("attack_windup")) > 0.0 or float(best_enemy.get("boss_charge_timer")) > 0.0
-			var boss_priority := bool(best_enemy.get("is_boss")) and not bool(locked.get("is_boss"))
-			var challenger_is_materially_closer := challenger_distance + 3.5 < locked_distance
-			if not boss_priority and not (challenger_winding_up and not locked_winding_up) and not challenger_is_materially_closer:
-				return locked
+			if locked_has_clear_shot:
+				if not is_instance_valid(best_enemy) or best_enemy == locked:
+					return locked
+				var challenger_distance := player.global_position.distance_to(best_enemy.global_position)
+				var locked_winding_up := float(locked.get("attack_windup")) > 0.0 or float(locked.get("boss_charge_timer")) > 0.0
+				var challenger_winding_up := float(best_enemy.get("attack_windup")) > 0.0 or float(best_enemy.get("boss_charge_timer")) > 0.0
+				var boss_priority := bool(best_enemy.get("is_boss")) and not bool(locked.get("is_boss"))
+				var challenger_is_materially_closer := challenger_distance + 3.5 < locked_distance
+				if not boss_priority and not (challenger_winding_up and not locked_winding_up) and not challenger_is_materially_closer:
+					return locked
 	return best_enemy
 
 func _get_autopilot_route_waypoint(current_position: Vector3, destination: Vector3) -> Vector3:
@@ -980,7 +996,7 @@ func _autopilot_move_toward(target_position: Vector3, stop_distance: float, delt
 	var desired_yaw := atan2(world_direction.x, -world_direction.z)
 	# Fast, decisive view turns without changing the survivor's actual movement speed.
 	# Normal human-like turn speed; avoid rapid head sweeps when a route bends around props.
-	camera_yaw = rotate_toward(camera_yaw, desired_yaw, 2.7 * delta)
+	_autopilot_turn_camera_toward(desired_yaw, 2.7 * delta)
 	var local_direction := world_direction.rotated(Vector3.UP, camera_yaw)
 	keyboard_move_vector = Vector2(local_direction.x, local_direction.z).normalized()
 	var threat_distance := _autopilot_nearest_enemy_distance()
@@ -1295,6 +1311,16 @@ func _autopilot_find_escape_step(target_position: Vector3) -> Vector3:
 	return best_position
 
 
+func _autopilot_turn_camera_toward(desired_yaw: float, max_radians: float) -> void:
+	var current_yaw := wrapf(camera_yaw, -PI, PI)
+	var normalized_target := wrapf(desired_yaw, -PI, PI)
+	var shortest_delta := angle_difference(current_yaw, normalized_target)
+	camera_yaw = wrapf(current_yaw + clampf(shortest_delta, -max_radians, max_radians), -PI, PI)
+
+
+func _autopilot_target_lock_grace_active() -> bool:
+	return autopilot_combat_target_lost_sight_timer < AUTOPILOT_TARGET_LOS_GRACE
+
 func _autopilot_set_aim(enemy: Node3D, delta: float = 0.016) -> void:
 	var aim_point := enemy.global_position + Vector3.UP * 0.95
 	if String(enemy.get("boss_archetype")) == "omega":
@@ -1314,7 +1340,7 @@ func _autopilot_set_aim(enemy: Node3D, delta: float = 0.016) -> void:
 	direction.y = 0.0
 	if direction.length_squared() > 0.001:
 		var desired_yaw := atan2(direction.x, -direction.z)
-		camera_yaw = rotate_toward(camera_yaw, desired_yaw, 2.8 * maxf(delta, 0.001))
+		_autopilot_turn_camera_toward(desired_yaw, 2.8 * maxf(delta, 0.001))
 
 
 func _autopilot_camera_aim_aligned() -> bool:

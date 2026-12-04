@@ -1756,6 +1756,28 @@ func _run_chapter_flow_test() -> void:
 	await physics_frame
 	var clear_combat_line := bool(chapter_two_game.call("_autopilot_has_clear_shot", line_test_enemy))
 	var saved_aim_test_yaw := float(chapter_two_game.get("camera_yaw"))
+	var saved_wrap_test_yaw := float(chapter_two_game.get("camera_yaw"))
+	chapter_two_game.set("camera_yaw", deg_to_rad(179.0))
+	chapter_two_game.call("_autopilot_turn_camera_toward", deg_to_rad(-179.0), deg_to_rad(4.0))
+	var wrapped_test_yaw := float(chapter_two_game.get("camera_yaw"))
+	var wrapped_turn_delta := absf(angle_difference(deg_to_rad(179.0), wrapped_test_yaw))
+	if wrapped_turn_delta > deg_to_rad(4.1) or wrapped_turn_delta < deg_to_rad(3.8) or wrapped_test_yaw < -PI or wrapped_test_yaw > PI:
+		push_error("AUTOPILOT_SHORTEST_YAW_TEST_FAILED: crossing +/-180 degrees must use a short normalized turn")
+		quit(1)
+		return
+	chapter_two_game.set("camera_yaw", saved_wrap_test_yaw)
+	print("AUTOPILOT_SHORTEST_YAW_TEST_OK: heading crosses +/-180 degrees using the shortest arc and stays normalized")
+	var saved_los_grace := float(chapter_two_game.get("autopilot_combat_target_lost_sight_timer"))
+	chapter_two_game.set("autopilot_combat_target_lost_sight_timer", 0.30)
+	var brief_occlusion_keeps_lock := bool(chapter_two_game.call("_autopilot_target_lock_grace_active"))
+	chapter_two_game.set("autopilot_combat_target_lost_sight_timer", 0.80)
+	var expired_occlusion_releases_lock := not bool(chapter_two_game.call("_autopilot_target_lock_grace_active"))
+	chapter_two_game.set("autopilot_combat_target_lost_sight_timer", saved_los_grace)
+	if not brief_occlusion_keeps_lock or not expired_occlusion_releases_lock:
+		push_error("AUTOPILOT_TARGET_LOCK_GRACE_TEST_FAILED: brief occlusion must retain target and prolonged occlusion must release it")
+		quit(1)
+		return
+	print("AUTOPILOT_TARGET_LOCK_GRACE_TEST_OK: brief cover does not trigger immediate target swapping")
 	chapter_two_game.call("_autopilot_set_aim", line_test_enemy)
 	var aim_test_yaw_change := absf(angle_difference(saved_aim_test_yaw, float(chapter_two_game.get("camera_yaw"))))
 	if aim_test_yaw_change > deg_to_rad(3.0):
