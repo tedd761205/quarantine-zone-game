@@ -703,10 +703,10 @@ jobs:
           diagnostic_html = diagnostic_html_path.read_text(encoding="utf-8")
           diagnostic_script_tag = '<script src="remote_watchdog.js?v=qzdiag-debug-v1"></script>'
           if diagnostic_script_tag not in diagnostic_html:
-              match = re.search(r"</head\\s*>", diagnostic_html, flags=re.IGNORECASE)
+              match = re.search(r"</head\s*>", diagnostic_html, flags=re.IGNORECASE)
               if not match:
                   raise SystemExit("Could not find </head> in diagnostic Web page")
-              diagnostic_html = diagnostic_html[:match.start()] + diagnostic_script_tag + "\\n" + diagnostic_html[match.start():]
+              diagnostic_html = diagnostic_html[:match.start()] + diagnostic_script_tag + "\n" + diagnostic_html[match.start():]
               diagnostic_html_path.write_text(diagnostic_html, encoding="utf-8")
           assert diagnostic_script_tag in diagnostic_html_path.read_text(encoding="utf-8")
           assert (diagnostic_dir / "remote_watchdog.js").is_file()
