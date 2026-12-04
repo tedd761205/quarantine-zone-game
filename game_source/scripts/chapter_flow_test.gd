@@ -475,6 +475,10 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 	game.call("_update_navigation_hint")
+	if not navigation_label.text.contains("A / 搖桿左移"):
+		push_error("NAVIGATION_INPUT_HINT_TEST_FAILED: left room entrance must explicitly show the A/joystick-left control")
+		quit(1)
+		return
 	if not navigation_label.visible or not navigation_label.text.contains("安全卡") or not navigation_label.text.contains("m"):
 		push_error("NAVIGATION_TEST_FAILED: initial security-card guidance is missing")
 		quit(1)
@@ -495,6 +499,11 @@ func _run_chapter_flow_test() -> void:
 	var fuse_room_waypoint: Vector3 = fuse_room_route.get("position", Vector3.ZERO)
 	if Vector2(fuse_room_waypoint.x, fuse_room_waypoint.z).distance_to(Vector2(5.4, 7.5)) > 0.05:
 		push_error("NAVIGATION_ROUTE_TEST_FAILED: fuse route must pass through the RECORDS gate into the room")
+		quit(1)
+		return
+	game.call("_update_navigation_hint")
+	if not navigation_label.text.contains("D / 搖桿右移"):
+		push_error("NAVIGATION_INPUT_HINT_TEST_FAILED: right room entrance must explicitly show the D/joystick-right control")
 		quit(1)
 		return
 	player.global_position = Vector3(5.4, 0.05, 7.5)
