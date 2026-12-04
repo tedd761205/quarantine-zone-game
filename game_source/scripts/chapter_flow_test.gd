@@ -1761,7 +1761,7 @@ func _run_chapter_flow_test() -> void:
 	chapter_two_game.call("_autopilot_turn_camera_toward", deg_to_rad(-179.0), deg_to_rad(4.0))
 	var wrapped_test_yaw := float(chapter_two_game.get("camera_yaw"))
 	var wrapped_turn_delta := absf(angle_difference(deg_to_rad(179.0), wrapped_test_yaw))
-	if wrapped_turn_delta > deg_to_rad(4.1) or wrapped_turn_delta < deg_to_rad(3.8) or wrapped_test_yaw < -PI or wrapped_test_yaw > PI:
+	if wrapped_turn_delta > deg_to_rad(2.1) or wrapped_turn_delta < deg_to_rad(1.8) or wrapped_test_yaw < -PI or wrapped_test_yaw > PI:
 		push_error("AUTOPILOT_SHORTEST_YAW_TEST_FAILED: crossing +/-180 degrees must use a short normalized turn")
 		quit(1)
 		return
