@@ -7,8 +7,8 @@ const PICKUP_SCRIPT = preload("res://scripts/pickup.gd")
 const PAUSE_INPUT_SCRIPT = preload("res://scripts/pause_input.gd")
 const AUTOPILOT_DECISION_INTERVAL := 0.10
 const AUTOPILOT_TRACE_LIMIT := 500
-const BROWSER_MAX_ACTIVE_POINT_LIGHTS := 3
-const BROWSER_LIGHT_REFRESH_INTERVAL := 0.45
+const BROWSER_DETAIL_REFRESH_INTERVAL := 0.40
+const BROWSER_DETAIL_VISIBLE_RADIUS := 18.0
 
 var player: CharacterBody3D
 var camera: Camera3D
@@ -46,7 +46,7 @@ var boss_reward_position: Vector3 = Vector3.ZERO
 var chapter_pulse_rifle_pickup: Node3D
 var chapter_acid_guard_pickup: Node3D
 var architecture_material_cache: Dictionary = {}
-var browser_light_budget_timer: float = 0.0
+var browser_detail_budget_timer: float = 0.0
 var autopilot_enabled: bool = false
 var autopilot_action_timer: float = 0.0
 var autopilot_transition_timer: float = 0.0
@@ -90,9 +90,8 @@ func _is_browser_runtime() -> bool:
 func _apply_browser_render_profile() -> void:
 	if not _is_browser_runtime():
 		return
-	# The WebGL 2 renderer has a tighter GPU budget than native desktop.
-	# Keep the global hospital lighting, but remove expensive post effects and
-	# large dynamic shadow maps from the browser-only build.
+	# WebGL gets a conservative profile: no post-processing, dynamic shadows,
+	# point lights, or expensive normal/roughness texture sampling on architecture.
 	var world_environment: WorldEnvironment
 	var sun_light: DirectionalLight3D
 	for child in get_children():
@@ -103,56 +102,60 @@ func _apply_browser_render_profile() -> void:
 	if is_instance_valid(world_environment) and is_instance_valid(world_environment.environment):
 		world_environment.environment.glow_enabled = false
 		world_environment.environment.fog_enabled = false
-		world_environment.environment.ambient_light_energy = maxf(world_environment.environment.ambient_light_energy, 1.28)
+		world_environment.environment.ambient_light_energy = maxf(world_environment.environment.ambient_light_energy, 1.32)
 	if is_instance_valid(sun_light):
 		sun_light.shadow_enabled = false
+	for material_value in architecture_material_cache.values():
+		var architecture_material := material_value as StandardMaterial3D
+		if is_instance_valid(architecture_material):
+			architecture_material.normal_enabled = false
+			architecture_material.normal_texture = null
+			architecture_material.roughness_texture = null
+	Engine.max_fps = 60
+	var active_lights := _update_browser_light_budget(0.0, true)
+	var visible_details := _update_browser_detail_visibility(0.0, true)
+	print("[BROWSER_RENDER_PROFILE] glow=false fog=false directional_shadows=false point_lights=%d details_visible=%d/%d max_fps=60" % [
+		active_lights, visible_details, get_tree().get_nodes_in_group("environment_detail").size()
+	])
+
+
+func _update_browser_light_budget(_delta: float, _force: bool = false) -> int:
+	# Dynamic point lights are disabled completely in Web builds. Emissive
+	# fixtures and ambient light retain room readability without per-pixel lights.
 	for node in get_tree().get_nodes_in_group("emergency_lights"):
 		var point_light := node as OmniLight3D
 		if is_instance_valid(point_light):
 			point_light.visible = false
-	Engine.max_fps = 60
-	browser_light_budget_timer = BROWSER_LIGHT_REFRESH_INTERVAL
-	var active_lights := _update_browser_light_budget(0.0, true)
-	print("[BROWSER_RENDER_PROFILE] glow=false fog=false directional_shadows=false active_point_lights=%d/%d max_fps=60" % [
-		active_lights, get_tree().get_nodes_in_group("emergency_lights").size()
-	])
+	return 0
 
 
-func _update_browser_light_budget(delta: float, force: bool = false) -> int:
+func _update_browser_detail_visibility(delta: float, force: bool = false) -> int:
 	if not _is_browser_runtime() or not is_instance_valid(player):
 		return 0
-	browser_light_budget_timer += delta
-	if not force and browser_light_budget_timer < BROWSER_LIGHT_REFRESH_INTERVAL:
-		var already_visible := 0
-		for node in get_tree().get_nodes_in_group("emergency_lights"):
-			var existing_light := node as OmniLight3D
-			if is_instance_valid(existing_light) and existing_light.visible:
-				already_visible += 1
-		return already_visible
-	browser_light_budget_timer = 0.0
-
-	var candidates: Array[Dictionary] = []
-	for node in get_tree().get_nodes_in_group("emergency_lights"):
-		var point_light := node as OmniLight3D
-		if not is_instance_valid(point_light):
+	browser_detail_budget_timer += delta
+	if not force and browser_detail_budget_timer < BROWSER_DETAIL_REFRESH_INTERVAL:
+		var cached_visible := 0
+		for node in get_tree().get_nodes_in_group("environment_detail"):
+			var detail := node as Node3D
+			if is_instance_valid(detail) and detail.visible:
+				cached_visible += 1
+		return cached_visible
+	browser_detail_budget_timer = 0.0
+	var visible_count := 0
+	for node in get_tree().get_nodes_in_group("environment_detail"):
+		var detail := node as Node3D
+		if not is_instance_valid(detail):
 			continue
-		candidates.append({
-			"node": point_light,
-			"distance_squared": point_light.global_position.distance_squared_to(player.global_position)
-		})
-	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return float(a["distance_squared"]) < float(b["distance_squared"])
-	)
-
-	var active_count := 0
-	for index in range(candidates.size()):
-		var point_light := candidates[index]["node"] as OmniLight3D
-		var distance_squared := float(candidates[index]["distance_squared"])
-		var should_be_visible := index < BROWSER_MAX_ACTIVE_POINT_LIGHTS and distance_squared <= 18.0 * 18.0
-		point_light.visible = should_be_visible
+		var detail_delta := detail.global_position - player.global_position
+		detail_delta.y = 0.0
+		var was_visible := detail.visible
+		var visibility_radius := BROWSER_DETAIL_VISIBLE_RADIUS + (2.0 if was_visible else 0.0)
+		var should_be_visible := detail_delta.length_squared() <= visibility_radius * visibility_radius
+		if detail.visible != should_be_visible:
+			detail.visible = should_be_visible
 		if should_be_visible:
-			active_count += 1
-	return active_count
+			visible_count += 1
+	return visible_count
 
 
 func _ready() -> void:
@@ -209,7 +212,7 @@ func _process(_delta: float) -> void:
 			camera.look_at(camera_look_target, Vector3.UP)
 
 	if _is_browser_runtime():
-		_update_browser_light_budget(_delta)
+		_update_browser_detail_visibility(_delta)
 	_update_autopilot(_delta)
 	autopilot_navigation_hint_accumulator += _delta
 	if autopilot_navigation_hint_accumulator >= 0.10:
@@ -406,21 +409,20 @@ func toggle_autopilot() -> void:
 		start_autopilot_demo()
 
 func start_autopilot_demo() -> void:
-	# Always begin from a clean Chapter 1 scene so the demonstration is repeatable.
+	# Start on the existing scene. Rebuilding main.tscn from a Web button click
+	# re-creates the full 3D world and can stall or corrupt the browser canvas.
+	if autopilot_enabled:
+		return
+	if game_finished:
+		if is_instance_valid(hud):
+			hud.call("set_autopilot_state", false, "AUTO DEMO: RESTART CHAPTER FIRST")
+		return
 	var scene_tree := get_tree()
 	scene_tree.set_meta("quarantine_autopilot", true)
-	scene_tree.set_meta("quarantine_chapter", 1)
-	scene_tree.set_meta("quarantine_difficulty", 0)
 	scene_tree.paused = false
 	game_paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	var change_error := scene_tree.change_scene_to_file("res://main.tscn")
-	if change_error != OK:
-		scene_tree.set_meta("quarantine_autopilot", false)
-		push_error("Unable to start autopilot demo: %s" % error_string(change_error))
-		if is_instance_valid(hud):
-			hud.call("set_autopilot_state", false, "自動演示啟動失敗，請再按一次")
-		_set_feedback("自動演示啟動失敗，請再按一次", 3.0)
+	_start_autopilot_runtime()
 
 func _start_autopilot_runtime() -> void:
 	autopilot_enabled = true
@@ -481,9 +483,9 @@ func _stop_autopilot_demo(status_text: String) -> void:
 	if not game_finished:
 		_set_feedback(status_text, 3.0)
 
-func _autopilot_update_status(status_text: String) -> void:
+func _autopilot_update_status(_status_text: String) -> void:
 	if is_instance_valid(hud):
-		hud.call("set_autopilot_state", true, status_text)
+		hud.call("set_autopilot_state", true, "AUTO DEMO: RUNNING")
 
 
 func _autopilot_log(event_name: String, details: String = "") -> void:
@@ -2016,6 +2018,7 @@ func _detail_root(object_name: String, position: Vector3) -> Node3D:
 	var root := Node3D.new()
 	root.name = object_name
 	root.position = position
+	root.visible = not _is_browser_runtime()
 	root.add_to_group("environment_detail")
 	add_child(root)
 	return root
@@ -2232,6 +2235,7 @@ func _spawn_environment_model(asset_path: String, instance_name: String, positio
 	instance.position = position
 	instance.rotation_degrees = rotation_degrees
 	instance.scale = scale_value
+	instance.visible = not _is_browser_runtime()
 	instance.add_to_group("environment_asset")
 	instance.add_to_group("environment_detail")
 	add_child(instance)
@@ -2358,6 +2362,10 @@ func _get_architecture_material(material_kind: String) -> StandardMaterial3D:
 	material.metallic = metallic_value
 	material.uv1_scale = uv_scale
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if _is_browser_runtime() else BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	if _is_browser_runtime():
+		material.normal_enabled = false
+		material.normal_texture = null
+		material.roughness_texture = null
 	if material.albedo_texture == null or material.normal_texture == null or material.roughness_texture == null:
 		push_error("ARCHITECTURE_TEXTURE_MISSING: %s" % material_kind)
 	architecture_material_cache[material_kind] = material

@@ -325,6 +325,28 @@ jobs:
           test -s quarantine_zone/main.tscn
           test -s quarantine_zone/scripts/game.gd
 
+      - name: Apply browser-only 3D resolution budget
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("quarantine_zone/project.godot")
+          content = path.read_text(encoding="utf-8")
+          replacements = {
+              "window/size/viewport_width=1280": "window/size/viewport_width=1024",
+              "window/size/viewport_height=720": "window/size/viewport_height=576",
+              "window/size/window_width_override=1280": "window/size/window_width_override=1024",
+              "window/size/window_height_override=720": "window/size/window_height_override=576",
+          }
+          for old, new in replacements.items():
+              if old not in content:
+                  raise SystemExit(f"Expected viewport setting missing: {old}")
+              content = content.replace(old, new, 1)
+          path.write_text(content, encoding="utf-8")
+          assert "window/size/viewport_width=1024" in content
+          assert "window/size/viewport_height=576" in content
+          print("WEB_VIEWPORT_BUDGET_OK: 1024x576")
+          PY
+
       - name: Download real 3D survivor character
         run: |
           mkdir -p quarantine_zone/assets

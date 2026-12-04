@@ -59,8 +59,8 @@ func _ready() -> void:
 	autopilot_button = Button.new()
 	_apply_control_font(autopilot_button)
 	autopilot_button.name = "AutopilotButton"
-	autopilot_button.text = "▶ 自動通關演示"
-	autopilot_button.tooltip_text = "角色將自動完成第一章與第二章，方便觀看完整遊玩流程"
+	autopilot_button.text = "AUTO DEMO"
+	autopilot_button.tooltip_text = "Start automatic movement and combat on this scene"
 	var touch_layout := DisplayServer.is_touchscreen_available()
 	if touch_layout:
 		autopilot_button.anchor_left = 0.0
@@ -817,28 +817,27 @@ func set_difficulty_selection(index: int) -> void:
 
 func _toggle_autopilot() -> void:
 	if not is_instance_valid(game_manager) or not game_manager.has_method("toggle_autopilot"):
-		set_autopilot_state(false, "無法啟動：遊戲控制器尚未就緒")
+		set_autopilot_state(false, "AUTO DEMO: CONTROLLER NOT READY")
 		return
 	var was_enabled := bool(game_manager.get("autopilot_enabled"))
 	if is_instance_valid(autopilot_button):
 		autopilot_button.disabled = true
-		autopilot_button.text = "正在停止…" if was_enabled else "正在啟動…"
 	if is_instance_valid(autopilot_status_label):
-		autopilot_status_label.text = "正在停止自動演示…" if was_enabled else "正在啟動自動演示…"
+		autopilot_status_label.text = "AUTO DEMO: STOPPING" if was_enabled else "AUTO DEMO: STARTING"
 		autopilot_status_label.visible = true
 	game_manager.call("toggle_autopilot")
 	if is_instance_valid(autopilot_button):
 		autopilot_button.disabled = false
 
-func set_autopilot_state(enabled: bool, status_text: String = "") -> void:
+func set_autopilot_state(enabled: bool, _status_text: String = "") -> void:
 	if is_instance_valid(autopilot_log_button):
 		autopilot_log_button.visible = true
 	if is_instance_valid(autopilot_button):
-		autopilot_button.text = "■ 停止自動演示" if enabled else "▶ 自動通關演示"
-		autopilot_button.tooltip_text = "停止自動操作並接手" if enabled else "角色將自動完成第一章與第二章"
+		autopilot_button.text = "STOP AUTO" if enabled else "AUTO DEMO"
+		autopilot_button.tooltip_text = "Stop automatic control" if enabled else "Start automatic movement and combat"
 	if is_instance_valid(autopilot_status_label):
-		autopilot_status_label.text = status_text
-		autopilot_status_label.visible = not status_text.is_empty()
+		autopilot_status_label.text = "AUTO DEMO: RUNNING" if enabled else "AUTO DEMO: STOPPED"
+		autopilot_status_label.visible = true
 
 func _request_pause() -> void:
 	if is_instance_valid(game_manager) and game_manager.has_method("toggle_pause"):

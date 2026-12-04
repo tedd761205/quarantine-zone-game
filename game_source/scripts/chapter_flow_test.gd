@@ -76,26 +76,34 @@ func _run_chapter_flow_test() -> void:
 	var saved_browser_light_visibility: Array[bool] = []
 	for point_node in browser_light_nodes:
 		saved_browser_light_visibility.append((point_node as OmniLight3D).visible)
+	var browser_detail_nodes := get_nodes_in_group("environment_detail")
+	var saved_browser_detail_visibility: Array[bool] = []
+	for detail_node in browser_detail_nodes:
+		saved_browser_detail_visibility.append((detail_node as Node3D).visible)
 	set_meta("quarantine_force_browser_profile", true)
 	game.call("_apply_browser_render_profile")
 	var visible_browser_lights := 0
 	for point_node in browser_light_nodes:
 		if (point_node as OmniLight3D).visible:
 			visible_browser_lights += 1
+	var visible_browser_details := 0
+	for detail_node in browser_detail_nodes:
+		if (detail_node as Node3D).visible:
+			visible_browser_details += 1
 	var browser_sun_shadows_off := true
 	for sun_node in browser_sun_nodes:
 		browser_sun_shadows_off = browser_sun_shadows_off and not sun_node.shadow_enabled
-	var browser_profile_valid := is_instance_valid(browser_environment) and not browser_environment.glow_enabled and not browser_environment.fog_enabled and Engine.max_fps == 60 and visible_browser_lights <= 3 and browser_sun_shadows_off
+	var browser_profile_valid := is_instance_valid(browser_environment) and not browser_environment.glow_enabled and not browser_environment.fog_enabled and Engine.max_fps == 60 and visible_browser_lights == 0 and browser_sun_shadows_off and visible_browser_details > 0 and visible_browser_details < browser_detail_nodes.size()
 	if not browser_profile_valid:
-		push_error("BROWSER_RENDER_PROFILE_TEST_FAILED: env=%s glow_off=%s fog_off=%s max_fps=%d point_lights=%d/%d suns=%d shadows_off=%s" % [
+		push_error("BROWSER_RENDER_PROFILE_TEST_FAILED: env=%s glow_off=%s fog_off=%s max_fps=%d point_lights=%d/%d details=%d/%d suns=%d shadows_off=%s" % [
 			str(is_instance_valid(browser_environment)),
 			str(is_instance_valid(browser_environment) and not browser_environment.glow_enabled),
 			str(is_instance_valid(browser_environment) and not browser_environment.fog_enabled),
-			Engine.max_fps, visible_browser_lights, browser_light_nodes.size(), browser_sun_nodes.size(), str(browser_sun_shadows_off)
+			Engine.max_fps, visible_browser_lights, browser_light_nodes.size(), visible_browser_details, browser_detail_nodes.size(), browser_sun_nodes.size(), str(browser_sun_shadows_off)
 		])
 		quit(1)
 		return
-	print("BROWSER_RENDER_PROFILE_TEST_OK: glow/fog/sun shadows disabled, point lights capped at %d, 60 FPS cap" % visible_browser_lights)
+	print("BROWSER_RENDER_PROFILE_TEST_OK: glow/fog/sun shadows/point lights disabled; nearby props visible=%d/%d; 60 FPS cap" % [visible_browser_details, browser_detail_nodes.size()])
 	if is_instance_valid(browser_environment):
 		browser_environment.glow_enabled = saved_browser_glow
 		browser_environment.fog_enabled = saved_browser_fog
@@ -104,6 +112,8 @@ func _run_chapter_flow_test() -> void:
 		browser_sun_nodes[index].shadow_enabled = saved_browser_sun_shadows[index]
 	for index in range(browser_light_nodes.size()):
 		(browser_light_nodes[index] as OmniLight3D).visible = saved_browser_light_visibility[index]
+	for index in range(browser_detail_nodes.size()):
+		(browser_detail_nodes[index] as Node3D).visible = saved_browser_detail_visibility[index]
 	Engine.max_fps = saved_browser_max_fps
 	set_meta("quarantine_force_browser_profile", false)
 
@@ -1880,7 +1890,22 @@ func _run_chapter_flow_test() -> void:
 
 	print("CHAPTER_TWO_GEAR_TEST_OK: chapter-only rifle and acid guard pickups unlock and appear in backpack")
 	print("CHAPTER_TWO_TEST_OK: research-lab map, story objects, equipment progression and unique Omega combat initialized")
-	print("CHAPTER_TEST_STAGE: complete")
+
+	# Verify the autoplay button starts on the live scene instead of reloading
+	# main.tscn and recreating the full world in a browser click handler.
+	var live_scene_before_autoplay := current_scene
+	autoplay_button.emit_signal("pressed")
+	if not is_instance_valid(chapter_two_game) or current_scene != live_scene_before_autoplay or not bool(chapter_two_game.get("autopilot_enabled")):
+		push_error("AUTOPILOT_IN_PLACE_START_TEST_FAILED: button must enable autoplay without replacing the active scene")
+		quit(1)
+		return
+	if String(autoplay_button.text) != "STOP AUTO" or String(autoplay_status.text) != "AUTO DEMO: RUNNING":
+		push_error("AUTOPILOT_ASCII_UI_TEST_FAILED: button and status labels must use stable ASCII text after activation")
+		quit(1)
+		return
+	print("AUTOPILOT_IN_PLACE_START_TEST_OK: autoplay starts without replacing the active Chapter 2 scene")
+	print("AUTOPILOT_ASCII_UI_TEST_OK: button and status labels remain stable ASCII after activation")
+	chapter_two_game.call("_stop_autopilot_demo", "AUTOPILOT TEST COMPLETE")
 	chapter_two_game.queue_free()
 	await process_frame
 
