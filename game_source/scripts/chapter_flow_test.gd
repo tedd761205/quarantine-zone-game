@@ -21,6 +21,34 @@ func _run_chapter_flow_test() -> void:
 	current_scene = game
 	await process_frame
 	print("CHAPTER_TEST_STAGE: game ready")
+
+	# The ward boss is invulnerable until the generator objective unlocks it.
+	# With all regular enemies temporarily excluded, target selection must return
+	# no enemy while locked, then select this boss immediately after activation.
+	var chapter_one_boss := game.get("chapter_boss") as Node3D
+	var saved_boss_unlock := bool(chapter_one_boss.get("boss_unlocked")) if is_instance_valid(chapter_one_boss) else false
+	var saved_autopilot_target = game.get("autopilot_combat_target")
+	var saved_enemy_health: Dictionary = {}
+	for candidate in get_nodes_in_group("infected"):
+		if candidate != chapter_one_boss:
+			saved_enemy_health[candidate.get_instance_id()] = int(candidate.get("health"))
+			candidate.set("health", 0)
+	game.set("autopilot_combat_target", null)
+	var locked_boss_was_selected := is_instance_valid(game.call("_autopilot_nearest_enemy") as Node3D)
+	if is_instance_valid(chapter_one_boss):
+		chapter_one_boss.set("boss_unlocked", true)
+	var unlocked_boss_was_selected := (game.call("_autopilot_nearest_enemy") as Node3D) == chapter_one_boss
+	if is_instance_valid(chapter_one_boss):
+		chapter_one_boss.set("boss_unlocked", saved_boss_unlock)
+	for candidate in get_nodes_in_group("infected"):
+		if candidate != chapter_one_boss and saved_enemy_health.has(candidate.get_instance_id()):
+			candidate.set("health", int(saved_enemy_health[candidate.get_instance_id()]))
+	game.set("autopilot_combat_target", saved_autopilot_target)
+	if locked_boss_was_selected or not unlocked_boss_was_selected:
+		push_error("AUTOPILOT_LOCKED_BOSS_FILTER_TEST_FAILED: locked boss must be ignored and selected only after activation")
+		quit(1)
+		return
+	print("AUTOPILOT_LOCKED_BOSS_FILTER_TEST_OK: auto combat ignores the invulnerable chapter boss until the generator unlocks it")
 	var hospital_floor_holder := game.get_node_or_null("Hospital floor")
 	var hospital_wall_holder := game.get_node_or_null("Outer west wall")
 	var hospital_floor_mesh := hospital_floor_holder.get_child(0) as MeshInstance3D if is_instance_valid(hospital_floor_holder) else null
@@ -54,6 +82,14 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 	print("HOSPITAL_SCENE_DRESSING_TEST_OK: %d grouped environmental set pieces are present" % chapter_one_details.size())
+	var browser_cart_proxy := game.call("_make_browser_environment_placeholder", "DetailedMedicalCart", Vector3.ZERO, Vector3.ZERO, Vector3.ONE) as Node3D
+	if not is_instance_valid(browser_cart_proxy) or browser_cart_proxy.get_child_count() < 4 or not browser_cart_proxy.is_in_group("environment_detail"):
+		push_error("BROWSER_LOW_POLY_PLACEHOLDER_TEST_FAILED: browser environment proxy did not build its light-weight meshes")
+		quit(1)
+		return
+	browser_cart_proxy.queue_free()
+	await process_frame
+	print("BROWSER_LOW_POLY_PLACEHOLDER_TEST_OK: decorative GLB props can be replaced by grouped primitive meshes")
 
 	# Browser-only render profile regression: keep WebGL load bounded without
 	# changing the native desktop profile.

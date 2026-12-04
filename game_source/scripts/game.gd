@@ -8,7 +8,7 @@ const PAUSE_INPUT_SCRIPT = preload("res://scripts/pause_input.gd")
 const AUTOPILOT_DECISION_INTERVAL := 0.10
 const AUTOPILOT_TRACE_LIMIT := 500
 const BROWSER_DETAIL_REFRESH_INTERVAL := 0.40
-const BROWSER_DETAIL_VISIBLE_RADIUS := 18.0
+const BROWSER_DETAIL_VISIBLE_RADIUS := 14.0
 
 var player: CharacterBody3D
 var camera: Camera3D
@@ -47,6 +47,8 @@ var chapter_pulse_rifle_pickup: Node3D
 var chapter_acid_guard_pickup: Node3D
 var architecture_material_cache: Dictionary = {}
 var browser_detail_budget_timer: float = 0.0
+var browser_detail_nodes: Array[Node3D] = []
+var browser_detail_visible_count: int = 0
 var autopilot_enabled: bool = false
 var autopilot_action_timer: float = 0.0
 var autopilot_transition_timer: float = 0.0
@@ -112,6 +114,7 @@ func _apply_browser_render_profile() -> void:
 			architecture_material.normal_texture = null
 			architecture_material.roughness_texture = null
 	Engine.max_fps = 60
+	_cache_browser_detail_nodes()
 	var active_lights := _update_browser_light_budget(0.0, true)
 	var visible_details := _update_browser_detail_visibility(0.0, true)
 	print("[BROWSER_RENDER_PROFILE] glow=false fog=false directional_shadows=false point_lights=%d details_visible=%d/%d max_fps=60" % [
@@ -129,32 +132,37 @@ func _update_browser_light_budget(_delta: float, _force: bool = false) -> int:
 	return 0
 
 
+func _cache_browser_detail_nodes() -> void:
+	browser_detail_nodes.clear()
+	for node in get_tree().get_nodes_in_group("environment_detail"):
+		var detail := node as Node3D
+		if is_instance_valid(detail):
+			browser_detail_nodes.append(detail)
+
+
 func _update_browser_detail_visibility(delta: float, force: bool = false) -> int:
 	if not _is_browser_runtime() or not is_instance_valid(player):
 		return 0
 	browser_detail_budget_timer += delta
 	if not force and browser_detail_budget_timer < BROWSER_DETAIL_REFRESH_INTERVAL:
-		var cached_visible := 0
-		for node in get_tree().get_nodes_in_group("environment_detail"):
-			var detail := node as Node3D
-			if is_instance_valid(detail) and detail.visible:
-				cached_visible += 1
-		return cached_visible
+		return browser_detail_visible_count
 	browser_detail_budget_timer = 0.0
+	if browser_detail_nodes.is_empty():
+		_cache_browser_detail_nodes()
 	var visible_count := 0
-	for node in get_tree().get_nodes_in_group("environment_detail"):
-		var detail := node as Node3D
+	for detail in browser_detail_nodes:
 		if not is_instance_valid(detail):
 			continue
 		var detail_delta := detail.global_position - player.global_position
 		detail_delta.y = 0.0
 		var was_visible := detail.visible
-		var visibility_radius := BROWSER_DETAIL_VISIBLE_RADIUS + (2.0 if was_visible else 0.0)
+		var visibility_radius := BROWSER_DETAIL_VISIBLE_RADIUS + (1.5 if was_visible else 0.0)
 		var should_be_visible := detail_delta.length_squared() <= visibility_radius * visibility_radius
 		if detail.visible != should_be_visible:
 			detail.visible = should_be_visible
 		if should_be_visible:
 			visible_count += 1
+	browser_detail_visible_count = visible_count
 	return visible_count
 
 
@@ -645,7 +653,7 @@ func _autopilot_run_navigation(target_info: Dictionary, delta: float) -> void:
 	_autopilot_move_toward(target_position, 1.0, delta)
 
 func _autopilot_run_combat(delta: float) -> void:
-	if not is_instance_valid(autopilot_combat_target) or bool(autopilot_combat_target.get("is_dying")) or int(autopilot_combat_target.get("health")) <= 0:
+	if not _autopilot_enemy_is_targetable(autopilot_combat_target):
 		autopilot_combat_target = _autopilot_nearest_enemy()
 	if is_instance_valid(autopilot_combat_target):
 		var better_target := _autopilot_nearest_enemy()
@@ -718,7 +726,7 @@ func _autopilot_has_clear_shot(enemy: Node3D) -> bool:
 	return false
 
 func _autopilot_attack_enemy(target: Node3D, delta: float) -> void:
-	if not is_instance_valid(target) or not is_instance_valid(player):
+	if not is_instance_valid(player) or not _autopilot_enemy_is_targetable(target):
 		return
 	# Keep one live target across decision ticks. _autopilot_nearest_enemy()
 	# applies a small challenger threshold so nearby enemies do not make the
@@ -815,14 +823,24 @@ func _autopilot_combat_strafe(target: Node3D, delta: float) -> void:
 	autopilot_trace_last_move_active = true
 
 
+func _autopilot_enemy_is_targetable(enemy: Node3D) -> bool:
+	if not is_instance_valid(enemy) or bool(enemy.get("is_dying")) or int(enemy.get("health")) <= 0:
+		return false
+	# The chapter boss deliberately ignores hits before its room objective is complete.
+	if bool(enemy.get("is_boss")) and not bool(enemy.get("boss_unlocked")):
+		return false
+	return true
+
+
 func _autopilot_nearest_enemy_distance() -> float:
 	if not is_instance_valid(player):
 		return INF
 	var best_distance := INF
 	for candidate in get_tree().get_nodes_in_group("infected"):
-		if not is_instance_valid(candidate) or not candidate is Node3D or bool(candidate.get("is_dying")):
+		var enemy := candidate as Node3D
+		if not _autopilot_enemy_is_targetable(enemy):
 			continue
-		best_distance = minf(best_distance, player.global_position.distance_to((candidate as Node3D).global_position))
+		best_distance = minf(best_distance, player.global_position.distance_to(enemy.global_position))
 	return best_distance
 
 
@@ -831,7 +849,7 @@ func _autopilot_nearest_enemy() -> Node3D:
 	var best_score := INF
 	for candidate in get_tree().get_nodes_in_group("infected"):
 		var enemy := candidate as Node3D
-		if not is_instance_valid(enemy) or bool(enemy.get("is_dying")) or int(enemy.get("health")) <= 0:
+		if not _autopilot_enemy_is_targetable(enemy):
 			continue
 		var distance := Vector2(enemy.global_position.x - player.global_position.x, enemy.global_position.z - player.global_position.z).length()
 		var score := distance
@@ -845,11 +863,9 @@ func _autopilot_nearest_enemy() -> Node3D:
 			best_score = score
 			best_enemy = enemy
 
-	# Hysteresis: keep the current visible target unless another enemy is
-	# materially closer, is actively winding up an attack, or is the chapter boss.
-	# This avoids rapidly swapping between similarly distant infected.
+	# Hysteresis keeps a live, damageable target; locked bosses are never retained.
 	var locked := autopilot_combat_target as Node3D
-	if is_instance_valid(locked) and not bool(locked.get("is_dying")) and int(locked.get("health")) > 0:
+	if _autopilot_enemy_is_targetable(locked):
 		var locked_distance := player.global_position.distance_to(locked.global_position)
 		if locked_distance <= 20.0 and _autopilot_has_clear_shot(locked):
 			if not is_instance_valid(best_enemy) or best_enemy == locked:
@@ -2222,7 +2238,49 @@ func _create_arch(x: float, z: float, color: Color) -> void:
 	_make_box("Door frame post", Vector3(0.46, 3.45, 0.34), Vector3(x, 1.72, z + 1.82), color, false)
 	_make_box("Door frame header", Vector3(0.46, 0.34, 3.95), Vector3(x, 3.38, z), color, false)
 
+func _make_browser_environment_placeholder(instance_name: String, position: Vector3, rotation_degrees: Vector3 = Vector3.ZERO, scale_value: Vector3 = Vector3.ONE) -> Node3D:
+	# The detailed imported GLBs are useful on desktop but unnecessarily expensive
+	# for WebGL. Use small primitive proxies instead; beds use _add_bed's own proxy.
+	if instance_name == "AbandonedHospitalGurney":
+		return null
+	var proxy := Node3D.new()
+	proxy.name = instance_name
+	proxy.position = position
+	proxy.rotation_degrees = rotation_degrees
+	proxy.scale = scale_value
+	proxy.visible = false
+	proxy.add_to_group("environment_asset")
+	proxy.add_to_group("environment_detail")
+	match instance_name:
+		"MedicineCabinetModel":
+			_detail_box(proxy, "Cabinet body", Vector3(0.92, 1.85, 0.52), Vector3(0.0, 0.93, 0.0), Color(0.18, 0.24, 0.22), 0.24)
+			_detail_box(proxy, "Cabinet door", Vector3(0.82, 1.70, 0.035), Vector3(0.0, 0.93, -0.28), Color(0.29, 0.36, 0.31), 0.18)
+			_detail_box(proxy, "Cabinet handle", Vector3(0.035, 0.45, 0.045), Vector3(0.31, 0.93, -0.32), Color(0.66, 0.69, 0.57), 0.55)
+		"DetailedMedicalCart":
+			_detail_box(proxy, "Cart upper tray", Vector3(0.90, 0.075, 0.56), Vector3(0.0, 0.90, 0.0), Color(0.55, 0.61, 0.56), 0.28)
+			_detail_box(proxy, "Cart lower tray", Vector3(0.82, 0.07, 0.50), Vector3(0.0, 0.28, 0.0), Color(0.34, 0.42, 0.39), 0.30)
+			_detail_box(proxy, "Cart handle", Vector3(0.08, 0.62, 0.08), Vector3(0.37, 1.18, 0.18), Color(0.66, 0.70, 0.63), 0.55)
+			for wheel_x in [-0.34, 0.34]:
+				for wheel_z in [-0.20, 0.20]:
+					_detail_box(proxy, "Cart caster", Vector3(0.13, 0.15, 0.13), Vector3(wheel_x, 0.09, wheel_z), Color(0.08, 0.10, 0.10), 0.12)
+		"DetailedIVStand":
+			_detail_cylinder(proxy, "IV stand pole", 0.035, 1.85, Vector3(0.0, 1.0, 0.0), Color(0.66, 0.72, 0.68), 0.62)
+			_detail_box(proxy, "IV stand base", Vector3(0.62, 0.08, 0.62), Vector3(0.0, 0.08, 0.0), Color(0.43, 0.49, 0.46), 0.45)
+			_detail_box(proxy, "IV stand hook", Vector3(0.42, 0.035, 0.035), Vector3(0.0, 1.91, 0.0), Color(0.68, 0.74, 0.69), 0.50)
+			_detail_box(proxy, "IV fluid bag", Vector3(0.24, 0.34, 0.12), Vector3(0.18, 1.53, 0.0), Color(0.56, 0.78, 0.70), 0.06)
+		"SFWallPanelEquipmentKitLeft", "SFWallPanelEquipmentKitRight":
+			_detail_box(proxy, "Wall equipment housing", Vector3(1.10, 1.35, 0.25), Vector3(0.0, 0.0, 0.0), Color(0.16, 0.24, 0.27), 0.46)
+			_detail_box(proxy, "Wall equipment screen", Vector3(0.72, 0.48, 0.035), Vector3(0.0, 0.18, -0.15), Color(0.045, 0.19, 0.23), 0.10, 0.55)
+			_detail_box(proxy, "Wall equipment status", Vector3(0.58, 0.045, 0.025), Vector3(0.0, -0.34, -0.15), Color(0.18, 0.82, 0.85), 0.0, 1.1)
+		_:
+			_detail_box(proxy, "Environment prop", Vector3(0.72, 0.82, 0.48), Vector3(0.0, 0.41, 0.0), Color(0.25, 0.32, 0.30), 0.22)
+	add_child(proxy)
+	return proxy
+
+
 func _spawn_environment_model(asset_path: String, instance_name: String, position: Vector3, rotation_degrees: Vector3 = Vector3.ZERO, scale_value: Vector3 = Vector3.ONE) -> Node3D:
+	if _is_browser_runtime():
+		return _make_browser_environment_placeholder(instance_name, position, rotation_degrees, scale_value)
 	var packed_scene := load(asset_path) as PackedScene
 	if packed_scene == null:
 		push_error("ENVIRONMENT_MODEL_LOAD_FAILED: %s" % asset_path)
@@ -2235,7 +2293,7 @@ func _spawn_environment_model(asset_path: String, instance_name: String, positio
 	instance.position = position
 	instance.rotation_degrees = rotation_degrees
 	instance.scale = scale_value
-	instance.visible = not _is_browser_runtime()
+	instance.visible = true
 	instance.add_to_group("environment_asset")
 	instance.add_to_group("environment_detail")
 	add_child(instance)
@@ -2251,6 +2309,18 @@ func _add_bed(center: Vector3, fabric_color: Color) -> void:
 		Vector3(1.25, 1.0, 1.8)
 	)
 	if gurney == null:
+		if _is_browser_runtime():
+			var browser_bed := Node3D.new()
+			browser_bed.name = "BrowserLowPolyHospitalBed"
+			browser_bed.position = center
+			browser_bed.visible = false
+			browser_bed.add_to_group("environment_detail")
+			add_child(browser_bed)
+			_detail_box(browser_bed, "Bed frame", Vector3(1.55, 0.30, 2.6), Vector3(0.0, 0.43, 0.0), Color(0.23, 0.27, 0.26), 0.24)
+			_detail_box(browser_bed, "Hospital mattress", Vector3(1.48, 0.24, 2.5), Vector3(0.0, 0.68, 0.0), fabric_color, 0.04)
+			_detail_box(browser_bed, "Hospital pillow", Vector3(1.05, 0.15, 0.48), Vector3(0.0, 0.86, -0.83), Color(0.69, 0.72, 0.65), 0.02)
+			_detail_box(browser_bed, "Bed footboard", Vector3(1.58, 0.70, 0.12), Vector3(0.0, 0.77, 1.28), Color(0.31, 0.35, 0.32), 0.22)
+			return
 		# Keep a safe fallback if the model host is temporarily unavailable during a development build.
 		_make_box("Bed frame", Vector3(1.55, 0.30, 2.6), center + Vector3(0.0, 0.43, 0.0), Color(0.23, 0.27, 0.26), false)
 		_make_box("Hospital mattress", Vector3(1.48, 0.24, 2.5), center + Vector3(0.0, 0.68, 0.0), fabric_color, false)
