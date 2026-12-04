@@ -593,14 +593,15 @@ func _get_navigation_target() -> Dictionary:
 		var card_label := "研究所通行晶片" if chapter_id == 2 else "安全卡"
 		var card_entry := "SECURITY 入口" if chapter_id == 2 else "TRIAGE 入口"
 		var card_route: Array[Dictionary] = [
-			{"position": Vector3(-1.7, 0.0, 7.5), "label": card_entry}
+			{"position": Vector3(-5.4, 0.0, 6.0), "label": card_entry}
 		]
 		return _route_navigation_target(Vector3(-9.4, 0.95, 6.7), card_label, card_route)
 	if not has_emergency_fuse and not generator_active:
 		var fuse_label := "冷卻模組" if chapter_id == 2 else "備用保險絲"
 		var fuse_entry := "CRYO 入口" if chapter_id == 2 else "RECORDS 入口"
 		var fuse_route: Array[Dictionary] = [
-			{"position": Vector3(1.7, 0.0, 7.5), "label": fuse_entry}
+			{"position": Vector3(-1.7, 0.0, 7.5), "label": "走廊轉向"},
+			{"position": Vector3(5.4, 0.0, 6.0), "label": fuse_entry}
 		]
 		return _route_navigation_target(Vector3(9.6, 0.88, 6.4), fuse_label, fuse_route)
 	if has_emergency_fuse:
@@ -609,7 +610,8 @@ func _get_navigation_target() -> Dictionary:
 		var core_entry := "PURGE 入口" if chapter_id == 2 else "GENERATOR 入口"
 		var core_route: Array[Dictionary] = [
 			{"position": Vector3(1.7, 0.0, 7.5), "label": room_exit},
-			{"position": Vector3(-1.7, 0.0, -8.0), "label": core_entry}
+			{"position": Vector3(-1.7, 0.0, -8.0), "label": "走廊轉向"},
+			{"position": Vector3(-5.4, 0.0, -8.0), "label": core_entry}
 		]
 		return _route_navigation_target(Vector3(-8.4, 0.82, -7.7), core_label, core_route)
 	if generator_active and remaining_infected > 0:
