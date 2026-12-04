@@ -81,7 +81,16 @@
     if (pulseTimer === null) {
       pulseTimer = window.setInterval(function () {
         if (!document.hidden && worker) {
-          worker.postMessage({ type: "pulse", at: Date.now() });
+          const memory = performance.memory ? {
+            used_bytes: performance.memory.usedJSHeapSize,
+            total_bytes: performance.memory.totalJSHeapSize,
+            limit_bytes: performance.memory.jsHeapSizeLimit
+          } : {};
+          worker.postMessage({
+            type: "pulse",
+            at: Date.now(),
+            diagnostics: { memory: memory, visibility: document.visibilityState }
+          });
         }
       }, 1000);
       if (worker && !document.hidden) {
@@ -122,6 +131,28 @@
       worker.postMessage({ type: "pulse", at: Date.now() });
     }
   });
+
+
+  let lastLongTaskReportAt = 0;
+  if ("PerformanceObserver" in window) {
+    try {
+      const longTaskObserver = new PerformanceObserver(function (list) {
+        list.getEntries().forEach(function (entry) {
+          const now = performance.now();
+          if (entry.duration < 250 || now - lastLongTaskReportAt < 2000) return;
+          lastLongTaskReportAt = now;
+          report("BROWSER_LONG_TASK", {
+            duration_ms: Math.round(entry.duration * 10) / 10,
+            start_time_ms: Math.round(entry.startTime),
+            name: entry.name || "unknown"
+          });
+        });
+      });
+      longTaskObserver.observe({ type: "longtask", buffered: true });
+    } catch (error) {
+      // Long Task API is optional; the worker watchdog remains available.
+    }
+  }
 
   window.addEventListener("online", function () {
     report("NETWORK_ONLINE", { line: "Browser reports network online" });

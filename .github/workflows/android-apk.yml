@@ -660,6 +660,7 @@ jobs:
           set -euo pipefail
           node --check game_source/web/remote_watchdog.js
           node --check game_source/web/remote_watchdog_worker.js
+          node game_source/web/remote_watchdog_worker_test.js
           cp game_source/web/remote_watchdog.js quarantine_zone/build/web/remote_watchdog.js
           cp game_source/web/remote_watchdog_worker.js quarantine_zone/build/web/remote_watchdog_worker.js
           python3 - <<'PY'

@@ -9,6 +9,8 @@ let configured = false;
 let gameReady = false;
 let pageHidden = false;
 let lastPulseAt = 0;
+let lastWorkerHeartbeatAt = 0;
+let lastPulseDiagnostics = {};
 let stalled = false;
 let stallStartedAt = 0;
 
@@ -57,12 +59,14 @@ self.addEventListener("message", function (event) {
   if (data.type === "game_ready") {
     gameReady = true;
     lastPulseAt = Date.now();
+    lastWorkerHeartbeatAt = lastPulseAt;
     sendEvent("WATCHDOG_READY", {
       threshold_ms: 4000,
       line: "Worker is monitoring browser main-thread responsiveness"
     });
   } else if (data.type === "pulse") {
     const now = Number(data.at) || Date.now();
+    lastPulseDiagnostics = data.diagnostics || {};
     if (stalled) {
       sendEvent("MAIN_THREAD_RECOVERED", {
         stall_duration_ms: Math.max(0, Date.now() - stallStartedAt),
@@ -76,6 +80,7 @@ self.addEventListener("message", function (event) {
     pageHidden = !!data.hidden;
     if (!pageHidden) {
       lastPulseAt = Date.now();
+      lastWorkerHeartbeatAt = Date.now();
       if (stalled) {
         sendEvent("WATCHDOG_RESUMED", {
           line: "Monitoring resumed after page became visible"
@@ -90,15 +95,26 @@ self.addEventListener("message", function (event) {
 });
 
 setInterval(function () {
-  if (!configured || !gameReady || pageHidden || stalled) return;
-  const gap = Date.now() - lastPulseAt;
-  if (gap > 4000) {
+  if (!configured || !gameReady || pageHidden) return;
+  const now = Date.now();
+  const gap = now - lastPulseAt;
+  if (!stalled && gap > 4000) {
     stalled = true;
-    stallStartedAt = Date.now();
+    stallStartedAt = now;
     sendEvent("MAIN_THREAD_STALLED", {
       last_pulse_gap_ms: gap,
       threshold_ms: 4000,
+      last_pulse_diagnostics: lastPulseDiagnostics,
       line: "Worker did not receive a main-thread pulse for more than 4 seconds"
+    });
+  }
+  if (now - lastWorkerHeartbeatAt >= 10000) {
+    lastWorkerHeartbeatAt = now;
+    sendEvent("WATCHDOG_HEARTBEAT", {
+      main_thread_age_ms: gap,
+      main_thread_stalled: stalled,
+      last_pulse_diagnostics: lastPulseDiagnostics,
+      line: "Worker remains alive and reports main-thread status"
     });
   }
 }, 1000);
