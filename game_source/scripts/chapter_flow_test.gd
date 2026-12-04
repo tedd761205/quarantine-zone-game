@@ -1492,6 +1492,38 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 	print("AUTOPILOT_PATHFINDING_TEST_OK: collision probes distinguish a solid wall from an open doorway and A* finds a doorway detour")
+
+	# Combat must be able to fire as soon as a target is visible; it must not
+	# wait until the AI reaches a preferred close-range position.
+	var line_test_enemy := chapter_two_game.get_node_or_null("LabSpecimenA") as CharacterBody3D
+	if not is_instance_valid(line_test_enemy):
+		push_error("AUTOPILOT_COMBAT_TEST_FAILED: Chapter 2 test target is missing")
+		quit(1)
+		return
+	var saved_player_position := chapter_two_player.global_position
+	var saved_enemy_position := line_test_enemy.global_position
+	var saved_enemy_physics := line_test_enemy.is_physics_processing()
+	line_test_enemy.set_physics_process(false)
+	chapter_two_player.global_position = Vector3(0.0, 0.05, 0.0)
+	line_test_enemy.global_position = Vector3(0.0, 0.05, -7.0)
+	chapter_two_game.set("autopilot_combat_target", line_test_enemy)
+	await physics_frame
+	var clear_combat_line := bool(chapter_two_game.call("_autopilot_has_clear_shot", line_test_enemy))
+	chapter_two_game.call("_autopilot_set_aim", line_test_enemy)
+	var test_aim_point := line_test_enemy.global_position + Vector3.UP * 0.95
+	var center_ray_origin := chapter_two_game.get("camera").global_position
+	var center_ray := chapter_two_game.get("camera").project_ray_normal(get_viewport().get_visible_rect().size * 0.5)
+	var aim_alignment := center_ray.dot((test_aim_point - center_ray_origin).normalized())
+	if not clear_combat_line or aim_alignment < 0.999:
+		push_error("AUTOPILOT_COMBAT_TEST_FAILED: visible enemy must be detected and camera must aim at it before firing (line=%s alignment=%.4f)" % [str(clear_combat_line), aim_alignment])
+		quit(1)
+		return
+	chapter_two_player.global_position = saved_player_position
+	line_test_enemy.global_position = saved_enemy_position
+	line_test_enemy.set_physics_process(saved_enemy_physics)
+	chapter_two_game.set("autopilot_combat_target", null)
+	print("AUTOPILOT_COMBAT_TEST_OK: visible enemies are shootable immediately and camera aim is aligned before the shot")
+
 	var route_from_generator: Vector3 = chapter_two_game.call("_get_autopilot_route_waypoint", Vector3(-8.4, 0.05, -7.7), Vector3(-1.8, 0.05, -15.3))
 	var route_to_left_north: Vector3 = chapter_two_game.call("_get_autopilot_route_waypoint", Vector3(0.0, 0.05, 7.5), Vector3(-9.2, 0.05, 8.8))
 	var route_within_left_north: Vector3 = chapter_two_game.call("_get_autopilot_route_waypoint", Vector3(-5.4, 0.05, 7.5), Vector3(-9.2, 0.05, 8.8))

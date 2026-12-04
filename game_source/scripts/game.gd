@@ -60,6 +60,9 @@ var autopilot_has_sampled_position: bool = false
 var autopilot_escape_target: Vector3 = Vector3.ZERO
 var autopilot_escape_timer: float = 0.0
 var autopilot_navigation_shape: CapsuleShape3D
+var autopilot_last_goal_distance: float = INF
+var autopilot_progress_duration: float = 0.0
+var autopilot_combat_target: Node3D
 
 func _ready() -> void:
 	chapter_id = clampi(int(get_tree().get_meta("quarantine_chapter", 1)), 1, 2)
@@ -326,6 +329,9 @@ func _start_autopilot_runtime() -> void:
 	autopilot_has_sampled_position = false
 	autopilot_escape_target = Vector3.ZERO
 	autopilot_escape_timer = 0.0
+	autopilot_last_goal_distance = INF
+	autopilot_progress_duration = 0.0
+	autopilot_combat_target = null
 	autopilot_action_timer = 0.0
 	autopilot_transition_timer = 0.0
 	autopilot_chapter_one_won = false
@@ -385,6 +391,15 @@ func _update_autopilot(delta: float) -> void:
 		autopilot_action_timer = 1.0
 		_autopilot_update_status("自動演示：使用醫療包恢復生命")
 		return
+
+	# Fight back when an infected is already visible nearby, even before the
+	# generator objective has formally started the encounter phase.
+	var visible_threat := _autopilot_nearest_enemy()
+	if is_instance_valid(visible_threat):
+		var threat_distance := player.global_position.distance_to(visible_threat.global_position)
+		if threat_distance <= 14.0 and _autopilot_has_clear_shot(visible_threat):
+			_autopilot_attack_enemy(visible_threat)
+			return
 
 	# Collect the two Chapter 2 support items before starting the final encounter.
 	var equipment_target := _autopilot_pending_equipment_target()
@@ -446,46 +461,83 @@ func _autopilot_run_navigation(target_info: Dictionary, delta: float) -> void:
 	_autopilot_move_toward(target_position, 1.0, delta)
 
 func _autopilot_run_combat(delta: float) -> void:
-	var target := _autopilot_nearest_enemy()
+	if not is_instance_valid(autopilot_combat_target) or bool(autopilot_combat_target.get("is_dying")) or int(autopilot_combat_target.get("health")) <= 0:
+		autopilot_combat_target = _autopilot_nearest_enemy()
+	var target := autopilot_combat_target
 	if not is_instance_valid(target):
 		_autopilot_stop_movement()
-		return
-	var target_position := target.global_position
-	var route_waypoint := _get_autopilot_route_waypoint(player.global_position, target_position)
-	var route_leg_distance := Vector2(route_waypoint.x - player.global_position.x, route_waypoint.z - player.global_position.z).length()
-	var is_final_leg := Vector2(route_waypoint.x - target_position.x, route_waypoint.z - target_position.z).length() < 0.35
-	if not is_final_leg and route_leg_distance > 1.1:
-		autopilot_camera_aim_active = false
-		_autopilot_update_status("自動演示：尋找安全通道接近感染者")
-		_autopilot_move_toward(route_waypoint, 0.85, delta)
 		return
 
 	var offset := player.global_position - target.global_position
 	offset.y = 0.0
 	var distance := offset.length()
 	var is_boss := bool(target.get("is_boss"))
-	if is_boss and _autopilot_try_boss_dodge(target, delta):
+	if is_boss and distance < 8.5 and _autopilot_try_boss_dodge(target, delta):
 		return
-	var desired_range := 6.0 if is_boss else 4.2
-	if distance > desired_range + 0.55:
+
+	# Do not make the survivor walk all the way to an arbitrary 4 m firing
+	# position. If there is a real line of sight, stop and shoot immediately.
+	# This lets the player fight from the corridor or a doorway instead of
+	# endlessly weaving between crowded props in a room.
+	if distance <= 32.0 and _autopilot_has_clear_shot(target):
+		_autopilot_attack_enemy(target)
+		return
+
+	var target_position := target.global_position
+	var route_waypoint := _get_autopilot_route_waypoint(player.global_position, target_position)
+	var route_leg_distance := Vector2(route_waypoint.x - player.global_position.x, route_waypoint.z - player.global_position.z).length()
+	var is_final_leg := Vector2(route_waypoint.x - target_position.x, route_waypoint.z - target_position.z).length() < 0.35
+	if not is_final_leg and route_leg_distance > 1.1:
+		autopilot_camera_aim_active = false
+		_autopilot_update_status("自動演示：沿走廊尋找射擊位置")
+		_autopilot_move_toward(route_waypoint, 0.85, delta)
+		return
+
+	var desired_range := 7.0 if is_boss else 8.0
+	if distance > desired_range:
 		var away := offset.normalized() if distance > 0.01 else Vector3.BACK
 		var approach_position := target.global_position + away * desired_range
 		autopilot_camera_aim_active = false
-		_autopilot_update_status("自動演示：接近%s" % String(target.name))
-		_autopilot_move_toward(approach_position, 0.6, delta)
-		return
-	if distance < desired_range - 0.85:
-		var away_from_enemy := offset.normalized() if distance > 0.01 else Vector3.RIGHT
-		autopilot_camera_aim_active = false
-		_autopilot_move_toward(player.global_position + away_from_enemy * (desired_range - distance), 0.25, delta)
+		_autopilot_update_status("自動演示：接近並尋找%s的射擊角度" % String(target.name))
+		_autopilot_move_toward(approach_position, 0.8, delta)
 		return
 
+	# At close range, keep facing the target and retry line-of-sight acquisition;
+	# do not strafe around it in a tight circle.
 	_autopilot_stop_movement()
-	_autopilot_update_status("自動戰鬥：攻擊%s" % String(target.name))
 	_autopilot_set_aim(target)
+	_autopilot_update_status("自動演示：調整瞄準%s" % String(target.name))
+
+func _autopilot_has_clear_shot(enemy: Node3D) -> bool:
+	if not is_instance_valid(player) or not is_instance_valid(enemy) or not is_instance_valid(camera):
+		return false
+	var distance := player.global_position.distance_to(enemy.global_position)
+	if distance > 34.0:
+		return false
+	var origin := camera.global_position
+	var exclusions: Array[RID] = [player.get_rid()]
+	var space := get_world_3d().direct_space_state
+	for height in [0.95, 1.42]:
+		var target_point := enemy.global_position + Vector3.UP * height
+		var query := PhysicsRayQueryParameters3D.create(origin, target_point, player.collision_mask, exclusions)
+		query.collide_with_areas = false
+		var hit := space.intersect_ray(query)
+		if not hit.is_empty() and hit.get("collider") == enemy:
+			return true
+	return false
+
+func _autopilot_attack_enemy(target: Node3D) -> void:
+	if not is_instance_valid(target) or not is_instance_valid(player):
+		return
+	_autopilot_stop_movement()
+	_autopilot_set_aim(target)
+	_autopilot_update_status("自動戰鬥：攻擊%s" % String(target.name))
+
+	var is_boss := bool(target.get("is_boss"))
 	if is_boss and chapter_id == 2 and bool(player.get("has_pulse_rifle")) and String(player.get("current_weapon")) != "pulse_rifle":
 		request_weapon_switch("pulse_rifle")
 		return
+
 	var active_weapon := String(player.get("current_weapon"))
 	if int(player.call("get_active_ammo")) <= 0:
 		if int(player.call("get_active_reserve_ammo")) > 0:
@@ -498,7 +550,8 @@ func _autopilot_run_combat(delta: float) -> void:
 		if active_weapon != "knife":
 			request_weapon_switch("knife")
 			return
-	if bool(target.get("boss_archetype") == "omega"):
+
+	if String(target.get("boss_archetype")) == "omega":
 		_autopilot_update_status("自動戰鬥：瞄準 Ω 胸前核心")
 	if not bool(player.get("is_reloading")) and not bool(player.get("is_switching_weapon")) and float(player.get("fire_cooldown")) <= 0.0:
 		request_player_fire()
@@ -547,7 +600,8 @@ func _autopilot_move_toward(target_position: Vector3, stop_distance: float, delt
 	_autopilot_watch_for_stuck(delta, target_position)
 	var steering_target := target_position
 	var direct_blocked := _autopilot_segment_is_blocked(player.global_position, target_position)
-	var goal_changed := autopilot_path.is_empty() or autopilot_path_goal.distance_to(target_position) > 0.85
+	var goal_delta := Vector2(target_position.x - autopilot_path_goal.x, target_position.z - autopilot_path_goal.z).length()
+	var goal_changed := autopilot_path.is_empty() or goal_delta > 1.6
 
 	if autopilot_force_repath or direct_blocked:
 		if goal_changed or autopilot_path.is_empty() or autopilot_force_repath:
@@ -576,16 +630,21 @@ func _autopilot_move_toward(target_position: Vector3, stop_distance: float, delt
 			autopilot_path.clear()
 			autopilot_path_index = 0
 
-	if steering_target.distance_to(player.global_position) < 0.28 and direct_blocked:
+	if direct_blocked and autopilot_path.is_empty():
+		# Never keep pushing into a wall when the map is too cluttered or no
+		# connected route exists. Make a short, collision-checked escape step.
 		if autopilot_escape_timer <= 0.0 or autopilot_escape_target == Vector3.ZERO:
 			autopilot_escape_target = _autopilot_find_escape_step(target_position)
 			autopilot_escape_timer = 1.6
-		if autopilot_escape_target != Vector3.ZERO:
-			steering_target = autopilot_escape_target
-			autopilot_escape_timer = maxf(0.0, autopilot_escape_timer - delta)
-			if player.global_position.distance_to(autopilot_escape_target) <= 0.45:
-				autopilot_escape_target = Vector3.ZERO
-				autopilot_path.clear()
+		if autopilot_escape_target == Vector3.ZERO:
+			_autopilot_stop_movement()
+			_autopilot_update_status("自動演示：通道受阻，停止硬撞並重新找路")
+			return false
+		steering_target = autopilot_escape_target
+		autopilot_escape_timer = maxf(0.0, autopilot_escape_timer - delta)
+		if player.global_position.distance_to(autopilot_escape_target) <= 0.45:
+			autopilot_escape_target = Vector3.ZERO
+			autopilot_path.clear()
 
 	var steering_direction := steering_target - player.global_position
 	steering_direction.y = 0.0
@@ -605,6 +664,7 @@ func _autopilot_watch_for_stuck(delta: float, target_position: Vector3) -> void:
 	autopilot_stuck_sample_timer += delta
 	if not autopilot_has_sampled_position:
 		autopilot_last_sample_position = player.global_position
+		autopilot_last_goal_distance = Vector2(target_position.x - player.global_position.x, target_position.z - player.global_position.z).length()
 		autopilot_has_sampled_position = true
 		return
 	if autopilot_stuck_sample_timer < 0.70:
@@ -613,21 +673,24 @@ func _autopilot_watch_for_stuck(delta: float, target_position: Vector3) -> void:
 		player.global_position.x - autopilot_last_sample_position.x,
 		player.global_position.z - autopilot_last_sample_position.z
 	).length()
-	if moved < 0.10 and keyboard_move_vector.length() > 0.15:
+	var current_goal_distance := Vector2(target_position.x - player.global_position.x, target_position.z - player.global_position.z).length()
+	var progress := autopilot_last_goal_distance - current_goal_distance
+	if keyboard_move_vector.length() > 0.15 and (moved < 0.10 or progress < 0.12):
 		autopilot_stuck_duration += autopilot_stuck_sample_timer
 	else:
 		autopilot_stuck_duration = 0.0
 		autopilot_escape_target = Vector3.ZERO
 		autopilot_escape_timer = 0.0
 	autopilot_last_sample_position = player.global_position
+	autopilot_last_goal_distance = current_goal_distance
 	autopilot_stuck_sample_timer = 0.0
-	if autopilot_stuck_duration >= 1.4:
+	if autopilot_stuck_duration >= 1.8:
 		autopilot_stuck_duration = 0.0
 		autopilot_force_repath = true
 		autopilot_path.clear()
 		autopilot_path_index = 0
 		autopilot_escape_target = Vector3.ZERO
-		_autopilot_update_status("自動演示：卡住了，正在重新規劃路線")
+		_autopilot_update_status("自動演示：前進無效，切換繞行方向")
 
 func _autopilot_query_exclusions() -> Array[RID]:
 	var exclusions: Array[RID] = []
@@ -817,6 +880,10 @@ func _autopilot_set_aim(enemy: Node3D) -> void:
 	direction.y = 0.0
 	if direction.length_squared() > 0.001:
 		camera_yaw = atan2(direction.x, -direction.z)
+	# The camera normally updates at the start of _process, before the autopilot
+	# runs. Aim immediately too, otherwise the first shot uses the previous view.
+	if is_instance_valid(camera):
+		camera.look_at(aim_point, Vector3.UP)
 
 func _autopilot_try_boss_dodge(enemy: Node3D, delta: float) -> bool:
 	if float(enemy.get("boss_charge_timer")) > 0.0:
@@ -841,6 +908,8 @@ func _autopilot_stop_movement() -> void:
 	sprint_pressed = false
 	autopilot_stuck_duration = 0.0
 	autopilot_stuck_sample_timer = 0.0
+	autopilot_last_goal_distance = INF
+	autopilot_progress_duration = 0.0
 	autopilot_has_sampled_position = false
 
 func start_chapter_two() -> void:
