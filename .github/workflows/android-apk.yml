@@ -546,7 +546,7 @@ jobs:
       - name: Set up Godot and export templates
         uses: chickensoft-games/setup-godot@v2
         with:
-          version: 4.3.0
+          version: 4.7.2
           use-dotnet: false
           include-templates: true
 
@@ -678,7 +678,7 @@ jobs:
           target = Path("quarantine_zone/build/web/diagnostic")
           for name in ("remote_watchdog.js", "remote_watchdog_worker.js"):
               content = (source / name).read_text(encoding="utf-8")
-              content = content.replace("qzdiag-dual-v5", "qzdiag-debug-v1")
+              content = content.replace("qzdiag-dual-v6", "qzdiag-debug-v2")
               (target / name).write_text(content, encoding="utf-8")
           PY
           python3 - <<'PY'
@@ -687,7 +687,7 @@ jobs:
 
           html_path = Path("quarantine_zone/build/web/index.html")
           html = html_path.read_text(encoding="utf-8")
-          script_tag = '<script src="remote_watchdog.js?v=qzdiag-dual-v5"></script>'
+          script_tag = '<script src="remote_watchdog.js?v=qzdiag-dual-v6"></script>'
           if script_tag not in html:
               match = re.search(r"</head\s*>", html, flags=re.IGNORECASE)
               if not match:
@@ -701,7 +701,7 @@ jobs:
           diagnostic_dir = Path("quarantine_zone/build/web/diagnostic")
           diagnostic_html_path = diagnostic_dir / "index.html"
           diagnostic_html = diagnostic_html_path.read_text(encoding="utf-8")
-          diagnostic_script_tag = '<script src="remote_watchdog.js?v=qzdiag-debug-v1"></script>'
+          diagnostic_script_tag = '<script src="remote_watchdog.js?v=qzdiag-debug-v2"></script>'
           if diagnostic_script_tag not in diagnostic_html:
               match = re.search(r"</head\s*>", diagnostic_html, flags=re.IGNORECASE)
               if not match:

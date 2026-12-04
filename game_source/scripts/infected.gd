@@ -885,10 +885,19 @@ func _play_hit_reaction(headshot: bool) -> void:
 	hit_reaction_tween.tween_property(visual_root, "rotation", Vector3.ZERO, float(profile["duration"])).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	hit_reaction_tween.tween_property(visual_root, "scale", Vector3.ONE, float(profile["duration"])).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
+func _browser_diagnostic_checkpoint(label: String) -> void:
+	if not OS.has_feature("web"):
+		return
+	var encoded_label := JSON.stringify(label)
+	JavaScriptBridge.eval("window.QZDiag && window.QZDiag.checkpoint(%s)" % encoded_label, true)
+
+
 func take_hit(damage: int, headshot: bool = false) -> void:
+	_browser_diagnostic_checkpoint("infected.take_hit:begin")
 	if is_dying or (is_boss and not boss_unlocked):
 		return
 	health -= damage
+	_browser_diagnostic_checkpoint("infected.take_hit:after_health_change")
 	if is_boss:
 		_update_boss_phase()
 		if is_instance_valid(game_manager) and game_manager.has_method("on_boss_health_changed"):
@@ -898,11 +907,17 @@ func take_hit(damage: int, headshot: bool = false) -> void:
 	if rally_windup > 0.0:
 		_cancel_commander_rally(true)
 	stagger_timer = 0.46 if headshot else 0.24
+	_browser_diagnostic_checkpoint("infected.take_hit:before_hit_reaction")
 	_play_hit_reaction(headshot)
+	_browser_diagnostic_checkpoint("infected.take_hit:after_hit_reaction")
 	if headshot:
+		_browser_diagnostic_checkpoint("infected.take_hit:before_headshot_callout")
 		_show_headshot_callout()
+		_browser_diagnostic_checkpoint("infected.take_hit:after_headshot_callout")
 		if is_instance_valid(head_pivot):
+			_browser_diagnostic_checkpoint("infected.take_hit:before_head_tween")
 			var head_reaction := create_tween()
+			_browser_diagnostic_checkpoint("infected.take_hit:after_head_tween_create")
 			head_pivot.rotation.x = -0.32
 			head_reaction.tween_property(head_pivot, "rotation:x", 0.0, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var away := global_position - (player.global_position if is_instance_valid(player) else global_position + Vector3.BACK)
@@ -915,10 +930,14 @@ func take_hit(damage: int, headshot: bool = false) -> void:
 		if is_instance_valid(body_flash_tween):
 			body_flash_tween.kill()
 		body_material.albedo_color = Color(1.0, 0.68, 0.18) if headshot else Color(0.8, 0.18, 0.12)
+		_browser_diagnostic_checkpoint("infected.take_hit:before_flash_tween")
 		body_flash_tween = create_tween()
+		_browser_diagnostic_checkpoint("infected.take_hit:after_flash_tween_create")
 		body_flash_tween.tween_property(body_material, "albedo_color", base_body_color, 0.26 if headshot else 0.22)
 	if health <= 0:
+		_browser_diagnostic_checkpoint("infected.take_hit:before_die")
 		_die()
+		_browser_diagnostic_checkpoint("infected.take_hit:after_die")
 
 func _get_death_animation_profile() -> Dictionary:
 	match variant:
@@ -945,6 +964,7 @@ func _get_death_animation_profile() -> Dictionary:
 			}
 
 func _die() -> void:
+	_browser_diagnostic_checkpoint("infected.die:begin")
 	if is_dying:
 		return
 	is_dying = true
@@ -961,13 +981,17 @@ func _die() -> void:
 		hit_reaction_tween.kill()
 	if is_instance_valid(body_flash_tween):
 		body_flash_tween.kill()
+	_browser_diagnostic_checkpoint("infected.die:before_game_manager_callback")
 	if game_manager and game_manager.has_method("on_infected_killed"):
 		game_manager.call("on_infected_killed")
 	if is_boss and is_instance_valid(game_manager) and game_manager.has_method("on_boss_defeated"):
 		game_manager.call("on_boss_defeated", self)
+	_browser_diagnostic_checkpoint("infected.die:after_game_manager_callback")
 	if is_instance_valid(visual_root):
 		var profile := _get_death_animation_profile()
+		_browser_diagnostic_checkpoint("infected.die:before_death_tween_create")
 		death_tween = create_tween()
+		_browser_diagnostic_checkpoint("infected.die:after_death_tween_create")
 		death_tween.set_parallel(true)
 		var fall_duration := float(profile["duration"])
 		death_tween.tween_property(visual_root, "rotation", profile["rotation"], fall_duration).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
@@ -979,11 +1003,14 @@ func _die() -> void:
 		else:
 			death_tween.tween_property(left_arm, "rotation:x", -1.0, fall_duration * 0.72)
 			death_tween.tween_property(right_arm, "rotation:x", -1.0, fall_duration * 0.72)
+		_browser_diagnostic_checkpoint("infected.die:before_finished_connect")
 		death_tween.finished.connect(queue_free)
+		_browser_diagnostic_checkpoint("infected.die:after_finished_connect")
 	else:
 		queue_free()
 
 func _show_headshot_callout() -> void:
+	_browser_diagnostic_checkpoint("infected.headshot_callout:begin")
 	if not is_instance_valid(visual_root):
 		return
 	var callout := Label3D.new()
@@ -996,11 +1023,15 @@ func _show_headshot_callout() -> void:
 	callout.position = Vector3(0.0, 2.48, 0.0)
 	callout.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	visual_root.add_child(callout)
+	_browser_diagnostic_checkpoint("infected.headshot_callout:before_tween_create")
 	var rise_tween := create_tween()
+	_browser_diagnostic_checkpoint("infected.headshot_callout:after_tween_create")
 	rise_tween.set_parallel(true)
 	rise_tween.tween_property(callout, "position:y", 3.22, 0.58)
 	rise_tween.tween_property(callout, "modulate", Color(1.0, 0.82, 0.30, 0.0), 0.58)
+	_browser_diagnostic_checkpoint("infected.headshot_callout:before_finished_connect")
 	rise_tween.finished.connect(callout.queue_free)
+	_browser_diagnostic_checkpoint("infected.headshot_callout:after_finished_connect")
 
 
 func _make_material(color: Color, roughness: float = 0.85, emission: Color = Color.BLACK) -> StandardMaterial3D:
