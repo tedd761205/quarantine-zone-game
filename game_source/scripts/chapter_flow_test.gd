@@ -1510,7 +1510,8 @@ func _run_chapter_flow_test() -> void:
 	await physics_frame
 	var clear_combat_line := bool(chapter_two_game.call("_autopilot_has_clear_shot", line_test_enemy))
 	chapter_two_game.call("_autopilot_set_aim", line_test_enemy)
-	var test_aim_point: Vector3 = line_test_enemy.global_position + Vector3.UP * 0.95
+	var test_aim_point: Vector3 = chapter_two_game.get("autopilot_camera_aim_point")
+	var headshot_aim_height: float = test_aim_point.y - line_test_enemy.global_position.y
 	var test_camera := chapter_two_game.get("camera") as Camera3D
 	if not is_instance_valid(test_camera):
 		push_error("AUTOPILOT_COMBAT_TEST_FAILED: camera is missing during aim verification")
@@ -1520,15 +1521,22 @@ func _run_chapter_flow_test() -> void:
 	var viewport_size: Vector2 = test_camera.get_viewport().get_visible_rect().size
 	var center_ray: Vector3 = test_camera.project_ray_normal(viewport_size * 0.5)
 	var aim_alignment: float = center_ray.dot((test_aim_point - center_ray_origin).normalized())
-	if not clear_combat_line or aim_alignment < 0.999:
-		push_error("AUTOPILOT_COMBAT_TEST_FAILED: visible enemy must be detected and camera must aim at it before firing (line=%s alignment=%.4f)" % [str(clear_combat_line), aim_alignment])
+	if not clear_combat_line or aim_alignment < 0.999 or headshot_aim_height < 1.82:
+		push_error("AUTOPILOT_COMBAT_TEST_FAILED: visible enemy must be detected, aimed at its head, and aligned before firing (line=%s alignment=%.4f height=%.2f)" % [str(clear_combat_line), aim_alignment, headshot_aim_height])
 		quit(1)
 		return
+	chapter_two_game.call("_autopilot_combat_strafe", line_test_enemy, 0.016)
+	var combat_strafe_vector: Vector2 = chapter_two_game.get("keyboard_move_vector")
+	if combat_strafe_vector.length() < 0.9:
+		push_error("AUTOPILOT_COMBAT_TEST_FAILED: survivor did not generate a safe combat strafe vector")
+		quit(1)
+		return
+	chapter_two_game.call("_autopilot_stop_movement")
 	chapter_two_player.global_position = saved_combat_test_player_position
 	line_test_enemy.global_position = saved_combat_test_enemy_position
 	line_test_enemy.set_physics_process(saved_combat_test_enemy_physics)
 	chapter_two_game.set("autopilot_combat_target", null)
-	print("AUTOPILOT_COMBAT_TEST_OK: visible enemies are shootable immediately and camera aim is aligned before the shot")
+	print("AUTOPILOT_COMBAT_TEST_OK: visible enemies are targeted at head height, camera aim is aligned, and safe combat strafing is active")
 
 	var route_from_generator: Vector3 = chapter_two_game.call("_get_autopilot_route_waypoint", Vector3(-8.4, 0.05, -7.7), Vector3(-1.8, 0.05, -15.3))
 	var route_to_left_north: Vector3 = chapter_two_game.call("_get_autopilot_route_waypoint", Vector3(0.0, 0.05, 7.5), Vector3(-9.2, 0.05, 8.8))

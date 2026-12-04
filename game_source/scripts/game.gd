@@ -63,6 +63,8 @@ var autopilot_navigation_shape: CapsuleShape3D
 var autopilot_last_goal_distance: float = INF
 var autopilot_progress_duration: float = 0.0
 var autopilot_combat_target: Node3D
+var autopilot_combat_strafe_timer: float = 0.0
+var autopilot_combat_strafe_sign: float = 1.0
 
 func _ready() -> void:
 	chapter_id = clampi(int(get_tree().get_meta("quarantine_chapter", 1)), 1, 2)
@@ -332,6 +334,8 @@ func _start_autopilot_runtime() -> void:
 	autopilot_last_goal_distance = INF
 	autopilot_progress_duration = 0.0
 	autopilot_combat_target = null
+	autopilot_combat_strafe_timer = 0.0
+	autopilot_combat_strafe_sign = 1.0
 	autopilot_action_timer = 0.0
 	autopilot_transition_timer = 0.0
 	autopilot_chapter_one_won = false
@@ -398,7 +402,9 @@ func _update_autopilot(delta: float) -> void:
 	if is_instance_valid(visible_threat):
 		var threat_distance := player.global_position.distance_to(visible_threat.global_position)
 		if threat_distance <= 14.0 and _autopilot_has_clear_shot(visible_threat):
-			_autopilot_attack_enemy(visible_threat)
+			if bool(visible_threat.get("is_boss")) and _autopilot_try_boss_dodge(visible_threat, delta):
+				return
+			_autopilot_attack_enemy(visible_threat, delta)
 			return
 
 	# Collect the two Chapter 2 support items before starting the final encounter.
@@ -463,6 +469,13 @@ func _autopilot_run_navigation(target_info: Dictionary, delta: float) -> void:
 func _autopilot_run_combat(delta: float) -> void:
 	if not is_instance_valid(autopilot_combat_target) or bool(autopilot_combat_target.get("is_dying")) or int(autopilot_combat_target.get("health")) <= 0:
 		autopilot_combat_target = _autopilot_nearest_enemy()
+	if is_instance_valid(autopilot_combat_target):
+		var better_target := _autopilot_nearest_enemy()
+		if is_instance_valid(better_target) and better_target != autopilot_combat_target and _autopilot_has_clear_shot(better_target):
+			var locked_distance := player.global_position.distance_to(autopilot_combat_target.global_position)
+			var better_distance := player.global_position.distance_to(better_target.global_position)
+			if not _autopilot_has_clear_shot(autopilot_combat_target) or better_distance + 2.0 < locked_distance:
+				autopilot_combat_target = better_target
 	var target := autopilot_combat_target
 	if not is_instance_valid(target):
 		_autopilot_stop_movement()
@@ -480,7 +493,7 @@ func _autopilot_run_combat(delta: float) -> void:
 	# This lets the player fight from the corridor or a doorway instead of
 	# endlessly weaving between crowded props in a room.
 	if distance <= 32.0 and _autopilot_has_clear_shot(target):
-		_autopilot_attack_enemy(target)
+		_autopilot_attack_enemy(target, delta)
 		return
 
 	var target_position := target.global_position
@@ -526,19 +539,35 @@ func _autopilot_has_clear_shot(enemy: Node3D) -> bool:
 			return true
 	return false
 
-func _autopilot_attack_enemy(target: Node3D) -> void:
+func _autopilot_attack_enemy(target: Node3D, delta: float) -> void:
 	if not is_instance_valid(target) or not is_instance_valid(player):
 		return
-	_autopilot_stop_movement()
 	_autopilot_set_aim(target)
+	var distance := player.global_position.distance_to(target.global_position)
+	if distance <= 13.0:
+		_autopilot_combat_strafe(target, delta)
+	else:
+		_autopilot_stop_movement()
 	_autopilot_update_status("自動戰鬥：攻擊%s" % String(target.name))
 
 	var is_boss := bool(target.get("is_boss"))
-	if is_boss and chapter_id == 2 and bool(player.get("has_pulse_rifle")) and String(player.get("current_weapon")) != "pulse_rifle":
+	var active_weapon := String(player.get("current_weapon"))
+	# Use the chapter's electromagnetic rifle against the Omega boss, and
+	# switch to a precision weapon for distant ordinary targets when available.
+	if is_boss and chapter_id == 2 and bool(player.get("has_pulse_rifle")) and active_weapon != "pulse_rifle":
 		request_weapon_switch("pulse_rifle")
 		return
+	if not is_boss and distance > 14.0 and bool(player.get("has_pulse_rifle")) and active_weapon != "pulse_rifle" and int(player.get("pulse_rifle_ammo")) + int(player.get("pulse_rifle_reserve_ammo")) > 0:
+		request_weapon_switch("pulse_rifle")
+		return
+	if not is_boss and distance > 14.0 and active_weapon == "shotgun" and int(player.get("pistol_ammo")) + int(player.get("pistol_reserve_ammo")) > 0:
+		request_weapon_switch("pistol")
+		return
+	if not is_boss and distance <= 8.0 and active_weapon in ["pistol", "pulse_rifle"] and int(player.get("ammo")) + int(player.get("reserve_ammo")) > 0:
+		request_weapon_switch("shotgun")
+		return
 
-	var active_weapon := String(player.get("current_weapon"))
+	active_weapon = String(player.get("current_weapon"))
 	if int(player.call("get_active_ammo")) <= 0:
 		if int(player.call("get_active_reserve_ammo")) > 0:
 			if not bool(player.get("is_reloading")):
@@ -556,18 +585,61 @@ func _autopilot_attack_enemy(target: Node3D) -> void:
 	if not bool(player.get("is_reloading")) and not bool(player.get("is_switching_weapon")) and float(player.get("fire_cooldown")) <= 0.0:
 		request_player_fire()
 
+
+func _autopilot_combat_strafe(target: Node3D, delta: float) -> void:
+	if not is_instance_valid(player) or not is_instance_valid(target):
+		keyboard_move_vector = Vector2.ZERO
+		sprint_pressed = false
+		return
+	var offset := player.global_position - target.global_position
+	offset.y = 0.0
+	var distance := offset.length()
+	if distance > 13.0 or distance < 0.01:
+		_autopilot_stop_movement()
+		return
+
+	# Keep the reticle on the target while the character makes short lateral
+	# movements. Backpedal only when a threat gets dangerously close.
+	autopilot_combat_strafe_timer = maxf(0.0, autopilot_combat_strafe_timer - delta)
+	if autopilot_combat_strafe_timer <= 0.0:
+		autopilot_combat_strafe_sign *= -1.0
+		autopilot_combat_strafe_timer = randf_range(0.62, 0.92)
+	var movement_direction := offset.normalized() if distance < 3.6 else Vector3(-offset.z, 0.0, offset.x).normalized() * autopilot_combat_strafe_sign
+	var candidate_position := player.global_position + movement_direction * 1.25
+	if _autopilot_segment_is_blocked(player.global_position, candidate_position):
+		movement_direction = offset.normalized() if distance < 3.6 else -movement_direction
+		candidate_position = player.global_position + movement_direction * 1.25
+		if _autopilot_segment_is_blocked(player.global_position, candidate_position):
+			keyboard_move_vector = Vector2.ZERO
+			sprint_pressed = false
+			autopilot_combat_strafe_timer = 0.18
+			return
+		autopilot_combat_strafe_sign *= -1.0
+
+	var local_direction := movement_direction.rotated(Vector3.UP, camera_yaw)
+	keyboard_move_vector = Vector2(local_direction.x, local_direction.z).normalized()
+	sprint_pressed = false
+
+
 func _autopilot_nearest_enemy() -> Node3D:
-	var nearest: Node3D
-	var nearest_distance := INF
+	var best_enemy: Node3D
+	var best_score := INF
 	for candidate in get_tree().get_nodes_in_group("infected"):
 		var enemy := candidate as Node3D
 		if not is_instance_valid(enemy) or bool(enemy.get("is_dying")) or int(enemy.get("health")) <= 0:
 			continue
 		var distance := Vector2(enemy.global_position.x - player.global_position.x, enemy.global_position.z - player.global_position.z).length()
-		if distance < nearest_distance:
-			nearest_distance = distance
-			nearest = enemy
-	return nearest
+		var score := distance
+		if distance <= 34.0 and _autopilot_has_clear_shot(enemy):
+			score -= 5.0
+		if float(enemy.get("attack_windup")) > 0.0 or float(enemy.get("boss_charge_timer")) > 0.0:
+			score -= 2.5
+		if bool(enemy.get("is_boss")):
+			score -= 1.0
+		if score < best_score:
+			best_score = score
+			best_enemy = enemy
+	return best_enemy
 
 func _get_autopilot_route_waypoint(current_position: Vector3, destination: Vector3) -> Vector3:
 	var destination_side := 0
@@ -653,10 +725,17 @@ func _autopilot_move_toward(target_position: Vector3, stop_distance: float, delt
 		return false
 	var world_direction := steering_direction.normalized()
 	var desired_yaw := atan2(world_direction.x, -world_direction.z)
-	camera_yaw = rotate_toward(camera_yaw, desired_yaw, 3.6 * delta)
+	# Fast, decisive view turns without changing the survivor's actual movement speed.
+	camera_yaw = rotate_toward(camera_yaw, desired_yaw, 8.5 * delta)
 	var local_direction := world_direction.rotated(Vector3.UP, camera_yaw)
 	keyboard_move_vector = Vector2(local_direction.x, local_direction.z).normalized()
-	sprint_pressed = distance > 3.2 and steering_target.distance_to(target_position) < 0.75
+	var nearest_threat := _autopilot_nearest_enemy()
+	var threat_distance := INF
+	if is_instance_valid(nearest_threat):
+		threat_distance = player.global_position.distance_to(nearest_threat.global_position)
+	# Sprint only through a clear, safe stretch; keep standard speed near
+	# infected, doorways and obstacle-heavy routes.
+	sprint_pressed = distance > 6.5 and not direct_blocked and threat_distance > 10.0
 	autopilot_camera_aim_active = false
 	return false
 
@@ -874,14 +953,22 @@ func _autopilot_set_aim(enemy: Node3D) -> void:
 	var aim_point := enemy.global_position + Vector3.UP * 0.95
 	if String(enemy.get("boss_archetype")) == "omega":
 		aim_point = enemy.to_global(Vector3(0.0, 1.12, -0.42))
+	elif is_instance_valid(camera) and is_instance_valid(player):
+		# Prefer the head hit zone for a clean precision shot. If cover blocks
+		# the head, deliberately fall back to the torso instead of firing blind.
+		var head_point := enemy.global_position + Vector3.UP * 1.95
+		var head_query := PhysicsRayQueryParameters3D.create(camera.global_position, head_point, player.collision_mask, [player.get_rid()])
+		head_query.collide_with_areas = false
+		var head_hit := get_world_3d().direct_space_state.intersect_ray(head_query)
+		if not head_hit.is_empty() and head_hit.get("collider") == enemy:
+			aim_point = head_point
 	autopilot_camera_aim_point = aim_point
 	autopilot_camera_aim_active = true
 	var direction := aim_point - player.global_position
 	direction.y = 0.0
 	if direction.length_squared() > 0.001:
 		camera_yaw = atan2(direction.x, -direction.z)
-	# The camera normally updates at the start of _process, before the autopilot
-	# runs. Aim immediately too, otherwise the first shot uses the previous view.
+	# Update the view before the same-frame shot so the center ray matches aim.
 	if is_instance_valid(camera):
 		camera.look_at(aim_point, Vector3.UP)
 
@@ -910,6 +997,7 @@ func _autopilot_stop_movement() -> void:
 	autopilot_stuck_sample_timer = 0.0
 	autopilot_last_goal_distance = INF
 	autopilot_progress_duration = 0.0
+	autopilot_combat_strafe_timer = 0.0
 	autopilot_has_sampled_position = false
 
 func start_chapter_two() -> void:
