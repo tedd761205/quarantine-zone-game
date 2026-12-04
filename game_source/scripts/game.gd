@@ -63,7 +63,7 @@ func _ready() -> void:
 	_spawn_hud()
 	_update_hud()
 	if chapter_id == 1:
-		_set_feedback("任務開始：往前走，左轉進入 TRIAGE 護理站找發光安全卡，靠近按 E", 5.5)
+		_set_feedback("任務開始：先沿走廊前進；到入口時依導航提示按 A／D 側移進房間，靠近發光道具按 E", 6.5)
 	else:
 		_set_feedback("CHAPTER 02  /  UNDERGROUND LAB — 搜尋淨化控制權；保全室與低溫庫另有特殊裝備", 4.2)
 
