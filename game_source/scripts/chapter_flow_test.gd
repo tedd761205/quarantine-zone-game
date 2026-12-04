@@ -463,8 +463,8 @@ func _run_chapter_flow_test() -> void:
 	game.set("camera_yaw", 0.0)
 	var card_route: Dictionary = game.call("_get_navigation_target")
 	var card_waypoint: Vector3 = card_route.get("position", Vector3.ZERO)
-	if Vector2(card_waypoint.x, card_waypoint.z).distance_to(Vector2(-1.7, 7.5)) > 0.05 or not String(card_route.get("label", "")).contains("TRIAGE"):
-		push_error("NAVIGATION_ROUTE_TEST_FAILED: Chapter 1 security-card route must lead to the TRIAGE doorway first")
+	if Vector2(card_waypoint.x, card_waypoint.z).distance_to(Vector2(-5.4, 6.0)) > 0.05 or not String(card_route.get("label", "")).contains("TRIAGE"):
+		push_error("NAVIGATION_ROUTE_TEST_FAILED: Chapter 1 security-card route must lead through the TRIAGE doorway into the room")
 		quit(1)
 		return
 	game.call("_update_navigation_hint")
@@ -472,11 +472,29 @@ func _run_chapter_flow_test() -> void:
 		push_error("NAVIGATION_TEST_FAILED: initial security-card guidance is missing")
 		quit(1)
 		return
+
+	# The fuse route must take the player out of TRIAGE, across the hallway,
+	# through the opened RECORDS gate, and into the destination room.
 	game.set("has_access_card", true)
-	var fuse_route: Dictionary = game.call("_get_navigation_target")
-	var fuse_waypoint: Vector3 = fuse_route.get("position", Vector3.ZERO)
-	if Vector2(fuse_waypoint.x, fuse_waypoint.z).distance_to(Vector2(1.7, 7.5)) > 0.05:
-		push_error("NAVIGATION_ROUTE_TEST_FAILED: Chapter 1 fuse route must lead through the RECORDS doorway")
+	player.global_position = Vector3(-9.4, 0.05, 6.7)
+	var fuse_corridor_route: Dictionary = game.call("_get_navigation_target")
+	var fuse_corridor_waypoint: Vector3 = fuse_corridor_route.get("position", Vector3.ZERO)
+	if Vector2(fuse_corridor_waypoint.x, fuse_corridor_waypoint.z).distance_to(Vector2(-1.7, 7.5)) > 0.05:
+		push_error("NAVIGATION_ROUTE_TEST_FAILED: fuse route must first exit TRIAGE into the hallway")
+		quit(1)
+		return
+	player.global_position = Vector3(-1.7, 0.05, 7.5)
+	var fuse_room_route: Dictionary = game.call("_get_navigation_target")
+	var fuse_room_waypoint: Vector3 = fuse_room_route.get("position", Vector3.ZERO)
+	if Vector2(fuse_room_waypoint.x, fuse_room_waypoint.z).distance_to(Vector2(5.4, 6.0)) > 0.05:
+		push_error("NAVIGATION_ROUTE_TEST_FAILED: fuse route must pass through the RECORDS gate into the room")
+		quit(1)
+		return
+	player.global_position = Vector3(5.4, 0.05, 6.0)
+	var fuse_goal_route: Dictionary = game.call("_get_navigation_target")
+	var fuse_goal: Vector3 = fuse_goal_route.get("position", Vector3.ZERO)
+	if Vector2(fuse_goal.x, fuse_goal.z).distance_to(Vector2(9.6, 6.4)) > 0.05:
+		push_error("NAVIGATION_ROUTE_TEST_FAILED: fuse route must finish beside the fuse pickup")
 		quit(1)
 		return
 	game.call("_update_navigation_hint")
@@ -484,7 +502,11 @@ func _run_chapter_flow_test() -> void:
 		push_error("NAVIGATION_TEST_FAILED: fuse guidance is missing after obtaining the card")
 		quit(1)
 		return
+
+	# The generator route uses three legs so it cannot cut diagonally through
+	# the solid partitions separating the middle and rear rooms.
 	game.set("has_emergency_fuse", true)
+	player.global_position = Vector3(9.6, 0.05, 6.4)
 	var generator_exit_route: Dictionary = game.call("_get_navigation_target")
 	var generator_exit_waypoint: Vector3 = generator_exit_route.get("position", Vector3.ZERO)
 	if Vector2(generator_exit_waypoint.x, generator_exit_waypoint.z).distance_to(Vector2(1.7, 7.5)) > 0.05:
@@ -492,13 +514,20 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 	player.global_position = Vector3(1.7, 0.05, 7.5)
-	var generator_entry_route: Dictionary = game.call("_get_navigation_target")
-	var generator_entry_waypoint: Vector3 = generator_entry_route.get("position", Vector3.ZERO)
-	if Vector2(generator_entry_waypoint.x, generator_entry_waypoint.z).distance_to(Vector2(-1.7, -8.0)) > 0.05:
-		push_error("NAVIGATION_ROUTE_TEST_FAILED: generator route must then guide through the GENERATOR doorway")
+	var generator_hall_route: Dictionary = game.call("_get_navigation_target")
+	var generator_hall_waypoint: Vector3 = generator_hall_route.get("position", Vector3.ZERO)
+	if Vector2(generator_hall_waypoint.x, generator_hall_waypoint.z).distance_to(Vector2(-1.7, -8.0)) > 0.05:
+		push_error("NAVIGATION_ROUTE_TEST_FAILED: generator route must lead down the central hallway")
 		quit(1)
 		return
 	player.global_position = Vector3(-1.7, 0.05, -8.0)
+	var generator_entry_route: Dictionary = game.call("_get_navigation_target")
+	var generator_entry_waypoint: Vector3 = generator_entry_route.get("position", Vector3.ZERO)
+	if Vector2(generator_entry_waypoint.x, generator_entry_waypoint.z).distance_to(Vector2(-5.4, -8.0)) > 0.05:
+		push_error("NAVIGATION_ROUTE_TEST_FAILED: generator route must cross the GENERATOR doorway into the room")
+		quit(1)
+		return
+	player.global_position = Vector3(-5.4, 0.05, -8.0)
 	var generator_goal_route: Dictionary = game.call("_get_navigation_target")
 	var generator_goal: Vector3 = generator_goal_route.get("position", Vector3.ZERO)
 	if Vector2(generator_goal.x, generator_goal.z).distance_to(Vector2(-8.4, -7.7)) > 0.05:
