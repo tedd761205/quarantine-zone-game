@@ -1498,8 +1498,12 @@ func _run_chapter_flow_test() -> void:
 		push_error("AUTOPILOT_PATHFINDING_TEST_FAILED: detour did not route through the clear doorway corridor")
 		quit(1)
 		return
+	var saved_trace_autopilot_enabled := bool(chapter_two_game.get("autopilot_enabled"))
+	chapter_two_game.set("autopilot_enabled", true)
+	chapter_two_game.set("autopilot_trace_start_msec", Time.get_ticks_msec())
 	chapter_two_game.call("_autopilot_log", "DIAGNOSTIC_TEST", "trace buffer accepts route and combat events")
 	var diagnostic_text := String(chapter_two_game.call("get_autopilot_log_text"))
+	chapter_two_game.set("autopilot_enabled", saved_trace_autopilot_enabled)
 	if not diagnostic_text.contains("DIAGNOSTIC_TEST") or not diagnostic_text.contains("combat events"):
 		push_error("AUTOPILOT_LOG_TEST_FAILED: diagnostic trace did not retain its entries")
 		quit(1)
