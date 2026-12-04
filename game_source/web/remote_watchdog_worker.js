@@ -1,6 +1,6 @@
 "use strict";
 
-const WATCHDOG_VERSION = "qzdiag-dual-v4";
+const WATCHDOG_VERSION = "qzdiag-dual-v5";
 
 let endpoint = "";
 let clientKey = "";
@@ -168,6 +168,8 @@ setInterval(function () {
       "; godot_loop_stalled=" + godotLoopStalled +
       "; browser_gap_ms=" + Math.round(browserAge) +
       "; godot_tick_gap_ms=" + Math.round(godotAge) +
+      "; godot_tick_no=" + Number(lastGodotDiagnostics.tick_no || 0) +
+      "; godot_fps=" + Number(lastGodotDiagnostics.fps || 0) +
       "; memory_used_bytes=" + Number(lastGodotDiagnostics.memory_used_bytes || 0);
     sendEvent("WATCHDOG_HEARTBEAT", {
       line: statusLine,

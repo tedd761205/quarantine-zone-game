@@ -655,6 +655,14 @@ jobs:
           test -s build/web/index.html
           find build/web -maxdepth 1 -type f -printf '%f %s bytes\\n'
 
+      - name: Export isolated diagnostic Web build with debug checks
+        working-directory: quarantine_zone
+        run: |
+          mkdir -p build/web/diagnostic
+          godot --headless --verbose --path . --export-debug "Web" build/web/diagnostic/index.html
+          test -s build/web/diagnostic/index.html
+          find build/web/diagnostic -maxdepth 1 -type f -printf '%f %s bytes\\n'
+
       - name: Install and verify browser freeze watchdog
         run: |
           set -euo pipefail
@@ -663,13 +671,23 @@ jobs:
           node game_source/web/remote_watchdog_worker_test.js
           cp game_source/web/remote_watchdog.js quarantine_zone/build/web/remote_watchdog.js
           cp game_source/web/remote_watchdog_worker.js quarantine_zone/build/web/remote_watchdog_worker.js
+          mkdir -p quarantine_zone/build/web/diagnostic
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("game_source/web")
+          target = Path("quarantine_zone/build/web/diagnostic")
+          for name in ("remote_watchdog.js", "remote_watchdog_worker.js"):
+              content = (source / name).read_text(encoding="utf-8")
+              content = content.replace("qzdiag-dual-v5", "qzdiag-debug-v1")
+              (target / name).write_text(content, encoding="utf-8")
+          PY
           python3 - <<'PY'
           from pathlib import Path
           import re
 
           html_path = Path("quarantine_zone/build/web/index.html")
           html = html_path.read_text(encoding="utf-8")
-          script_tag = '<script src="remote_watchdog.js?v=qzdiag-dual-v4"></script>'
+          script_tag = '<script src="remote_watchdog.js?v=qzdiag-dual-v5"></script>'
           if script_tag not in html:
               match = re.search(r"</head\s*>", html, flags=re.IGNORECASE)
               if not match:
@@ -679,7 +697,22 @@ jobs:
           assert script_tag in html_path.read_text(encoding="utf-8")
           assert Path("quarantine_zone/build/web/remote_watchdog.js").is_file()
           assert Path("quarantine_zone/build/web/remote_watchdog_worker.js").is_file()
+
+          diagnostic_dir = Path("quarantine_zone/build/web/diagnostic")
+          diagnostic_html_path = diagnostic_dir / "index.html"
+          diagnostic_html = diagnostic_html_path.read_text(encoding="utf-8")
+          diagnostic_script_tag = '<script src="remote_watchdog.js?v=qzdiag-debug-v1"></script>'
+          if diagnostic_script_tag not in diagnostic_html:
+              match = re.search(r"</head\\s*>", diagnostic_html, flags=re.IGNORECASE)
+              if not match:
+                  raise SystemExit("Could not find </head> in diagnostic Web page")
+              diagnostic_html = diagnostic_html[:match.start()] + diagnostic_script_tag + "\\n" + diagnostic_html[match.start():]
+              diagnostic_html_path.write_text(diagnostic_html, encoding="utf-8")
+          assert diagnostic_script_tag in diagnostic_html_path.read_text(encoding="utf-8")
+          assert (diagnostic_dir / "remote_watchdog.js").is_file()
+          assert (diagnostic_dir / "remote_watchdog_worker.js").is_file()
           print("BROWSER_WATCHDOG_WEB_INTEGRATION_OK")
+          print("BROWSER_WATCHDOG_DIAGNOSTIC_BUILD_OK")
           PY
 
       - name: Package source snapshot for development

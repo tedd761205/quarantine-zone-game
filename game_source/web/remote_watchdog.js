@@ -5,7 +5,7 @@
 
   const ENDPOINT = "https://br-floral-sky-bi7zhi5x-qztelemetry.compute.c-5.ap-southeast-1.aws.neon.tech/ingest";
   const CLIENT_KEY = "qz-telemetry-public-ingest-v1";
-  const WATCHDOG_VERSION = "qzdiag-dual-v4";
+  const WATCHDOG_VERSION = "qzdiag-dual-v5";
   const sessionId = "qzweb_" + Date.now() + "_" + Math.random().toString(16).slice(2, 10);
   const sessionStartedAt = Date.now();
   let mainSequence = 2000000;
@@ -78,7 +78,7 @@
   function setGameReady() {
     if (gameReady) return;
     gameReady = true;
-    report("GAME_READY", { line: "watchdog_version=qzdiag-dual-v4; Godot scene ready" });
+    report("GAME_READY", { line: "watchdog_version=qzdiag-dual-v5; Godot scene ready" });
     if (worker) worker.postMessage({ type: "game_ready" });
     if (pulseTimer === null) {
       pulseTimer = window.setInterval(function () {
@@ -134,7 +134,8 @@
       line: "browser_error=" + String(event.message || "resource_or_script_error") +
         "; file=" + String(event.filename || (event.target && (event.target.src || event.target.href)) || "unknown") +
         "; line=" + String(event.lineno || 0) +
-        "; column=" + String(event.colno || 0)
+        "; column=" + String(event.colno || 0) +
+        "; stack=" + String(event.error && event.error.stack ? event.error.stack : "").replace(/\\s+/g, " ").slice(0, 1200)
     });
   }, true);
 
@@ -212,6 +213,6 @@
     user_agent: navigator.userAgent,
     viewport: [window.innerWidth, window.innerHeight],
     hardware_concurrency: navigator.hardwareConcurrency || null,
-    line: "watchdog_version=qzdiag-dual-v4; browser_boot"
+    line: "watchdog_version=qzdiag-dual-v5; browser_boot"
   });
 })();
