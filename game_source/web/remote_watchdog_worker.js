@@ -1,5 +1,7 @@
 "use strict";
 
+const WATCHDOG_VERSION = "qzdiag-dual-v4";
+
 let endpoint = "";
 let clientKey = "";
 let sessionId = "";
@@ -75,8 +77,9 @@ self.addEventListener("message", function (event) {
     lastGodotTickAt = lastBrowserPulseAt;
     lastWorkerHeartbeatAt = lastBrowserPulseAt;
     sendEvent("WATCHDOG_READY", {
+      version: WATCHDOG_VERSION,
       threshold_ms: 4000,
-      line: "Worker monitors browser_main_thread and Godot_process independently"
+      line: "watchdog_version=" + WATCHDOG_VERSION + "; monitors_browser_and_godot_independently"
     });
   } else if (data.type === "browser_pulse") {
     const now = Number(data.at) || Date.now();
@@ -92,7 +95,10 @@ self.addEventListener("message", function (event) {
     lastBrowserPulseAt = now;
   } else if (data.type === "godot_tick") {
     const now = Number(data.at) || Date.now();
-    lastGodotDiagnostics = data.diagnostics || {};
+    lastGodotDiagnostics = Object.assign({}, data.diagnostics || {}, {
+      tick_no: Number(data.tick_no) || 0,
+      fps: Number(data.fps) || 0
+    });
     if (godotLoopStalled) {
       sendEvent("GODOT_LOOP_RECOVERED", {
         stall_duration_ms: Math.max(0, Date.now() - godotStallStartedAt),

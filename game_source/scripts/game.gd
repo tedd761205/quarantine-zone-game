@@ -100,6 +100,7 @@ var telemetry_pending_events: Array[Dictionary] = []
 var telemetry_send_accumulator: float = 0.0
 var telemetry_heartbeat_accumulator: float = 0.0
 var telemetry_game_tick_accumulator: float = 0.0
+var telemetry_game_tick_counter: int = 0
 var telemetry_inflight_count: int = 0
 var telemetry_dropped_events: int = 0
 var telemetry_last_frame_usec: int = 0
@@ -224,7 +225,10 @@ func _process(_delta: float) -> void:
 		telemetry_game_tick_accumulator += _delta
 		if telemetry_game_tick_accumulator >= 1.0:
 			telemetry_game_tick_accumulator = fmod(telemetry_game_tick_accumulator, 1.0)
-			JavaScriptBridge.eval("window.QZDiag && window.QZDiag.gameTick();", true)
+			telemetry_game_tick_counter += 1
+			var game_tick_fps := Engine.get_frames_per_second()
+			var game_tick_script := "window.QZDiag && window.QZDiag.gameTick(%d, %d)" % [telemetry_game_tick_counter, game_tick_fps]
+			JavaScriptBridge.eval(game_tick_script, true)
 	_telemetry_process(_delta)
 	if game_paused:
 		return

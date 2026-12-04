@@ -5,6 +5,7 @@
 
   const ENDPOINT = "https://br-floral-sky-bi7zhi5x-qztelemetry.compute.c-5.ap-southeast-1.aws.neon.tech/ingest";
   const CLIENT_KEY = "qz-telemetry-public-ingest-v1";
+  const WATCHDOG_VERSION = "qzdiag-dual-v4";
   const sessionId = "qzweb_" + Date.now() + "_" + Math.random().toString(16).slice(2, 10);
   const sessionStartedAt = Date.now();
   let mainSequence = 2000000;
@@ -51,6 +52,7 @@
       ? document.currentScript.src
       : document.baseURI;
     const workerUrl = new URL("remote_watchdog_worker.js", scriptUrl);
+    workerUrl.searchParams.set("v", WATCHDOG_VERSION);
     worker = new Worker(workerUrl, { name: "QZRemoteWatchdog" });
     worker.postMessage({
       type: "configure",
@@ -76,7 +78,7 @@
   function setGameReady() {
     if (gameReady) return;
     gameReady = true;
-    report("GAME_READY", { line: "Godot scene entered _ready; watchdog active" });
+    report("GAME_READY", { line: "watchdog_version=qzdiag-dual-v4; Godot scene ready" });
     if (worker) worker.postMessage({ type: "game_ready" });
     if (pulseTimer === null) {
       pulseTimer = window.setInterval(function () {
@@ -99,7 +101,7 @@
     }
   }
 
-  function gameTick() {
+  function gameTick(tickNo, fps) {
     if (!worker || document.hidden) return;
     const memory = performance.memory ? {
       used_bytes: performance.memory.usedJSHeapSize,
@@ -109,6 +111,8 @@
     worker.postMessage({
       type: "godot_tick",
       at: Date.now(),
+      tick_no: Number(tickNo) || 0,
+      fps: Number(fps) || 0,
       diagnostics: { memory: memory, visibility: document.visibilityState }
     });
   }
@@ -207,6 +211,7 @@
   report("BROWSER_BOOT", {
     user_agent: navigator.userAgent,
     viewport: [window.innerWidth, window.innerHeight],
-    hardware_concurrency: navigator.hardwareConcurrency || null
+    hardware_concurrency: navigator.hardwareConcurrency || null,
+    line: "watchdog_version=qzdiag-dual-v4; browser_boot"
   });
 })();

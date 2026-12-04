@@ -61,6 +61,7 @@ message({
 });
 message({ type: "game_ready" });
 assert.ok(eventTypes().includes("WATCHDOG_READY"));
+assert.match(lastEvent("WATCHDOG_READY").payload.line, /watchdog_version=qzdiag-dual-v4/);
 
 /* Browser JS is alive, but Godot stops sending _process() ticks. */
 now += 5000;
@@ -70,6 +71,7 @@ intervalHandler();
 assert.ok(eventTypes().includes("GODOT_LOOP_STALLED"));
 assert.ok(!eventTypes().includes("MAIN_THREAD_STALLED"));
 assert.match(lastEvent("GODOT_LOOP_STALLED").payload.line, /godot_loop_stalled=true/);
+assert.equal(lastEvent("GODOT_LOOP_STALLED").payload.threshold_ms, 4000);
 
 /* Worker keeps reporting while the Godot process is stalled. */
 now += 5000;

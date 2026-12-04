@@ -669,7 +669,7 @@ jobs:
 
           html_path = Path("quarantine_zone/build/web/index.html")
           html = html_path.read_text(encoding="utf-8")
-          script_tag = '<script src="remote_watchdog.js"></script>'
+          script_tag = '<script src="remote_watchdog.js?v=qzdiag-dual-v4"></script>'
           if script_tag not in html:
               match = re.search(r"</head\s*>", html, flags=re.IGNORECASE)
               if not match:
