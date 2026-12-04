@@ -1201,7 +1201,8 @@ func _run_chapter_flow_test() -> void:
 	print("KNIFE_MELEE_TEST_OK: close frontal attack deals 7 damage, has no ammo cost and respects melee range")
 	print("MOVEMENT_TEST_OK: smooth walk %.2fm/s -> sprint %.2fm/s -> idle %.2fm/s; correct walk/run clips" % [walk_speed, run_speed, stopped_speed])
 
-	# Verify browser input paths, then prove a shot actually damages a visible enemy.
+	# Verify the unhandled world-click path, then prove a shot actually fires.
+	# GUI controls consume their click before this handler is reached.
 	player.set("fire_cooldown", 0.0)
 	var initial_ammo := int(player.get("ammo"))
 	var initial_shots := int(player.get("shots_fired"))
@@ -1209,7 +1210,7 @@ func _run_chapter_flow_test() -> void:
 	var left_click := InputEventMouseButton.new()
 	left_click.button_index = MOUSE_BUTTON_LEFT
 	left_click.pressed = true
-	game.call("_input", left_click)
+	player.call("_unhandled_input", left_click)
 	if int(player.get("ammo")) != initial_ammo - 1 or int(player.get("shots_fired")) != initial_shots + 1:
 		push_error("SHOOTING TEST FAILED: left click did not trigger exactly one real shot")
 		quit(1)
