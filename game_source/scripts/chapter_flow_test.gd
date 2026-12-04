@@ -1510,10 +1510,16 @@ func _run_chapter_flow_test() -> void:
 	await physics_frame
 	var clear_combat_line := bool(chapter_two_game.call("_autopilot_has_clear_shot", line_test_enemy))
 	chapter_two_game.call("_autopilot_set_aim", line_test_enemy)
-	var test_aim_point := line_test_enemy.global_position + Vector3.UP * 0.95
-	var center_ray_origin := chapter_two_game.get("camera").global_position
-	var center_ray := chapter_two_game.get("camera").project_ray_normal(get_viewport().get_visible_rect().size * 0.5)
-	var aim_alignment := center_ray.dot((test_aim_point - center_ray_origin).normalized())
+	var test_aim_point: Vector3 = line_test_enemy.global_position + Vector3.UP * 0.95
+	var test_camera := chapter_two_game.get("camera") as Camera3D
+	if not is_instance_valid(test_camera):
+		push_error("AUTOPILOT_COMBAT_TEST_FAILED: camera is missing during aim verification")
+		quit(1)
+		return
+	var center_ray_origin: Vector3 = test_camera.global_position
+	var viewport_size: Vector2 = test_camera.get_viewport().get_visible_rect().size
+	var center_ray: Vector3 = test_camera.project_ray_normal(viewport_size * 0.5)
+	var aim_alignment: float = center_ray.dot((test_aim_point - center_ray_origin).normalized())
 	if not clear_combat_line or aim_alignment < 0.999:
 		push_error("AUTOPILOT_COMBAT_TEST_FAILED: visible enemy must be detected and camera must aim at it before firing (line=%s alignment=%.4f)" % [str(clear_combat_line), aim_alignment])
 		quit(1)
