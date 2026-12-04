@@ -518,7 +518,7 @@ func _autopilot_has_clear_shot(enemy: Node3D) -> bool:
 	var exclusions: Array[RID] = [player.get_rid()]
 	var space := get_world_3d().direct_space_state
 	for height in [0.95, 1.42]:
-		var target_point := enemy.global_position + Vector3.UP * height
+		var target_point: Vector3 = enemy.global_position + Vector3.UP * height
 		var query := PhysicsRayQueryParameters3D.create(origin, target_point, player.collision_mask, exclusions)
 		query.collide_with_areas = false
 		var hit := space.intersect_ray(query)

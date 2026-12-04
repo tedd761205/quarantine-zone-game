@@ -1500,9 +1500,9 @@ func _run_chapter_flow_test() -> void:
 		push_error("AUTOPILOT_COMBAT_TEST_FAILED: Chapter 2 test target is missing")
 		quit(1)
 		return
-	var saved_player_position := chapter_two_player.global_position
-	var saved_enemy_position := line_test_enemy.global_position
-	var saved_enemy_physics := line_test_enemy.is_physics_processing()
+	var saved_combat_test_player_position := chapter_two_player.global_position
+	var saved_combat_test_enemy_position := line_test_enemy.global_position
+	var saved_combat_test_enemy_physics := line_test_enemy.is_physics_processing()
 	line_test_enemy.set_physics_process(false)
 	chapter_two_player.global_position = Vector3(0.0, 0.05, 0.0)
 	line_test_enemy.global_position = Vector3(0.0, 0.05, -7.0)
@@ -1518,9 +1518,9 @@ func _run_chapter_flow_test() -> void:
 		push_error("AUTOPILOT_COMBAT_TEST_FAILED: visible enemy must be detected and camera must aim at it before firing (line=%s alignment=%.4f)" % [str(clear_combat_line), aim_alignment])
 		quit(1)
 		return
-	chapter_two_player.global_position = saved_player_position
-	line_test_enemy.global_position = saved_enemy_position
-	line_test_enemy.set_physics_process(saved_enemy_physics)
+	chapter_two_player.global_position = saved_combat_test_player_position
+	line_test_enemy.global_position = saved_combat_test_enemy_position
+	line_test_enemy.set_physics_process(saved_combat_test_enemy_physics)
 	chapter_two_game.set("autopilot_combat_target", null)
 	print("AUTOPILOT_COMBAT_TEST_OK: visible enemies are shootable immediately and camera aim is aligned before the shot")
 
