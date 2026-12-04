@@ -1292,7 +1292,7 @@ func _draw() -> void:
 		var alpha := clampf(hit_marker_timer / 0.24, 0.0, 1.0)
 		var marker_color := Color(1.0, 0.78, 0.20, alpha) if hit_marker_headshot else Color(1.0, 0.30, 0.22, alpha)
 		for marker_offset in [Vector2(-14, -14), Vector2(14, -14), Vector2(-14, 14), Vector2(14, 14)]:
-			var scaled_offset := marker_offset * s
+			var scaled_offset: Vector2 = marker_offset * s
 			var inward := Vector2(5.0 if marker_offset.x < 0.0 else -5.0, 5.0 if marker_offset.y < 0.0 else -5.0) * s
 			draw_line(center + scaled_offset, center + scaled_offset + inward, marker_color, 2.8 * s)
 	if not touch_input_layout:
