@@ -7,6 +7,8 @@ const PICKUP_SCRIPT = preload("res://scripts/pickup.gd")
 const PAUSE_INPUT_SCRIPT = preload("res://scripts/pause_input.gd")
 const AUTOPILOT_DECISION_INTERVAL := 0.10
 const AUTOPILOT_TRACE_LIMIT := 500
+const BROWSER_MAX_ACTIVE_POINT_LIGHTS := 3
+const BROWSER_LIGHT_REFRESH_INTERVAL := 0.45
 
 var player: CharacterBody3D
 var camera: Camera3D
@@ -44,6 +46,7 @@ var boss_reward_position: Vector3 = Vector3.ZERO
 var chapter_pulse_rifle_pickup: Node3D
 var chapter_acid_guard_pickup: Node3D
 var architecture_material_cache: Dictionary = {}
+var browser_light_budget_timer: float = 0.0
 var autopilot_enabled: bool = false
 var autopilot_action_timer: float = 0.0
 var autopilot_transition_timer: float = 0.0
@@ -80,6 +83,74 @@ var autopilot_trace_last_direct_blocked: bool = false
 var autopilot_trace_last_target_id: int = 0
 var autopilot_trace_last_objective: String = ""
 
+func _is_browser_runtime() -> bool:
+	return OS.has_feature("web") or bool(get_tree().get_meta("quarantine_force_browser_profile", false))
+
+
+func _apply_browser_render_profile() -> void:
+	if not _is_browser_runtime():
+		return
+	# The WebGL 2 renderer has a tighter GPU budget than native desktop.
+	# Keep the global hospital lighting, but remove expensive post effects and
+	# large dynamic shadow maps from the browser-only build.
+	var world_environment := find_child("WorldEnvironment", true, false) as WorldEnvironment
+	if is_instance_valid(world_environment) and is_instance_valid(world_environment.environment):
+		world_environment.environment.glow_enabled = false
+		world_environment.environment.fog_enabled = false
+		world_environment.environment.ambient_light_energy = maxf(world_environment.environment.ambient_light_energy, 1.28)
+	for node in find_children("*", "DirectionalLight3D", true, false):
+		var sun := node as DirectionalLight3D
+		if is_instance_valid(sun):
+			sun.shadow_enabled = false
+	for node in get_tree().get_nodes_in_group("emergency_lights"):
+		var point_light := node as OmniLight3D
+		if is_instance_valid(point_light):
+			point_light.visible = false
+	Engine.max_fps = 60
+	browser_light_budget_timer = BROWSER_LIGHT_REFRESH_INTERVAL
+	var active_lights := _update_browser_light_budget(0.0, true)
+	print("[BROWSER_RENDER_PROFILE] glow=false fog=false directional_shadows=false active_point_lights=%d/%d max_fps=60" % [
+		active_lights, get_tree().get_nodes_in_group("emergency_lights").size()
+	])
+
+
+func _update_browser_light_budget(delta: float, force: bool = false) -> int:
+	if not _is_browser_runtime() or not is_instance_valid(player):
+		return 0
+	browser_light_budget_timer += delta
+	if not force and browser_light_budget_timer < BROWSER_LIGHT_REFRESH_INTERVAL:
+		var already_visible := 0
+		for node in get_tree().get_nodes_in_group("emergency_lights"):
+			var existing_light := node as OmniLight3D
+			if is_instance_valid(existing_light) and existing_light.visible:
+				already_visible += 1
+		return already_visible
+	browser_light_budget_timer = 0.0
+
+	var candidates: Array[Dictionary] = []
+	for node in get_tree().get_nodes_in_group("emergency_lights"):
+		var point_light := node as OmniLight3D
+		if not is_instance_valid(point_light):
+			continue
+		candidates.append({
+			"node": point_light,
+			"distance_squared": point_light.global_position.distance_squared_to(player.global_position)
+		})
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["distance_squared"]) < float(b["distance_squared"])
+	)
+
+	var active_count := 0
+	for index in range(candidates.size()):
+		var point_light := candidates[index]["node"] as OmniLight3D
+		var distance_squared := float(candidates[index]["distance_squared"])
+		var should_be_visible := index < BROWSER_MAX_ACTIVE_POINT_LIGHTS and distance_squared <= 18.0 * 18.0
+		point_light.visible = should_be_visible
+		if should_be_visible:
+			active_count += 1
+	return active_count
+
+
 func _ready() -> void:
 	chapter_id = clampi(int(get_tree().get_meta("quarantine_chapter", 1)), 1, 2)
 	chapter_boss_title = "病房統領" if chapter_id == 1 else "實驗體 Ω"
@@ -98,6 +169,8 @@ func _ready() -> void:
 	_spawn_story_items()
 	_spawn_exit()
 	_spawn_hud()
+	if _is_browser_runtime():
+		_apply_browser_render_profile()
 	_update_hud()
 	if chapter_id == 1:
 		_set_feedback("任務開始：先沿走廊前進；到入口時依導航提示按 A／D 側移進房間，靠近發光道具按 E", 6.5)
@@ -131,6 +204,8 @@ func _process(_delta: float) -> void:
 		else:
 			camera.look_at(camera_look_target, Vector3.UP)
 
+	if _is_browser_runtime():
+		_update_browser_light_budget(_delta)
 	_update_autopilot(_delta)
 	autopilot_navigation_hint_accumulator += _delta
 	if autopilot_navigation_hint_accumulator >= 0.10:
@@ -2203,6 +2278,7 @@ func _make_room_sign(text_value: String, position: Vector3, color: Color) -> voi
 func _add_point_light(position: Vector3, color: Color, energy: float, light_range: float) -> void:
 	var light := OmniLight3D.new()
 	light.position = position
+	light.visible = not _is_browser_runtime()
 	light.add_to_group("emergency_lights")
 	light.light_color = color
 	light.light_energy = energy * 1.24
@@ -2277,7 +2353,7 @@ func _get_architecture_material(material_kind: String) -> StandardMaterial3D:
 	material.roughness_texture = load("res://assets/architecture/%s_roughness.jpg" % texture_stem) as Texture2D
 	material.metallic = metallic_value
 	material.uv1_scale = uv_scale
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if _is_browser_runtime() else BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	if material.albedo_texture == null or material.normal_texture == null or material.roughness_texture == null:
 		push_error("ARCHITECTURE_TEXTURE_MISSING: %s" % material_kind)
 	architecture_material_cache[material_kind] = material

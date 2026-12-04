@@ -54,6 +54,48 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 	print("HOSPITAL_SCENE_DRESSING_TEST_OK: %d grouped environmental set pieces are present" % chapter_one_details.size())
+
+	# Browser-only render profile regression: keep WebGL load bounded without
+	# changing the native desktop profile.
+	var browser_world_environment := game.find_child("WorldEnvironment", true, false) as WorldEnvironment
+	var browser_environment := browser_world_environment.environment if is_instance_valid(browser_world_environment) else null
+	var saved_browser_glow := browser_environment.glow_enabled if is_instance_valid(browser_environment) else false
+	var saved_browser_fog := browser_environment.fog_enabled if is_instance_valid(browser_environment) else false
+	var saved_browser_ambient := browser_environment.ambient_light_energy if is_instance_valid(browser_environment) else 1.0
+	var saved_browser_max_fps := Engine.max_fps
+	var browser_sun_nodes := game.find_children("*", "DirectionalLight3D", true, false)
+	var saved_browser_sun_shadows: Array[bool] = []
+	for sun_node in browser_sun_nodes:
+		saved_browser_sun_shadows.append((sun_node as DirectionalLight3D).shadow_enabled)
+	var browser_light_nodes := get_nodes_in_group("emergency_lights")
+	var saved_browser_light_visibility: Array[bool] = []
+	for point_node in browser_light_nodes:
+		saved_browser_light_visibility.append((point_node as OmniLight3D).visible)
+	set_meta("quarantine_force_browser_profile", true)
+	game.call("_apply_browser_render_profile")
+	var visible_browser_lights := 0
+	for point_node in browser_light_nodes:
+		if (point_node as OmniLight3D).visible:
+			visible_browser_lights += 1
+	var browser_profile_valid := is_instance_valid(browser_environment) and not browser_environment.glow_enabled and not browser_environment.fog_enabled and Engine.max_fps == 60 and visible_browser_lights <= 3
+	for sun_node in browser_sun_nodes:
+		browser_profile_valid = browser_profile_valid and not (sun_node as DirectionalLight3D).shadow_enabled
+	if not browser_profile_valid:
+		push_error("BROWSER_RENDER_PROFILE_TEST_FAILED: Web quality limits were not applied consistently")
+		quit(1)
+		return
+	print("BROWSER_RENDER_PROFILE_TEST_OK: glow/fog/sun shadows disabled, point lights capped at %d, 60 FPS cap" % visible_browser_lights)
+	if is_instance_valid(browser_environment):
+		browser_environment.glow_enabled = saved_browser_glow
+		browser_environment.fog_enabled = saved_browser_fog
+		browser_environment.ambient_light_energy = saved_browser_ambient
+	for index in range(browser_sun_nodes.size()):
+		(browser_sun_nodes[index] as DirectionalLight3D).shadow_enabled = saved_browser_sun_shadows[index]
+	for index in range(browser_light_nodes.size()):
+		(browser_light_nodes[index] as OmniLight3D).visible = saved_browser_light_visibility[index]
+	Engine.max_fps = saved_browser_max_fps
+	set_meta("quarantine_force_browser_profile", false)
+
 	var hud_control := game.get("hud") as Control
 	var player_hud := hud_control
 	if not is_instance_valid(player_hud) or player_hud.get_method_list().is_empty():
