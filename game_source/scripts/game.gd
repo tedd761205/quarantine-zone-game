@@ -66,6 +66,8 @@ var autopilot_last_goal_distance: float = INF
 var autopilot_progress_duration: float = 0.0
 var autopilot_combat_target: Node3D
 var autopilot_combat_strafe_timer: float = 0.0
+var autopilot_route_signature: String = ""
+var autopilot_route_waypoint_index: int = -1
 var autopilot_combat_strafe_sign: float = 1.0
 var autopilot_decision_accumulator: float = 0.0
 var autopilot_navigation_hint_accumulator: float = 0.0
@@ -358,6 +360,8 @@ func _start_autopilot_runtime() -> void:
 	autopilot_progress_duration = 0.0
 	autopilot_combat_target = null
 	autopilot_combat_strafe_timer = 0.0
+	autopilot_route_signature = ""
+	autopilot_route_waypoint_index = -1
 	autopilot_combat_strafe_sign = 1.0
 	autopilot_action_timer = 0.0
 	autopilot_transition_timer = 0.0
@@ -635,6 +639,10 @@ func _autopilot_has_clear_shot(enemy: Node3D) -> bool:
 func _autopilot_attack_enemy(target: Node3D, delta: float) -> void:
 	if not is_instance_valid(target) or not is_instance_valid(player):
 		return
+	# Keep one live target across decision ticks. _autopilot_nearest_enemy()
+	# applies a small challenger threshold so nearby enemies do not make the
+	# survivor flick its aim and movement direction every few frames.
+	autopilot_combat_target = target
 	var target_instance_id := target.get_instance_id()
 	if target_instance_id != autopilot_trace_last_target_id:
 		autopilot_trace_last_target_id = target_instance_id
@@ -703,7 +711,8 @@ func _autopilot_combat_strafe(target: Node3D, delta: float) -> void:
 	autopilot_combat_strafe_timer = maxf(0.0, autopilot_combat_strafe_timer - delta)
 	if autopilot_combat_strafe_timer <= 0.0:
 		autopilot_combat_strafe_sign *= -1.0
-		autopilot_combat_strafe_timer = randf_range(0.62, 0.92)
+		# Hold a flank for a little longer instead of twitching left/right.
+		autopilot_combat_strafe_timer = randf_range(1.35, 1.85)
 	var movement_direction := offset.normalized() if distance < 3.6 else Vector3(-offset.z, 0.0, offset.x).normalized() * autopilot_combat_strafe_sign
 	var candidate_position := player.global_position + movement_direction * 1.25
 	if _autopilot_segment_is_blocked(player.global_position, candidate_position):
@@ -754,6 +763,23 @@ func _autopilot_nearest_enemy() -> Node3D:
 		if score < best_score:
 			best_score = score
 			best_enemy = enemy
+
+	# Hysteresis: keep the current visible target unless another enemy is
+	# materially closer, is actively winding up an attack, or is the chapter boss.
+	# This avoids rapidly swapping between similarly distant infected.
+	var locked := autopilot_combat_target as Node3D
+	if is_instance_valid(locked) and not bool(locked.get("is_dying")) and int(locked.get("health")) > 0:
+		var locked_distance := player.global_position.distance_to(locked.global_position)
+		if locked_distance <= 20.0 and _autopilot_has_clear_shot(locked):
+			if not is_instance_valid(best_enemy) or best_enemy == locked:
+				return locked
+			var challenger_distance := player.global_position.distance_to(best_enemy.global_position)
+			var locked_winding_up := float(locked.get("attack_windup")) > 0.0 or float(locked.get("boss_charge_timer")) > 0.0
+			var challenger_winding_up := float(best_enemy.get("attack_windup")) > 0.0 or float(best_enemy.get("boss_charge_timer")) > 0.0
+			var boss_priority := bool(best_enemy.get("is_boss")) and not bool(locked.get("is_boss"))
+			var challenger_is_materially_closer := challenger_distance + 3.5 < locked_distance
+			if not boss_priority and not (challenger_winding_up and not locked_winding_up) and not challenger_is_materially_closer:
+				return locked
 	return best_enemy
 
 func _get_autopilot_route_waypoint(current_position: Vector3, destination: Vector3) -> Vector3:
@@ -1457,36 +1483,55 @@ func _route_navigation_target(final_position: Vector3, final_label: String, rout
 
 	var player_flat := Vector2(player.global_position.x, player.global_position.z)
 	var final_flat := Vector2(final_position.x, final_position.z)
-	# If the player is already close enough to interact, never route them away
-	# from the objective just because they entered the room from another side.
-	if player_flat.distance_to(final_flat) <= 3.1 or route_points.is_empty():
+	# Direct objectives invalidate any previous multi-waypoint route.
+	if route_points.is_empty():
+		autopilot_route_signature = ""
+		autopilot_route_waypoint_index = -1
 		return {"position": final_position, "label": final_label}
 
-	# Choose the nearest doorway waypoint. This is important for multi-door
-	# routes: after reaching the first doorway, the next one must become active
-	# rather than sending the player back to the first doorway again.
-	var nearest_waypoint_index := -1
-	var nearest_waypoint_distance := INF
-	for index in range(route_points.size()):
-		var route_point: Dictionary = route_points[index]
-		var waypoint: Vector3 = route_point["position"]
-		var waypoint_flat := Vector2(waypoint.x, waypoint.z)
-		var waypoint_distance := player_flat.distance_to(waypoint_flat)
-		if waypoint_distance < nearest_waypoint_distance:
-			nearest_waypoint_distance = waypoint_distance
-			nearest_waypoint_index = index
+	# Route progress is stateful. Re-selecting the nearest waypoint every frame
+	# caused a ping-pong loop: a small combat strafe moved the survivor outside
+	# the first waypoint radius, so navigation sent them backwards again.
+	var route_signature := "%s|%.2f,%.2f|%d" % [final_label, final_flat.x, final_flat.y, route_points.size()]
+	for route_point in route_points:
+		var signature_position: Vector3 = route_point["position"]
+		route_signature += "|%.2f,%.2f" % [signature_position.x, signature_position.z]
 
-	if nearest_waypoint_index >= 0:
-		var target_waypoint_index := nearest_waypoint_index
+	if route_signature != autopilot_route_signature:
+		autopilot_route_signature = route_signature
+		autopilot_route_waypoint_index = 0
+		# On a fresh route, start at the closest sensible waypoint. This also
+		# supports entering a room from the far side or resuming mid-campaign.
+		var nearest_waypoint_distance := INF
+		var nearest_waypoint_index := 0
+		for index in range(route_points.size()):
+			var route_point: Dictionary = route_points[index]
+			var waypoint: Vector3 = route_point["position"]
+			var waypoint_distance := player_flat.distance_to(Vector2(waypoint.x, waypoint.z))
+			if waypoint_distance < nearest_waypoint_distance:
+				nearest_waypoint_distance = waypoint_distance
+				nearest_waypoint_index = index
+		autopilot_route_waypoint_index = nearest_waypoint_index
 		if nearest_waypoint_distance <= 1.8:
-			target_waypoint_index += 1
-		if target_waypoint_index < route_points.size():
-			var next_route_point: Dictionary = route_points[target_waypoint_index]
-			var next_waypoint: Vector3 = next_route_point["position"]
-			return {
-				"position": next_waypoint,
-				"label": "%s → %s" % [String(next_route_point["label"]), final_label]
-			}
+			autopilot_route_waypoint_index += 1
+
+	# Advance monotonically. Once a waypoint is reached, combat movement may
+	# briefly carry the player away from it but must never reactivate it.
+	while autopilot_route_waypoint_index < route_points.size():
+		var active_route_point: Dictionary = route_points[autopilot_route_waypoint_index]
+		var active_waypoint: Vector3 = active_route_point["position"]
+		var active_distance := player_flat.distance_to(Vector2(active_waypoint.x, active_waypoint.z))
+		if active_distance > 1.8:
+			break
+		autopilot_route_waypoint_index += 1
+
+	if autopilot_route_waypoint_index < route_points.size():
+		var next_route_point: Dictionary = route_points[autopilot_route_waypoint_index]
+		var next_waypoint: Vector3 = next_route_point["position"]
+		return {
+			"position": next_waypoint,
+			"label": "%s → %s" % [String(next_route_point["label"]), final_label]
+		}
 	return {"position": final_position, "label": final_label}
 
 

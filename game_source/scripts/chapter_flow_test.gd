@@ -479,6 +479,19 @@ func _run_chapter_flow_test() -> void:
 		push_error("NAVIGATION_ROUTE_TEST_FAILED: Chapter 1 route must turn left through the TRIAGE doorway")
 		quit(1)
 		return
+	# Once the corridor waypoint has been reached, a small lateral combat dodge
+	# must not make navigation send the survivor back to the corridor center.
+	player.global_position = Vector3(-1.60, 0.05, 7.5)
+	var doorway_after_first_dodge: Dictionary = game.call("_get_navigation_target")
+	player.global_position = Vector3(-2.20, 0.05, 7.5)
+	var doorway_after_second_dodge: Dictionary = game.call("_get_navigation_target")
+	var doorway_after_second_dodge_position: Vector3 = doorway_after_second_dodge.get("position", Vector3.ZERO)
+	if Vector2(doorway_after_first_dodge.get("position", Vector3.ZERO).x, doorway_after_first_dodge.get("position", Vector3.ZERO).z).distance_to(Vector2(-5.4, 7.5)) > 0.05 or Vector2(doorway_after_second_dodge_position.x, doorway_after_second_dodge_position.z).distance_to(Vector2(-5.4, 7.5)) > 0.05:
+		push_error("NAVIGATION_ROUTE_PROGRESS_TEST_FAILED: a small combat strafe must not reactivate the previous corridor waypoint")
+		quit(1)
+		return
+	player.global_position = Vector3(0.0, 0.05, 7.5)
+	print("NAVIGATION_ROUTE_PROGRESS_TEST_OK: doorway waypoint progress remains monotonic after lateral combat movement")
 	game.call("_update_navigation_hint")
 	if not navigation_label.text.contains("A / 搖桿左移"):
 		push_error("NAVIGATION_INPUT_HINT_TEST_FAILED: left room entrance must explicitly show the A/joystick-left control")
