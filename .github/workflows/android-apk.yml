@@ -616,6 +616,25 @@ jobs:
             exit 1
           fi
 
+      - name: Verify remote telemetry API and database
+        shell: bash
+        env:
+          TELEMETRY_URL: https://br-floral-sky-bi7zhi5x-qztelemetry.compute.c-5.ap-southeast-1.aws.neon.tech
+          TELEMETRY_CLIENT_KEY: qz-telemetry-public-ingest-v1
+        run: |
+          set -euo pipefail
+          health="$(curl --retry 4 --retry-all-errors --retry-delay 2 --connect-timeout 10 --max-time 35 --fail --silent --show-error "${TELEMETRY_URL}/health")"
+          echo "Telemetry health: ${health}"
+          echo "${health}" | grep -q '"database":"connected"'
+          payload=$(printf '{"session_id":"ci-%s-%s","events":[{"sequence_no":1,"event_type":"CI_SMOKE","client_elapsed_ms":1,"payload":{"line":"GitHub Actions telemetry write test","chapter":1}}]}' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT")
+          response="$(curl --retry 4 --retry-all-errors --retry-delay 2 --connect-timeout 10 --max-time 35 --fail --silent --show-error \
+            -H 'Origin: https://tedd761205.github.io' \
+            -H 'Content-Type: application/json' \
+            -H "X-Telemetry-Key: ${TELEMETRY_CLIENT_KEY}" \
+            --data "${payload}" "${TELEMETRY_URL}/ingest")"
+          echo "Telemetry write: ${response}"
+          echo "${response}" | grep -q '"ok":true'
+          echo "${response}" | grep -q '"inserted":1'
       - name: Verify complete chapter progression
         timeout-minutes: 2
         working-directory: quarantine_zone
