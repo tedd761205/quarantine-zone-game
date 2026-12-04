@@ -87,21 +87,36 @@
             limit_bytes: performance.memory.jsHeapSizeLimit
           } : {};
           worker.postMessage({
-            type: "pulse",
+            type: "browser_pulse",
             at: Date.now(),
             diagnostics: { memory: memory, visibility: document.visibilityState }
           });
         }
       }, 1000);
       if (worker && !document.hidden) {
-        worker.postMessage({ type: "pulse", at: Date.now() });
+        worker.postMessage({ type: "browser_pulse", at: Date.now() });
       }
     }
+  }
+
+  function gameTick() {
+    if (!worker || document.hidden) return;
+    const memory = performance.memory ? {
+      used_bytes: performance.memory.usedJSHeapSize,
+      total_bytes: performance.memory.totalJSHeapSize,
+      limit_bytes: performance.memory.jsHeapSizeLimit
+    } : {};
+    worker.postMessage({
+      type: "godot_tick",
+      at: Date.now(),
+      diagnostics: { memory: memory, visibility: document.visibilityState }
+    });
   }
 
   window.QZDiag = {
     getSessionId: function () { return sessionId; },
     setGameReady: setGameReady,
+    gameTick: gameTick,
     report: report
   };
 
@@ -111,7 +126,11 @@
       filename: event.filename || (event.target && (event.target.src || event.target.href)) || "",
       lineno: event.lineno || 0,
       colno: event.colno || 0,
-      stack: event.error && event.error.stack ? String(event.error.stack).slice(0, 1800) : ""
+      stack: event.error && event.error.stack ? String(event.error.stack).slice(0, 1800) : "",
+      line: "browser_error=" + String(event.message || "resource_or_script_error") +
+        "; file=" + String(event.filename || (event.target && (event.target.src || event.target.href)) || "unknown") +
+        "; line=" + String(event.lineno || 0) +
+        "; column=" + String(event.colno || 0)
     });
   }, true);
 
@@ -119,7 +138,8 @@
     const reason = event.reason;
     report("UNHANDLED_REJECTION", {
       message: reason && reason.message ? String(reason.message) : String(reason),
-      stack: reason && reason.stack ? String(reason.stack).slice(0, 1800) : ""
+      stack: reason && reason.stack ? String(reason.stack).slice(0, 1800) : "",
+      line: "unhandled_rejection=" + String(reason && reason.message ? reason.message : reason).slice(0, 500)
     });
   });
 
@@ -144,7 +164,10 @@
           report("BROWSER_LONG_TASK", {
             duration_ms: Math.round(entry.duration * 10) / 10,
             start_time_ms: Math.round(entry.startTime),
-            name: entry.name || "unknown"
+            name: entry.name || "unknown",
+            line: "browser_long_task_ms=" + Math.round(entry.duration * 10) / 10 +
+              "; start_ms=" + Math.round(entry.startTime) +
+              "; name=" + String(entry.name || "unknown")
           });
         });
       });
@@ -163,12 +186,14 @@
 
   document.addEventListener("webglcontextlost", function (event) {
     report("WEBGL_CONTEXT_LOST", {
-      target: event.target && event.target.tagName ? event.target.tagName : "unknown"
+      target: event.target && event.target.tagName ? event.target.tagName : "unknown",
+      line: "webgl_context_lost"
     });
   }, true);
   document.addEventListener("webglcontextrestored", function (event) {
     report("WEBGL_CONTEXT_RESTORED", {
-      target: event.target && event.target.tagName ? event.target.tagName : "unknown"
+      target: event.target && event.target.tagName ? event.target.tagName : "unknown",
+      line: "webgl_context_restored"
     });
   }, true);
 

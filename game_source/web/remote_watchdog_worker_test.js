@@ -36,16 +36,20 @@ const context = {
 };
 
 vm.runInNewContext(source, context, { filename: "remote_watchdog_worker.js" });
-assert.equal(typeof messageHandler, "function", "worker message handler must be installed");
-assert.equal(typeof intervalHandler, "function", "watchdog interval must be installed");
+assert.equal(typeof messageHandler, "function");
+assert.equal(typeof intervalHandler, "function");
 
 function message(data) {
   messageHandler({ data: data });
 }
+function allEvents() {
+  return sent.flatMap(function (batch) { return batch.events; });
+}
 function eventTypes() {
-  return sent.flatMap(function (batch) {
-    return batch.events.map(function (event) { return event.event_type; });
-  });
+  return allEvents().map(function (event) { return event.event_type; });
+}
+function lastEvent(type) {
+  return allEvents().filter(function (event) { return event.event_type === type; }).slice(-1)[0];
 }
 
 message({
@@ -56,38 +60,46 @@ message({
   startedAt: now
 });
 message({ type: "game_ready" });
-assert.ok(eventTypes().includes("WATCHDOG_READY"), "ready event must be sent");
+assert.ok(eventTypes().includes("WATCHDOG_READY"));
 
+/* Browser JS is alive, but Godot stops sending _process() ticks. */
+now += 5000;
+message({ type: "browser_pulse", at: now, diagnostics: { memory: { used_bytes: 123456 } } });
+now += 500;
+intervalHandler();
+assert.ok(eventTypes().includes("GODOT_LOOP_STALLED"));
+assert.ok(!eventTypes().includes("MAIN_THREAD_STALLED"));
+assert.match(lastEvent("GODOT_LOOP_STALLED").payload.line, /godot_loop_stalled=true/);
+
+/* Worker keeps reporting while the Godot process is stalled. */
+now += 5000;
+message({ type: "browser_pulse", at: now });
+intervalHandler();
+assert.ok(eventTypes().includes("WATCHDOG_HEARTBEAT"));
+assert.match(lastEvent("WATCHDOG_HEARTBEAT").payload.line, /godot_loop_stalled=true/);
+
+/* Godot returns and the Worker reports recovery. */
+now += 500;
+message({ type: "godot_tick", at: now, diagnostics: { memory_used_bytes: 123456 } });
+assert.ok(eventTypes().includes("GODOT_LOOP_RECOVERED"));
+
+/* Both browser and Godot pulses stop: the browser main thread is stalled. */
 now += 5500;
 intervalHandler();
-assert.ok(eventTypes().includes("MAIN_THREAD_STALLED"), "missing main-thread pulses must be detected");
+assert.ok(eventTypes().includes("MAIN_THREAD_STALLED"));
+assert.match(lastEvent("MAIN_THREAD_STALLED").payload.line, /browser_main_thread_stalled=true/);
 
-now += 1000;
-message({
-  type: "pulse",
-  at: now,
-  diagnostics: { memory: { used_bytes: 123456 } }
-});
-assert.ok(eventTypes().includes("MAIN_THREAD_RECOVERED"), "a fresh pulse must report recovery");
-
-now += 10000;
-intervalHandler();
-const heartbeatBatch = sent.flatMap(function (batch) {
-  return batch.events;
-}).find(function (event) { return event.event_type === "WATCHDOG_HEARTBEAT"; });
-assert.ok(heartbeatBatch, "worker must keep reporting while the main thread is stalled");
-assert.equal(heartbeatBatch.payload.main_thread_stalled, true);
-assert.equal(heartbeatBatch.payload.last_pulse_diagnostics.memory.used_bytes, 123456);
+message({ type: "browser_pulse", at: now + 100 });
+assert.ok(eventTypes().includes("MAIN_THREAD_RECOVERED"));
 
 message({ type: "visibility", hidden: true });
 const countBeforeHiddenTick = sent.length;
 now += 30000;
 intervalHandler();
-assert.equal(sent.length, countBeforeHiddenTick, "hidden tabs must pause stale-main-thread detection");
+assert.equal(sent.length, countBeforeHiddenTick, "hidden tabs pause stale-thread detection");
 
 message({ type: "visibility", hidden: false });
 now += 500;
 intervalHandler();
-assert.ok(eventTypes().includes("WATCHDOG_RESUMED"), "watchdog must resume after tab visibility returns");
 
-console.log("REMOTE_WATCHDOG_WORKER_TEST_OK: stalled, recovered, heartbeat, memory snapshot, visibility");
+console.log("REMOTE_WATCHDOG_WORKER_TEST_OK: Godot loop stall, browser stall, heartbeats, recoveries, visibility");

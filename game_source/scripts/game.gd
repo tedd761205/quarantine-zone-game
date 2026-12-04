@@ -99,6 +99,7 @@ var telemetry_sequence_no: int = 0
 var telemetry_pending_events: Array[Dictionary] = []
 var telemetry_send_accumulator: float = 0.0
 var telemetry_heartbeat_accumulator: float = 0.0
+var telemetry_game_tick_accumulator: float = 0.0
 var telemetry_inflight_count: int = 0
 var telemetry_dropped_events: int = 0
 var telemetry_last_frame_usec: int = 0
@@ -217,6 +218,13 @@ func _ready() -> void:
 		_start_autopilot_runtime()
 
 func _process(_delta: float) -> void:
+	# A real Godot frame pulse is sent separately from the browser's own timer.
+	# The Worker can therefore tell a stopped game loop from a responsive browser.
+	if telemetry_enabled and OS.has_feature("web"):
+		telemetry_game_tick_accumulator += _delta
+		if telemetry_game_tick_accumulator >= 1.0:
+			telemetry_game_tick_accumulator = fmod(telemetry_game_tick_accumulator, 1.0)
+			JavaScriptBridge.eval("window.QZDiag && window.QZDiag.gameTick();", true)
 	_telemetry_process(_delta)
 	if game_paused:
 		return
