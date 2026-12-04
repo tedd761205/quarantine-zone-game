@@ -301,6 +301,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+# The web pipeline validates hallway-to-room waypoint progression before publishing Pages.
   build-and-deploy-web:
     name: Export and publish browser game
     runs-on: ubuntu-latest
