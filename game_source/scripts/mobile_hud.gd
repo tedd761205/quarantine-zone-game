@@ -46,6 +46,12 @@ var autopilot_log_text_edit: TextEdit
 var autopilot_log_refresh_timer: float = 0.0
 var mission_panel: PanelContainer
 var mission_rows: Array[Label] = []
+var desktop_fire_button: Button
+var backpack_button: Button
+var desktop_shortcut_panel: PanelContainer
+var touch_input_layout: bool = false
+var responsive_scale: float = 1.0
+var last_responsive_viewport_size: Vector2 = Vector2.ZERO
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -53,6 +59,7 @@ func _ready() -> void:
 	_apply_ui_font()
 
 	chapter_label = _make_label(Vector2(24.0, 14.0), 15, Color(0.72, 0.77, 0.68))
+	chapter_label.name = "ChapterLabel"
 	chapter_label.text = "QUARANTINE ZONE  /  ZERO WARD"
 	chapter_label.visible = not DisplayServer.is_touchscreen_available()
 	add_child(chapter_label)
@@ -62,7 +69,8 @@ func _ready() -> void:
 	autopilot_button.name = "AutopilotButton"
 	autopilot_button.text = "AUTO DEMO"
 	autopilot_button.tooltip_text = "Start automatic movement and combat on this scene"
-	var touch_layout := DisplayServer.is_touchscreen_available()
+	touch_input_layout = DisplayServer.is_touchscreen_available()
+	var touch_layout := touch_input_layout
 	if touch_layout:
 		autopilot_button.anchor_left = 0.0
 		autopilot_button.anchor_right = 0.0
@@ -111,7 +119,7 @@ func _ready() -> void:
 	if not DisplayServer.is_touchscreen_available():
 		_build_desktop_shortcuts()
 
-		var desktop_fire_button := Button.new()
+		desktop_fire_button = Button.new()
 		_apply_control_font(desktop_fire_button)
 		desktop_fire_button.name = "DesktopFireButton"
 		desktop_fire_button.text = "開火  FIRE  [SPACE]"
@@ -130,25 +138,30 @@ func _ready() -> void:
 		add_child(desktop_fire_button)
 
 	status_label = _make_label(Vector2(24.0, 37.0), 24, Color(0.94, 0.95, 0.88))
+	status_label.name = "StatusLabel"
 	if DisplayServer.is_touchscreen_available():
 		status_label.add_theme_font_size_override("font_size", 16)
 	add_child(status_label)
 
 	objective_label = _make_label(Vector2(24.0, 75.0), 18, Color(0.78, 0.86, 0.82))
+	objective_label.name = "ObjectiveLabel"
 	objective_label.custom_minimum_size = Vector2(650.0, 28.0)
 	add_child(objective_label)
 
 	navigation_label = _make_label(Vector2(24.0, 108.0), 17, Color(0.98, 0.80, 0.48))
 	navigation_label.name = "NavigationLabel"
+	navigation_label.name = "NavigationLabel"
 	navigation_label.custom_minimum_size = Vector2(620.0, 26.0)
 	add_child(navigation_label)
 
 	interaction_label = _make_label(Vector2(24.0, 141.0), 20, Color(1.0, 0.78, 0.38))
+	interaction_label.name = "InteractionLabel"
 	interaction_label.custom_minimum_size = Vector2(600.0, 30.0)
 	interaction_label.visible = false
 	add_child(interaction_label)
 
 	feedback_label = _make_label(Vector2(24.0, 178.0), 17, Color(1.0, 0.72, 0.46))
+	feedback_label.name = "FeedbackLabel"
 	feedback_label.custom_minimum_size = Vector2(620.0, 28.0)
 	add_child(feedback_label)
 	_build_boss_health_panel()
@@ -181,7 +194,7 @@ func _ready() -> void:
 	chapter_next_button.z_index = 120
 	add_child(chapter_next_button)
 
-	var backpack_button := Button.new()
+	backpack_button = Button.new()
 	_apply_control_font(backpack_button)
 	backpack_button.name = "BackpackButton"
 	backpack_button.text = "背包  TAB"
@@ -212,6 +225,8 @@ func _ready() -> void:
 	_build_backpack_panel()
 	_build_pause_overlay()
 	set_process(true)
+	get_viewport().size_changed.connect(_on_viewport_size_changed)
+	_apply_responsive_layout(true)
 
 func _build_autopilot_log_panel(touch_layout: bool) -> void:
 	autopilot_log_button = Button.new()
@@ -559,6 +574,7 @@ func set_mission_progress(chapter: int, has_access_card: bool, has_fuse: bool, g
 
 func _build_desktop_shortcuts() -> void:
 	var panel := PanelContainer.new()
+	desktop_shortcut_panel = panel
 	panel.name = "DesktopShortcutPanel"
 	var viewport_width := get_viewport_rect().size.x
 	if viewport_width < 980.0:
@@ -973,7 +989,136 @@ func set_backpack_data(medkits: int, capacity: int, reserve: int, weapon_name: S
 		backpack_slots[7].text = "防腐蝕模組\n已裝備 ✓" if has_acid_suit else "防腐蝕模組\n尚未取得"
 		backpack_slots[7].disabled = true
 
-func _make_label(position: Vector2, font_size: int, color: Color) -> Label:
+func _on_viewport_size_changed() -> void:
+	_apply_responsive_layout()
+
+
+func _apply_responsive_layout(force: bool = false) -> void:
+	var viewport_size := get_viewport_rect().size
+	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
+		return
+	if not force and last_responsive_viewport_size.distance_to(viewport_size) < 1.0:
+		return
+	last_responsive_viewport_size = viewport_size
+	responsive_scale = clampf(minf(viewport_size.x / 1024.0, viewport_size.y / 576.0), 0.62, 1.12)
+	var s := responsive_scale
+	var margin := 18.0 * s
+	var content_width := maxf(180.0, viewport_size.x - margin * 2.0)
+	if is_instance_valid(chapter_label):
+		chapter_label.position = Vector2(margin, 10.0 * s)
+		chapter_label.add_theme_font_size_override("font_size", maxi(10, roundi(15.0 * s)))
+	if is_instance_valid(status_label):
+		status_label.position = Vector2(margin, 36.0 * s)
+		status_label.size = Vector2(content_width, 30.0 * s)
+		status_label.add_theme_font_size_override("font_size", maxi(13, roundi(24.0 * s)))
+	for item in [
+		{"node": objective_label, "y": 73.0, "height": 30.0, "font": 18},
+		{"node": navigation_label, "y": 106.0, "height": 28.0, "font": 17},
+		{"node": interaction_label, "y": 140.0, "height": 30.0, "font": 20},
+		{"node": feedback_label, "y": 176.0, "height": 30.0, "font": 17}
+	]:
+		var label := item["node"] as Label
+		if is_instance_valid(label):
+			label.position = Vector2(margin, float(item["y"]) * s)
+			label.size = Vector2(content_width, float(item["height"]) * s)
+			label.custom_minimum_size = Vector2(content_width, 22.0 * s)
+			label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			label.add_theme_font_size_override("font_size", maxi(11, roundi(float(item["font"]) * s)))
+	if is_instance_valid(autopilot_button):
+		if touch_input_layout:
+			autopilot_button.anchor_left = 0.0
+			autopilot_button.anchor_right = 0.0
+			autopilot_button.offset_left = 12.0 * s
+			autopilot_button.offset_right = 212.0 * s
+			autopilot_button.offset_top = 12.0 * s
+			autopilot_button.offset_bottom = 60.0 * s
+		else:
+			autopilot_button.anchor_left = 1.0
+			autopilot_button.anchor_right = 1.0
+			autopilot_button.offset_left = -380.0 * s
+			autopilot_button.offset_right = -170.0 * s
+			autopilot_button.offset_top = 96.0 * s
+			autopilot_button.offset_bottom = 144.0 * s
+	if is_instance_valid(autopilot_status_label):
+		autopilot_status_label.offset_left = (-340.0 if touch_input_layout else -430.0) * s
+		autopilot_status_label.offset_right = (-18.0 if touch_input_layout else -170.0) * s
+		autopilot_status_label.offset_top = (64.0 if touch_input_layout else 148.0) * s
+		autopilot_status_label.offset_bottom = (88.0 if touch_input_layout else 172.0) * s
+	if is_instance_valid(autopilot_log_button):
+		autopilot_log_button.offset_left = (-112.0 if touch_input_layout else -160.0) * s
+		autopilot_log_button.offset_right = (-12.0 if touch_input_layout else -22.0) * s
+		autopilot_log_button.offset_top = (12.0 if touch_input_layout else 144.0) * s
+		autopilot_log_button.offset_bottom = (60.0 if touch_input_layout else 184.0) * s
+	if is_instance_valid(desktop_fire_button):
+		desktop_fire_button.offset_left = -190.0 * s
+		desktop_fire_button.offset_right = -24.0 * s
+		desktop_fire_button.offset_top = -104.0 * s
+		desktop_fire_button.offset_bottom = -34.0 * s
+	if is_instance_valid(backpack_button):
+		backpack_button.offset_left = -154.0 * s
+		backpack_button.offset_right = -22.0 * s
+		backpack_button.offset_top = (96.0 if touch_input_layout else 48.0) * s
+		backpack_button.offset_bottom = (136.0 if touch_input_layout else 88.0) * s
+	if is_instance_valid(pause_button):
+		pause_button.offset_left = -154.0 * s
+		pause_button.offset_right = -22.0 * s
+		pause_button.offset_top = (144.0 if touch_input_layout else 96.0) * s
+		pause_button.offset_bottom = (184.0 if touch_input_layout else 136.0) * s
+	if is_instance_valid(boss_panel):
+		var boss_width := minf(360.0 * s, maxf(220.0 * s, viewport_size.x * 0.40))
+		boss_panel.position = Vector2(maxf(10.0 * s, viewport_size.x - boss_width - 16.0 * s), 112.0 * s)
+		boss_panel.size = Vector2(boss_width, 96.0 * s)
+		boss_panel.custom_minimum_size = boss_panel.size
+	if is_instance_valid(mission_panel):
+		var mission_width := minf(310.0 * s, maxf(220.0 * s, viewport_size.x * 0.34))
+		mission_panel.position = Vector2(margin, 214.0 * s)
+		mission_panel.size = Vector2(mission_width, 168.0 * s)
+		mission_panel.custom_minimum_size = mission_panel.size
+		for row in mission_rows:
+			row.custom_minimum_size = Vector2(mission_width - 24.0 * s, 23.0 * s)
+	if is_instance_valid(desktop_shortcut_panel):
+		if viewport_size.x < 980.0 * s:
+			desktop_shortcut_panel.anchor_left = 0.0
+			desktop_shortcut_panel.anchor_right = 0.0
+			desktop_shortcut_panel.offset_left = margin
+			desktop_shortcut_panel.offset_right = viewport_size.x - margin
+			desktop_shortcut_panel.offset_top = 184.0 * s
+			desktop_shortcut_panel.offset_bottom = 258.0 * s
+		else:
+			desktop_shortcut_panel.anchor_left = 1.0
+			desktop_shortcut_panel.anchor_right = 1.0
+			desktop_shortcut_panel.offset_left = -430.0 * s
+			desktop_shortcut_panel.offset_right = -20.0 * s
+			desktop_shortcut_panel.offset_top = 14.0 * s
+			desktop_shortcut_panel.offset_bottom = 88.0 * s
+	if is_instance_valid(autopilot_log_panel):
+		var log_width := maxf(220.0 * s, minf(620.0 * s, viewport_size.x - 28.0 * s))
+		var log_top := minf(205.0 * s, maxf(82.0 * s, viewport_size.y * 0.24))
+		var log_height := maxf(140.0 * s, minf(340.0 * s, viewport_size.y - log_top - 16.0 * s))
+		autopilot_log_panel.position = Vector2(14.0 * s, log_top)
+		autopilot_log_panel.size = Vector2(log_width, log_height)
+		autopilot_log_panel.custom_minimum_size = Vector2(minf(280.0 * s, log_width), 140.0 * s)
+	if is_instance_valid(backpack_panel):
+		var pack_scale := clampf(minf((viewport_size.x - 24.0) / 360.0, (viewport_size.y - 24.0) / 430.0), 0.55, 1.0)
+		backpack_panel.pivot_offset = Vector2(180.0, 215.0)
+		backpack_panel.scale = Vector2.ONE * pack_scale
+	if is_instance_valid(pause_overlay):
+		var pause_panel := pause_overlay.get_node_or_null("PauseMenuPanel") as PanelContainer
+		if is_instance_valid(pause_panel):
+			var pause_scale := clampf(minf((viewport_size.x - 24.0) / 440.0, (viewport_size.y - 24.0) / 484.0), 0.58, 1.0)
+			pause_panel.pivot_offset = Vector2(220.0, 242.0)
+			pause_panel.scale = Vector2.ONE * pause_scale
+	if is_instance_valid(end_label):
+		end_label.position = Vector2(-280.0 * s, -105.0 * s)
+		end_label.size = Vector2(560.0 * s, 210.0 * s)
+		end_label.add_theme_font_size_override("font_size", maxi(18, roundi(34.0 * s)))
+	if is_instance_valid(chapter_next_button):
+		chapter_next_button.position = Vector2(-165.0 * s, 116.0 * s)
+		chapter_next_button.size = Vector2(330.0 * s, 60.0 * s)
+		chapter_next_button.custom_minimum_size = chapter_next_button.size
+		chapter_next_button.add_theme_font_size_override("font_size", maxi(12, roundi(16.0 * s)))
+
+func _make_label(position: Vector2, font_size: int, color: Color) -> Label
 	var label := Label.new()
 	_apply_control_font(label)
 	label.position = position
@@ -1005,33 +1150,30 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _input(event: InputEvent) -> void:
-	# Keyboard pause shortcuts are handled by the always-processing game root.
-	# This HUD only owns touch controls and the on-screen pause button.
 	if is_instance_valid(game_manager) and bool(game_manager.get("game_paused")):
 		return
-
 	var viewport_size := get_viewport_rect().size
-	var fire_center := Vector2(viewport_size.x - 105.0, viewport_size.y - 112.0)
-	var reload_center := Vector2(viewport_size.x - 232.0, viewport_size.y - 91.0)
-	var interact_center := Vector2(viewport_size.x - 359.0, viewport_size.y - 91.0)
-	var weapon_center := Vector2(viewport_size.x - 232.0, viewport_size.y - 202.0)
-
+	var s := responsive_scale
+	var fire_center := Vector2(viewport_size.x - 105.0 * s, viewport_size.y - 112.0 * s)
+	var reload_center := Vector2(viewport_size.x - 232.0 * s, viewport_size.y - 91.0 * s)
+	var interact_center := Vector2(viewport_size.x - 359.0 * s, viewport_size.y - 91.0 * s)
+	var weapon_center := Vector2(viewport_size.x - 232.0 * s, viewport_size.y - 202.0 * s)
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			if event.position.x < viewport_size.x * 0.43 and event.position.y > viewport_size.y * 0.38:
 				joystick_touch = event.index
 				_update_joystick(event.position, viewport_size)
-			elif event.position.distance_to(fire_center) < 68.0:
+			elif event.position.distance_to(fire_center) < 68.0 * s:
 				fire_touch = event.index
 				if is_instance_valid(game_manager) and game_manager.has_method("request_player_fire"):
 					game_manager.call("request_player_fire")
-			elif event.position.distance_to(weapon_center) < 43.0:
+			elif event.position.distance_to(weapon_center) < 43.0 * s:
 				if is_instance_valid(game_manager) and game_manager.has_method("cycle_weapon"):
 					game_manager.call("cycle_weapon")
-			elif event.position.distance_to(reload_center) < 49.0:
+			elif event.position.distance_to(reload_center) < 49.0 * s:
 				if is_instance_valid(game_manager) and game_manager.has_method("request_player_reload"):
 					game_manager.call("request_player_reload")
-			elif event.position.distance_to(interact_center) < 51.0:
+			elif event.position.distance_to(interact_center) < 51.0 * s:
 				if is_instance_valid(game_manager) and game_manager.has_method("request_interact"):
 					game_manager.call("request_interact")
 			elif event.position.x >= viewport_size.x * 0.46:
@@ -1054,15 +1196,18 @@ func _input(event: InputEvent) -> void:
 			game_manager.set("camera_pitch", clampf(float(game_manager.get("camera_pitch")) - drag_delta.y * 0.003, -0.12, 0.22))
 			last_look_position = event.position
 
+
 func _request_fire() -> void:
 	if is_instance_valid(game_manager) and game_manager.has_method("request_player_fire"):
 		game_manager.call("request_player_fire")
 
 
 func _update_joystick(position: Vector2, viewport_size: Vector2) -> void:
-	var center := Vector2(128.0, viewport_size.y - 132.0)
+	var s := responsive_scale
+	var center := Vector2(128.0 * s, viewport_size.y - 132.0 * s)
+	var radius := 76.0 * s
 	var offset := position - center
-	joystick_vector = offset.limit_length(76.0) / 76.0
+	joystick_vector = offset.limit_length(radius) / radius
 
 func _update_mobile_actions() -> void:
 	_set_action("move_left", maxf(0.0, -joystick_vector.x))
@@ -1131,51 +1276,39 @@ func show_end_screen(victory: bool, chapter: int = 1, chapter_unlocked: bool = f
 
 func _draw() -> void:
 	var viewport_size := get_viewport_rect().size
-	var joystick_center := Vector2(128.0, viewport_size.y - 132.0)
-	var fire_center := Vector2(viewport_size.x - 105.0, viewport_size.y - 112.0)
-	var reload_center := Vector2(viewport_size.x - 232.0, viewport_size.y - 91.0)
-	var interact_center := Vector2(viewport_size.x - 359.0, viewport_size.y - 91.0)
-	var weapon_center := Vector2(viewport_size.x - 232.0, viewport_size.y - 202.0)
-
-	# Center reticle.
+	var s := responsive_scale
+	var joystick_center := Vector2(128.0 * s, viewport_size.y - 132.0 * s)
+	var fire_center := Vector2(viewport_size.x - 105.0 * s, viewport_size.y - 112.0 * s)
+	var reload_center := Vector2(viewport_size.x - 232.0 * s, viewport_size.y - 91.0 * s)
+	var interact_center := Vector2(viewport_size.x - 359.0 * s, viewport_size.y - 91.0 * s)
+	var weapon_center := Vector2(viewport_size.x - 232.0 * s, viewport_size.y - 202.0 * s)
 	var center := viewport_size * 0.5
-	draw_arc(center, 10.0, 0.0, TAU, 24, Color(0.9, 0.92, 0.86, 0.82), 1.5)
-	draw_line(center + Vector2(-17, 0), center + Vector2(-7, 0), Color(0.9, 0.92, 0.86, 0.82), 1.5)
-	draw_line(center + Vector2(7, 0), center + Vector2(17, 0), Color(0.9, 0.92, 0.86, 0.82), 1.5)
-	draw_line(center + Vector2(0, -17), center + Vector2(0, -7), Color(0.9, 0.92, 0.86, 0.82), 1.5)
-	draw_line(center + Vector2(0, 7), center + Vector2(0, 17), Color(0.9, 0.92, 0.86, 0.82), 1.5)
-
+	draw_arc(center, 10.0 * s, 0.0, TAU, 24, Color(0.9, 0.92, 0.86, 0.82), 1.5 * s)
+	draw_line(center + Vector2(-17, 0) * s, center + Vector2(-7, 0) * s, Color(0.9, 0.92, 0.86, 0.82), 1.5 * s)
+	draw_line(center + Vector2(7, 0) * s, center + Vector2(17, 0) * s, Color(0.9, 0.92, 0.86, 0.82), 1.5 * s)
+	draw_line(center + Vector2(0, -17) * s, center + Vector2(0, -7) * s, Color(0.9, 0.92, 0.86, 0.82), 1.5 * s)
+	draw_line(center + Vector2(0, 7) * s, center + Vector2(0, 17) * s, Color(0.9, 0.92, 0.86, 0.82), 1.5 * s)
 	if hit_marker_timer > 0.0:
-		var marker_alpha := clampf(hit_marker_timer / 0.24, 0.0, 1.0)
-		var marker_color := Color(1.0, 0.78, 0.20, marker_alpha) if hit_marker_headshot else Color(1.0, 0.30, 0.22, marker_alpha)
+		var alpha := clampf(hit_marker_timer / 0.24, 0.0, 1.0)
+		var marker_color := Color(1.0, 0.78, 0.20, alpha) if hit_marker_headshot else Color(1.0, 0.30, 0.22, alpha)
 		for marker_offset in [Vector2(-14, -14), Vector2(14, -14), Vector2(-14, 14), Vector2(14, 14)]:
-			var inward := Vector2(5.0 if marker_offset.x < 0.0 else -5.0, 5.0 if marker_offset.y < 0.0 else -5.0)
-			draw_line(center + marker_offset, center + marker_offset + inward, marker_color, 2.8)
-
-	# Desktop players use keyboard and mouse; do not cover the scene with
-	# touch-only controls on a non-touch display.
-	if not DisplayServer.is_touchscreen_available():
+			var scaled_offset := marker_offset * s
+			var inward := Vector2(5.0 if marker_offset.x < 0.0 else -5.0, 5.0 if marker_offset.y < 0.0 else -5.0) * s
+			draw_line(center + scaled_offset, center + scaled_offset + inward, marker_color, 2.8 * s)
+	if not touch_input_layout:
 		return
-
-	# Virtual movement pad.
-	draw_circle(joystick_center, 78.0, Color(0.05, 0.07, 0.07, 0.32))
-	draw_arc(joystick_center, 78.0, 0.0, TAU, 48, Color(0.8, 0.86, 0.82, 0.48), 2.0)
-	draw_circle(joystick_center + joystick_vector * 45.0, 32.0, Color(0.72, 0.79, 0.75, 0.42))
-
-	# Weapon cycle sits above reload, separated from the fire and interaction pads.
-	draw_circle(weapon_center, 38.0, Color(0.16, 0.24, 0.20, 0.78))
-	draw_arc(weapon_center, 38.0, 0.0, TAU, 40, Color(0.78, 0.88, 0.68, 0.9), 2.0)
-	draw_string(ThemeDB.fallback_font, weapon_center + Vector2(-22, 6), "SWAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
-
-	# Fire, reload and interaction controls.
-	draw_circle(fire_center, 62.0, Color(0.47, 0.12, 0.09, 0.62))
-	draw_arc(fire_center, 62.0, 0.0, TAU, 48, Color(1.0, 0.78, 0.65, 0.86), 2.5)
-	draw_string(ThemeDB.fallback_font, fire_center + Vector2(-24, 7), "FIRE", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
-
-	draw_circle(reload_center, 43.0, Color(0.10, 0.15, 0.16, 0.68))
-	draw_arc(reload_center, 43.0, 0.0, TAU, 48, Color(0.75, 0.85, 0.82, 0.84), 2.0)
-	draw_string(ThemeDB.fallback_font, reload_center + Vector2(-7, 7), "R", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color.WHITE)
-
-	draw_circle(interact_center, 43.0, Color(0.34, 0.27, 0.10, 0.72))
-	draw_arc(interact_center, 43.0, 0.0, TAU, 48, Color(1.0, 0.82, 0.42, 0.9), 2.0)
-	draw_string(ThemeDB.fallback_font, interact_center + Vector2(-17, 6), "USE", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)
+	draw_circle(joystick_center, 78.0 * s, Color(0.05, 0.07, 0.07, 0.32))
+	draw_arc(joystick_center, 78.0 * s, 0.0, TAU, 48, Color(0.8, 0.86, 0.82, 0.48), 2.0 * s)
+	draw_circle(joystick_center + joystick_vector * 45.0 * s, 32.0 * s, Color(0.72, 0.79, 0.75, 0.42))
+	draw_circle(weapon_center, 38.0 * s, Color(0.16, 0.24, 0.20, 0.78))
+	draw_arc(weapon_center, 38.0 * s, 0.0, TAU, 40, Color(0.78, 0.88, 0.68, 0.9), 2.0 * s)
+	draw_string(ThemeDB.fallback_font, weapon_center + Vector2(-22, 6) * s, "SWAP", HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(9, roundi(14.0 * s)), Color.WHITE)
+	draw_circle(fire_center, 62.0 * s, Color(0.47, 0.12, 0.09, 0.62))
+	draw_arc(fire_center, 62.0 * s, 0.0, TAU, 48, Color(1.0, 0.78, 0.65, 0.86), 2.5 * s)
+	draw_string(ThemeDB.fallback_font, fire_center + Vector2(-24, 7) * s, "FIRE", HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(11, roundi(18.0 * s)), Color.WHITE)
+	draw_circle(reload_center, 43.0 * s, Color(0.10, 0.15, 0.16, 0.68))
+	draw_arc(reload_center, 43.0 * s, 0.0, TAU, 48, Color(0.75, 0.85, 0.82, 0.84), 2.0 * s)
+	draw_string(ThemeDB.fallback_font, reload_center + Vector2(-7, 7) * s, "R", HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(12, roundi(22.0 * s)), Color.WHITE)
+	draw_circle(interact_center, 43.0 * s, Color(0.34, 0.27, 0.10, 0.72))
+	draw_arc(interact_center, 43.0 * s, 0.0, TAU, 48, Color(1.0, 0.82, 0.42, 0.9), 2.0 * s)
+	draw_string(ThemeDB.fallback_font, interact_center + Vector2(-17, 6) * s, "USE", HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(10, roundi(17.0 * s)), Color.WHITE)

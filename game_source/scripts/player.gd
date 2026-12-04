@@ -56,6 +56,7 @@ var walk_phase: float = 0.0
 var is_sprinting: bool = false
 var movement_acceleration: float = 14.0
 var movement_deceleration: float = 18.0
+var skeletal_uniform_update_accumulator: float = 0.0
 
 func _ready() -> void:
 	process_priority = 100
@@ -77,9 +78,14 @@ func _ready() -> void:
 	collision_layer = 1
 	collision_mask = 1
 
-func _process(_delta: float) -> void:
-	# Run after the imported AnimationPlayer so uniforms follow the live pose,
-	# not just the rest pose or a one-time BoneAttachment transform.
+func _process(delta: float) -> void:
+	# Detailed trouser/boot followers update many mesh transforms. On WebGL,
+	# refresh at 15 Hz to reduce frame-time spikes while retaining smooth motion.
+	if _is_browser_runtime():
+		skeletal_uniform_update_accumulator += delta
+		if skeletal_uniform_update_accumulator < 0.066:
+			return
+		skeletal_uniform_update_accumulator = 0.0
 	_update_skeletal_uniform_layers()
 
 
@@ -524,6 +530,10 @@ func _build_skeletal_uniform_layers() -> void:
 			"lower_bone": lower_leg_bone,
 			"foot_bone": foot_bone,
 			"toe_bone": toe_bone,
+			"upper_index": upper_index,
+			"lower_index": lower_index,
+			"foot_index": foot_index,
+			"toe_index": toe_index,
 			"upper_root": upper_root,
 			"upper_trouser": upper_trouser,
 			"upper_seam": upper_seam,
@@ -554,10 +564,10 @@ func _update_skeletal_uniform_layers() -> void:
 	# This includes the GLB import scale/rotation and the live character turn.
 	var skeleton_to_character: Transform3D = character_root.global_transform.affine_inverse() * model_skeleton.global_transform
 	for binding in skeletal_uniform_bindings:
-		var upper_index: int = model_skeleton.find_bone(String(binding["upper_bone"]))
-		var lower_index: int = model_skeleton.find_bone(String(binding["lower_bone"]))
-		var foot_index: int = model_skeleton.find_bone(String(binding["foot_bone"]))
-		var toe_index: int = model_skeleton.find_bone(String(binding["toe_bone"]))
+		var upper_index: int = int(binding["upper_index"])
+		var lower_index: int = int(binding["lower_index"])
+		var foot_index: int = int(binding["foot_index"])
+		var toe_index: int = int(binding["toe_index"])
 		if upper_index < 0 or lower_index < 0 or foot_index < 0 or toe_index < 0:
 			continue
 

@@ -519,7 +519,11 @@ func _autopilot_log(event_name: String, details: String = "") -> void:
 
 
 func get_autopilot_log_text() -> String:
-	return "\n".join(autopilot_trace_lines)
+	var state_text := "RUNNING" if autopilot_enabled else "STOPPED"
+	var header := "AUTO DEMO | %s | CHAPTER %d | RECORDS %d" % [state_text, chapter_id, autopilot_trace_lines.size()]
+	if autopilot_trace_lines.is_empty():
+		return header + "\n尚無紀錄。請按「AUTO DEMO」啟動自動演示。"
+	return header + "\n" + "\n".join(autopilot_trace_lines)
 
 
 func _autopilot_log_motion_heartbeat(delta: float) -> void:
@@ -1049,6 +1053,16 @@ func _autopilot_segment_is_blocked(from_position: Vector3, to_position: Vector3)
 	var side := Vector3(-flat.z, 0.0, flat.x).normalized() * 0.24
 	var exclusions := _autopilot_query_exclusions()
 	var space := get_world_3d().direct_space_state
+	if _is_browser_runtime():
+		# Three waist-height rays bound browser collision checks.
+		for offset in [Vector3.ZERO, side, -side]:
+			var ray_start: Vector3 = from_position + Vector3.UP * 0.94 + offset
+			var ray_end: Vector3 = to_position + Vector3.UP * 0.94 + offset
+			var ray := PhysicsRayQueryParameters3D.create(ray_start, ray_end, player.collision_mask, exclusions)
+			ray.collide_with_areas = false
+			if not space.intersect_ray(ray).is_empty():
+				return true
+		return false
 	for offset in [Vector3.ZERO, side, -side]:
 		for height in [0.42, 0.94, 1.46]:
 			var ray_start: Vector3 = from_position + Vector3.UP * height + offset
@@ -1058,6 +1072,7 @@ func _autopilot_segment_is_blocked(from_position: Vector3, to_position: Vector3)
 			if not space.intersect_ray(ray).is_empty():
 				return true
 	return false
+
 
 func _ensure_autopilot_navigation_shape() -> void:
 	if not is_instance_valid(autopilot_navigation_shape):
@@ -1115,6 +1130,8 @@ func _autopilot_find_nearest_open_cell(blocked: PackedByteArray, columns: int, r
 	return best_id
 
 func _autopilot_build_path(from_position: Vector3, to_position: Vector3) -> Array[Vector3]:
+	if _is_browser_runtime():
+		return _autopilot_build_browser_path(from_position, to_position)
 	var result: Array[Vector3] = []
 	if not is_instance_valid(player):
 		return result
@@ -1206,14 +1223,56 @@ func _autopilot_build_path(from_position: Vector3, to_position: Vector3) -> Arra
 		raw_index = best_index + 1
 	return result
 
+
+func _autopilot_build_browser_path(from_position: Vector3, to_position: Vector3) -> Array[Vector3]:
+	# Web builds never run the native multi-thousand-cell physics A* scan.
+	# Probe a small set of short steering steps and replan at the next AI tick.
+	var result: Array[Vector3] = []
+	if not is_instance_valid(player):
+		return result
+	var desired := to_position - from_position
+	desired.y = 0.0
+	if desired.length_squared() < 0.01:
+		return result
+	var desired_direction := desired.normalized()
+	var best_score := -INF
+	var best_position := Vector3.ZERO
+	for angle in [0.0, 0.52, -0.52, 1.05, -1.05, 1.57, -1.57, PI]:
+		var candidate_direction := desired_direction.rotated(Vector3.UP, float(angle))
+		var candidate := from_position + candidate_direction * 2.0
+		if _autopilot_segment_is_blocked(from_position, candidate):
+			continue
+		var remaining := Vector2(to_position.x - candidate.x, to_position.z - candidate.z).length()
+		var score := candidate_direction.dot(desired_direction) * 4.0 - remaining * 0.04
+		if score > best_score:
+			best_score = score
+			best_position = candidate
+	if best_position != Vector3.ZERO:
+		best_position.y = player.global_position.y
+		result.append(best_position)
+	return result
 func _autopilot_find_escape_step(target_position: Vector3) -> Vector3:
 	if not is_instance_valid(player):
 		return Vector3.ZERO
-	_ensure_autopilot_navigation_shape()
 	var desired := target_position - player.global_position
 	desired.y = 0.0
 	if desired.length_squared() < 0.001:
 		return Vector3.ZERO
+	if _is_browser_runtime():
+		var desired_direction := desired.normalized()
+		var best_score := -INF
+		var best_position := Vector3.ZERO
+		for angle in [0.0, 0.65, -0.65, 1.3, -1.3, PI]:
+			var candidate_direction := desired_direction.rotated(Vector3.UP, float(angle))
+			var candidate := player.global_position + candidate_direction * 1.35
+			if _autopilot_segment_is_blocked(player.global_position, candidate):
+				continue
+			var score := candidate_direction.dot(desired_direction)
+			if score > best_score:
+				best_score = score
+				best_position = candidate
+		return best_position
+	_ensure_autopilot_navigation_shape()
 	var navigation_query := PhysicsShapeQueryParameters3D.new()
 	navigation_query.shape = autopilot_navigation_shape
 	navigation_query.collision_mask = player.collision_mask
@@ -1234,6 +1293,7 @@ func _autopilot_find_escape_step(target_position: Vector3) -> Vector3:
 			best_score = score
 			best_position = candidate
 	return best_position
+
 
 func _autopilot_set_aim(enemy: Node3D, delta: float = 0.016) -> void:
 	var aim_point := enemy.global_position + Vector3.UP * 0.95

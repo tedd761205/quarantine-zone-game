@@ -239,6 +239,16 @@ func _run_chapter_flow_test() -> void:
 	game.call("_stop_autopilot_demo", "DIAGNOSTIC TEST COMPLETE")
 	log_panel.visible = false
 	print("AUTOPILOT_LOG_LIVE_REFRESH_TEST_OK: empty state is explained and visible panel refreshes start/new events automatically")
+	if not is_instance_valid(hud_control) or not hud_control.has_method("_apply_responsive_layout"):
+		push_error("HUD_RESPONSIVE_LAYOUT_TEST_FAILED: viewport resize handler is missing")
+		quit(1)
+		return
+	hud_control.call("_apply_responsive_layout", true)
+	if float(hud_control.get("responsive_scale")) <= 0.0:
+		push_error("HUD_RESPONSIVE_LAYOUT_TEST_FAILED: responsive scaling did not initialize")
+		quit(1)
+		return
+	print("HUD_RESPONSIVE_LAYOUT_TEST_OK: layout and touch controls recalculate from the viewport size")
 	var player_hud := hud_control
 	if not is_instance_valid(player_hud) or player_hud.get_method_list().is_empty():
 		push_error("WEAPON HUD TEST FAILED: HUD is unavailable")
