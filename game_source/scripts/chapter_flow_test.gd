@@ -1474,6 +1474,10 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 	var wall_avoidance_path: Array = chapter_two_game.call("_autopilot_build_path", Vector3(0.0, 0.05, 12.0), Vector3(-6.0, 0.05, 12.0))
+	if chapter_two_game.get("autopilot_navigation_shape") == null:
+		push_error("AUTOPILOT_PATHFINDING_TEST_FAILED: navigation capsule was not initialized for a fresh scene")
+		quit(1)
+		return
 	if wall_avoidance_path.is_empty():
 		push_error("AUTOPILOT_PATHFINDING_TEST_FAILED: A* did not find a route around the partition through the doorway")
 		quit(1)

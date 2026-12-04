@@ -658,7 +658,15 @@ func _autopilot_segment_is_blocked(from_position: Vector3, to_position: Vector3)
 				return true
 	return false
 
+func _ensure_autopilot_navigation_shape() -> void:
+	if not is_instance_valid(autopilot_navigation_shape):
+		autopilot_navigation_shape = CapsuleShape3D.new()
+		autopilot_navigation_shape.radius = 0.31
+		autopilot_navigation_shape.height = 1.72
+
 func _autopilot_nav_cell_blocked(world_x: float, world_z: float, query: PhysicsShapeQueryParameters3D, space: PhysicsDirectSpaceState3D) -> bool:
+	_ensure_autopilot_navigation_shape()
+	query.shape = autopilot_navigation_shape
 	query.transform = Transform3D(Basis(), Vector3(world_x, player.global_position.y + 0.96, world_z))
 	return not space.intersect_shape(query, 1).is_empty()
 
@@ -682,6 +690,7 @@ func _autopilot_build_path(from_position: Vector3, to_position: Vector3) -> Arra
 	var result: Array[Vector3] = []
 	if not is_instance_valid(player):
 		return result
+	_ensure_autopilot_navigation_shape()
 	var cell_size := 0.65
 	var margin := 5.25
 	var minimum_x := floorf((minf(from_position.x, to_position.x) - margin) / cell_size) * cell_size
@@ -772,6 +781,7 @@ func _autopilot_build_path(from_position: Vector3, to_position: Vector3) -> Arra
 func _autopilot_find_escape_step(target_position: Vector3) -> Vector3:
 	if not is_instance_valid(player):
 		return Vector3.ZERO
+	_ensure_autopilot_navigation_shape()
 	var desired := target_position - player.global_position
 	desired.y = 0.0
 	if desired.length_squared() < 0.001:
