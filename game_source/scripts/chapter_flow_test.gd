@@ -49,6 +49,42 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 	print("AUTOPILOT_LOCKED_BOSS_FILTER_TEST_OK: auto combat ignores the invulnerable chapter boss until the generator unlocks it")
+
+	# The firing gate must verify the real viewport center ray, not merely a
+	# previous-frame camera basis. This prevents shots while the view is slewing.
+	var ray_test_enemy: Node3D
+	for candidate in get_nodes_in_group("infected"):
+		if candidate != chapter_one_boss and int(candidate.get("health")) > 0:
+			ray_test_enemy = candidate as Node3D
+			break
+	var ray_test_camera := game.get("camera") as Camera3D
+	var ray_test_old_position := ray_test_camera.global_position
+	var ray_test_old_basis := ray_test_camera.global_basis
+	var ray_test_old_aim: Vector3 = game.get("autopilot_camera_aim_point")
+	var ray_test_old_aim_active := bool(game.get("autopilot_camera_aim_active"))
+	var ray_test_old_current := ray_test_camera.current
+	var ray_test_point := ray_test_enemy.global_position + Vector3.UP * 0.95 if is_instance_valid(ray_test_enemy) else Vector3.ZERO
+	if is_instance_valid(ray_test_enemy):
+		ray_test_camera.current = true
+		ray_test_camera.global_position = ray_test_enemy.global_position + Vector3(0.0, 2.0, 7.0)
+		ray_test_camera.look_at(ray_test_point, Vector3.UP)
+		game.set("autopilot_camera_aim_point", ray_test_point)
+		game.set("autopilot_camera_aim_active", true)
+	var center_ray_valid := is_instance_valid(ray_test_enemy) and bool(game.call("_autopilot_camera_ray_tracks_target", ray_test_enemy))
+	if is_instance_valid(ray_test_enemy):
+		ray_test_camera.look_at(ray_test_point + Vector3(8.0, 0.0, 0.0), Vector3.UP)
+	var off_axis_ray_rejected := is_instance_valid(ray_test_enemy) and not bool(game.call("_autopilot_camera_ray_tracks_target", ray_test_enemy))
+	ray_test_camera.global_position = ray_test_old_position
+	ray_test_camera.global_basis = ray_test_old_basis
+	ray_test_camera.current = ray_test_old_current
+	game.set("autopilot_camera_aim_point", ray_test_old_aim)
+	game.set("autopilot_camera_aim_active", ray_test_old_aim_active)
+	if not center_ray_valid or not off_axis_ray_rejected:
+		push_error("AUTOPILOT_CENTER_RAY_TEST_FAILED: actual center ray must accept aligned target and reject off-axis target")
+		quit(1)
+		return
+	print("AUTOPILOT_CENTER_RAY_TEST_OK: firing is gated by the actual viewport center ray")
+	print("AUTOPILOT_LOCKED_BOSS_FILTER_TEST_OK: auto combat ignores the invulnerable chapter boss until the generator unlocks it")
 	var hospital_floor_holder := game.get_node_or_null("Hospital floor")
 	var hospital_wall_holder := game.get_node_or_null("Outer west wall")
 	var hospital_floor_mesh := hospital_floor_holder.get_child(0) as MeshInstance3D if is_instance_valid(hospital_floor_holder) else null

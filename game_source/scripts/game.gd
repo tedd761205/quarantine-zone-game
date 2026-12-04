@@ -776,7 +776,7 @@ func _autopilot_attack_enemy(target: Node3D, delta: float) -> void:
 
 	if String(target.get("boss_archetype")) == "omega":
 		_autopilot_update_status("自動戰鬥：瞄準 Ω 胸前核心")
-	if not _autopilot_camera_aim_aligned():
+	if not _autopilot_camera_aim_aligned() or not _autopilot_camera_ray_tracks_target(target):
 		_autopilot_update_status("自動戰鬥：穩定追蹤目標")
 		return
 	if not bool(player.get("is_reloading")) and not bool(player.get("is_switching_weapon")) and float(player.get("fire_cooldown")) <= 0.0:
@@ -1261,7 +1261,28 @@ func _autopilot_camera_aim_aligned() -> bool:
 		return false
 	var desired_direction := (autopilot_camera_aim_point - camera.global_position).normalized()
 	var camera_forward := -camera.global_basis.z.normalized()
-	return camera_forward.dot(desired_direction) >= 0.992
+	# Keep the reticle tightly centered on moving targets before firing.
+	return camera_forward.dot(desired_direction) >= 0.9985
+
+func _autopilot_camera_ray_tracks_target(target: Node3D) -> bool:
+	# Use the exact center-screen ray used by player._fire_weapon(). The camera
+	# basis can lag one rendered frame behind the latest aim request, so angle
+	# alignment alone is not enough to authorize a shot.
+	if not is_instance_valid(target) or not is_instance_valid(camera) or not autopilot_camera_aim_active:
+		return false
+	var active_camera := get_viewport().get_camera_3d()
+	if not is_instance_valid(active_camera):
+		return false
+	var screen_center := get_viewport().get_visible_rect().size * 0.5
+	var ray_origin := active_camera.project_ray_origin(screen_center)
+	var ray_direction := active_camera.project_ray_normal(screen_center).normalized()
+	var to_target := autopilot_camera_aim_point - ray_origin
+	var along_ray := to_target.dot(ray_direction)
+	if along_ray < 0.5 or along_ray > 34.0:
+		return false
+	var closest_point := ray_origin + ray_direction * along_ray
+	return closest_point.distance_to(autopilot_camera_aim_point) <= 0.62
+
 
 func _autopilot_try_boss_dodge(enemy: Node3D, delta: float) -> bool:
 	if float(enemy.get("boss_charge_timer")) > 0.0:
