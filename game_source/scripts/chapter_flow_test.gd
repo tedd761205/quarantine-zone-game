@@ -22,6 +22,22 @@ func _run_chapter_flow_test() -> void:
 	await process_frame
 	print("CHAPTER_TEST_STAGE: game ready")
 
+	# A GUI-phase mouse click must not fire. Buttons consume their clicks before
+	# _unhandled_input; only a click that reaches that phase should shoot.
+	var ui_click_test_player := game.get("player") as Node
+	var ui_click_ammo_before := int(ui_click_test_player.get("ammo"))
+	var ui_click_shots_before := int(ui_click_test_player.get("shots_fired"))
+	var gui_click := InputEventMouseButton.new()
+	gui_click.button_index = MOUSE_BUTTON_LEFT
+	gui_click.pressed = true
+	game.call("_input", gui_click)
+	ui_click_test_player.call("_input", gui_click)
+	if int(ui_click_test_player.get("ammo")) != ui_click_ammo_before or int(ui_click_test_player.get("shots_fired")) != ui_click_shots_before:
+		push_error("GUI_CLICK_FIRE_GUARD_TEST_FAILED: a UI-phase mouse click fired a weapon before the button handled it")
+		quit(1)
+		return
+	print("GUI_CLICK_FIRE_GUARD_TEST_OK: clicking AUTO DEMO and other UI controls does not fire a weapon")
+
 	# The ward boss is invulnerable until the generator objective unlocks it.
 	# With all regular enemies temporarily excluded, target selection must return
 	# no enemy while locked, then select this boss immediately after activation.
@@ -1349,7 +1365,13 @@ func _run_chapter_flow_test() -> void:
 		await physics_frame
 		var health_before := int(infected.get("health"))
 		player.set("fire_cooldown", 0.0)
-		player.call("request_fire")
+		if distance_index == 0:
+			var world_click := InputEventMouseButton.new()
+			world_click.button_index = MOUSE_BUTTON_LEFT
+			world_click.pressed = true
+			player.call("_unhandled_input", world_click)
+		else:
+			player.call("request_fire")
 		var health_after := int(infected.get("health"))
 		if health_after >= health_before or int(player.get("last_shot_hit_count")) < 1:
 			push_error("SHOOTING RANGE DAMAGE TEST FAILED: no confirmed damage at %.1fm. before=%d after=%d hits=%d target=%s" % [test_distance, health_before, health_after, int(player.get("last_shot_hit_count")), infected.global_position])
@@ -1362,7 +1384,7 @@ func _run_chapter_flow_test() -> void:
 			tested_shape.set_deferred("disabled", true)
 		infected.global_position = Vector3(150.0 + float(distance_index) * 4.0, 0.0, 150.0)
 		await physics_frame
-	print("SHOOTING_INPUT_TEST_OK: mouse and Spacebar fire; confirmed enemy damage at 6m, 18m and 24m")
+	print("SHOOTING_INPUT_TEST_OK: unhandled world click and Spacebar fire; confirmed enemy damage at 6m, 18m and 24m")
 
 	print("CHAPTER_TEST_STAGE: shooting test complete")
 

@@ -247,11 +247,10 @@ func _process(_delta: float) -> void:
 		return
 
 func _input(event: InputEvent) -> void:
-	# Browser builds can miss the first canvas click; the player also listens
-	# independently, and Space provides a keyboard fallback.
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		request_player_fire()
-	elif event is InputEventKey and event.pressed and not event.echo:
+	# Keyboard shortcuts are handled during _input. World mouse clicks are
+	# deliberately left for Player._unhandled_input so GUI buttons can consume
+	# their clicks before a gameplay shot is considered.
+	if event is InputEventKey and event.pressed and not event.echo:
 		var fire_key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
 		if fire_key == KEY_SPACE:
 			request_player_fire()

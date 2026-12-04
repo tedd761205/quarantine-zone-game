@@ -90,14 +90,18 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	# Independent player-side fallback: do not rely solely on the game root
-	# receiving browser mouse events.
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		request_fire()
-	elif event is InputEventKey and event.pressed and not event.echo:
+	if event is InputEventKey and event.pressed and not event.echo:
 		var key_code: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
 		if key_code == KEY_SPACE:
 			request_fire()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	# GUI controls (AUTO DEMO, fire, pause, backpack, etc.) receive the click
+	# first. Only an unhandled left click on the game viewport fires a weapon.
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		request_fire()
+		get_viewport().set_input_as_handled()
 
 
 func _physics_process(delta: float) -> void:
