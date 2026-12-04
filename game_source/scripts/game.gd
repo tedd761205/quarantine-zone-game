@@ -647,6 +647,7 @@ func _update_navigation_hint() -> void:
 	direction.y = 0.0
 	var distance := direction.length()
 	var arrow := "●"
+	var movement_hint := ""
 	if distance > 1.8:
 		var world_direction := direction / distance
 		var camera_forward := Vector3(sin(camera_yaw), 0.0, -cos(camera_yaw))
@@ -655,8 +656,21 @@ func _update_navigation_hint() -> void:
 		var direction_index := roundi(relative_angle / (PI / 4.0))
 		var arrows: Array[String] = ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"]
 		arrow = arrows[posmod(direction_index, arrows.size())]
+		match arrow:
+			"←":
+				movement_hint = "  A / 搖桿左移"
+			"→":
+				movement_hint = "  D / 搖桿右移"
+			"↖":
+				movement_hint = "  W+A"
+			"↗":
+				movement_hint = "  W+D"
+			"↙":
+				movement_hint = "  S+A"
+			"↘":
+				movement_hint = "  S+D"
 	var target_label := String(target_info["label"])
-	var hint := "導航  %s  %s  %dm" % [arrow, target_label, roundi(distance)]
+	var hint := "導航  %s  %s  %dm%s" % [arrow, target_label, roundi(distance), movement_hint]
 	if distance <= 1.8:
 		hint = "導航  ●  已抵達附近：%s" % target_label
 	hud.call("set_navigation_hint", hint)
