@@ -1221,8 +1221,9 @@ func _fire_weapon() -> void:
 				center_impact = precision_hit.get("position", center_impact)
 				world_impact_positions.append(center_impact)
 		for target_id in damage_by_enemy.keys():
-			var target := enemy_targets[target_id] as Node
+			var target := enemy_targets[target_id] as QZInfected
 			if is_instance_valid(target):
+				_browser_diagnostic_checkpoint("player.attack:before_apply_weapon_damage")
 				var is_headshot := bool(headshot_by_enemy.get(target_id, false))
 				var final_damage := int(damage_by_enemy[target_id])
 				if is_headshot:
@@ -1230,7 +1231,8 @@ func _fire_weapon() -> void:
 				var weakpoint_multiplier := float(weakpoint_multiplier_by_enemy.get(target_id, 1.0))
 				if weakpoint_multiplier > 1.0 and not is_headshot:
 					final_damage = roundi(float(final_damage) * weakpoint_multiplier)
-				var actual_damage := _apply_weapon_damage(target as Node3D, final_damage, is_headshot)
+				var actual_damage := _apply_weapon_damage(target, final_damage, is_headshot)
+				_browser_diagnostic_checkpoint("player.attack:after_apply_weapon_damage")
 				if actual_damage > 0:
 					last_shot_hit_count += 1
 					if is_headshot:
@@ -1238,10 +1240,10 @@ func _fire_weapon() -> void:
 					if weakpoint_multiplier > 1.0 and not is_headshot:
 						weakpoint_hit_this_shot = true
 					_trace_autopilot_attack("ATTACK_HIT", "target=%s damage=%d headshot=%s health_after=%d" % [
-						String(target.name), actual_damage, str(is_headshot), int(target.get("health"))
+						String(target.name), actual_damage, str(is_headshot), target.health
 					])
 				else:
-					_trace_autopilot_attack("ATTACK_BLOCKED", "target=%s; damage rejected; health=%d" % [String(target.name), int(target.get("health"))])
+					_trace_autopilot_attack("ATTACK_BLOCKED", "target=%s; damage rejected; health=%d" % [String(target.name), target.health])
 		if last_shot_hit_count > 0:
 			shots_hit += 1
 			_trace_autopilot_attack("ATTACK_RESULT", "hit_count=%d headshots=%d" % [last_shot_hit_count, last_shot_headshot_count])
@@ -1314,14 +1316,17 @@ func _perform_knife_attack() -> void:
 		nearest_distance = distance
 
 	if is_instance_valid(nearest_enemy):
-		nearest_enemy.call("take_hit", 7)
-		_trace_autopilot_attack("ATTACK_HIT", "target=%s damage=7 weapon=knife" % String(nearest_enemy.name))
-		last_shot_hit_count = 1
-		shots_hit += 1
-		_spawn_impact_flash(nearest_enemy.global_position + Vector3.UP * 1.0, true)
-		_play_3d_sound(hit_sound_stream, nearest_enemy.global_position + Vector3.UP * 0.9, -5.0, 20.0)
-		_notify_hit_marker(false)
-		_report_reload_result("小刀命中！")
+		var actual_damage := _apply_weapon_damage(nearest_enemy, 7, false)
+		if actual_damage > 0:
+			_trace_autopilot_attack("ATTACK_HIT", "target=%s damage=%d weapon=knife" % [String(nearest_enemy.name), actual_damage])
+			last_shot_hit_count = 1
+			shots_hit += 1
+			_spawn_impact_flash(nearest_enemy.global_position + Vector3.UP * 1.0, true)
+			_play_3d_sound(hit_sound_stream, nearest_enemy.global_position + Vector3.UP * 0.9, -5.0, 20.0)
+			_notify_hit_marker(false)
+			_report_reload_result("小刀命中！")
+		else:
+			_trace_autopilot_attack("ATTACK_BLOCKED", "target=%s; knife damage rejected" % String(nearest_enemy.name))
 	else:
 		_trace_autopilot_attack("ATTACK_MISS", "weapon=knife target_distance_limit=1.95")
 		_report_reload_result("小刀揮空 — 靠近感染者再攻擊")
@@ -1330,20 +1335,38 @@ func _perform_knife_attack() -> void:
 
 
 func _is_aim_assist_targetable(enemy: Node3D) -> bool:
-	if not is_instance_valid(enemy) or bool(enemy.get("is_dying")) or int(enemy.get("health")) <= 0:
+	var infected := enemy as QZInfected
+	if not is_instance_valid(infected) or infected.is_dying or infected.health <= 0:
 		return false
 	# Never let aim assist consume a shot on a boss that the chapter has not unlocked.
-	if bool(enemy.get("is_boss")) and not bool(enemy.get("boss_unlocked")):
+	if infected.is_boss and not infected.boss_unlocked:
 		return false
 	return true
 
 
+func _browser_diagnostic_checkpoint(label: String) -> void:
+	if not OS.has_feature("web"):
+		return
+	var encoded_label := JSON.stringify(label)
+	JavaScriptBridge.eval("window.QZDiag && window.QZDiag.checkpoint(%s)" % encoded_label, true)
+
+
 func _apply_weapon_damage(target: Node3D, damage: int, headshot: bool = false) -> int:
-	if not _is_aim_assist_targetable(target) or not target.has_method("take_hit"):
+	_browser_diagnostic_checkpoint("player.damage:begin")
+	var infected := target as QZInfected
+	if not is_instance_valid(infected) or not _is_aim_assist_targetable(infected):
+		_browser_diagnostic_checkpoint("player.damage:target_rejected")
 		return 0
-	var health_before := int(target.get("health"))
-	target.call("take_hit", damage, headshot)
-	return maxi(0, health_before - int(target.get("health")))
+	var health_before := infected.health
+	_browser_diagnostic_checkpoint("player.damage:before_typed_take_hit")
+	infected.take_hit(damage, headshot)
+	_browser_diagnostic_checkpoint("player.damage:after_typed_take_hit")
+	if not is_instance_valid(infected):
+		_browser_diagnostic_checkpoint("player.damage:target_freed_after_hit")
+		return health_before
+	var health_after := infected.health
+	_browser_diagnostic_checkpoint("player.damage:after_typed_health_read")
+	return maxi(0, health_before - health_after)
 
 
 func _find_aim_assist_target(ray_origin: Vector3, aim_direction: Vector3) -> Node3D:

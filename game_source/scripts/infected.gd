@@ -1,4 +1,5 @@
 extends CharacterBody3D
+class_name QZInfected
 
 @export var variant: String = "shambler"
 @export var health: int = 5
@@ -1004,7 +1005,7 @@ func _die() -> void:
 			death_tween.tween_property(left_arm, "rotation:x", -1.0, fall_duration * 0.72)
 			death_tween.tween_property(right_arm, "rotation:x", -1.0, fall_duration * 0.72)
 		_browser_diagnostic_checkpoint("infected.die:before_finished_connect")
-		death_tween.finished.connect(queue_free)
+		death_tween.finished.connect(_on_death_tween_finished)
 		_browser_diagnostic_checkpoint("infected.die:after_finished_connect")
 	else:
 		queue_free()
@@ -1030,8 +1031,19 @@ func _show_headshot_callout() -> void:
 	rise_tween.tween_property(callout, "position:y", 3.22, 0.58)
 	rise_tween.tween_property(callout, "modulate", Color(1.0, 0.82, 0.30, 0.0), 0.58)
 	_browser_diagnostic_checkpoint("infected.headshot_callout:before_finished_connect")
-	rise_tween.finished.connect(callout.queue_free)
+	rise_tween.finished.connect(_on_headshot_callout_tween_finished.bind(callout))
 	_browser_diagnostic_checkpoint("infected.headshot_callout:after_finished_connect")
+
+
+func _on_death_tween_finished() -> void:
+	_browser_diagnostic_checkpoint("infected.death_tween:finished_callback")
+	queue_free()
+
+
+func _on_headshot_callout_tween_finished(callout: Label3D) -> void:
+	_browser_diagnostic_checkpoint("infected.headshot_callout:finished_callback")
+	if is_instance_valid(callout):
+		callout.queue_free()
 
 
 func _make_material(color: Color, roughness: float = 0.85, emission: Color = Color.BLACK) -> StandardMaterial3D:

@@ -601,6 +601,10 @@ jobs:
         working-directory: quarantine_zone
         run: godot --headless --path . --script res://scripts/infected_script_parse_test.gd
 
+      - name: Verify infected Web death callback regression
+        working-directory: quarantine_zone
+        run: godot --headless --path . --script res://scripts/infected_death_web_regression_test.gd
+
       - name: Validate mobile HUD script independently
         working-directory: quarantine_zone
         run: godot --headless --path . --script res://scripts/mobile_hud_script_parse_test.gd
