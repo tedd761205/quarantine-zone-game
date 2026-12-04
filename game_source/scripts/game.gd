@@ -66,6 +66,9 @@ var autopilot_path: Array[Vector3] = []
 var autopilot_path_index: int = 0
 var autopilot_path_goal: Vector3 = Vector3.ZERO
 var autopilot_force_repath: bool = false
+var autopilot_wall_recovery_active: bool = false
+var autopilot_wall_contact_position: Vector3 = Vector3.ZERO
+var autopilot_last_wall_stall_notice_msec: int = -10000
 var autopilot_stuck_sample_timer: float = 0.0
 var autopilot_stuck_duration: float = 0.0
 var autopilot_last_sample_position: Vector3 = Vector3.ZERO
@@ -482,6 +485,9 @@ func _start_autopilot_runtime() -> void:
 	autopilot_path.clear()
 	autopilot_path_index = 0
 	autopilot_force_repath = false
+	autopilot_wall_recovery_active = false
+	autopilot_wall_contact_position = Vector3.ZERO
+	autopilot_last_wall_stall_notice_msec = -10000
 	autopilot_stuck_sample_timer = 0.0
 	autopilot_stuck_duration = 0.0
 	autopilot_has_sampled_position = false
@@ -528,6 +534,7 @@ func _stop_autopilot_demo(status_text: String) -> void:
 	_telemetry_send_pending()
 	autopilot_camera_aim_active = false
 	autopilot_chapter_one_won = false
+	autopilot_wall_recovery_active = false
 	get_tree().set_meta("quarantine_autopilot", false)
 	pressed_move_keys.clear()
 	keyboard_move_vector = Vector2.ZERO
@@ -1135,7 +1142,18 @@ func _autopilot_move_toward(target_position: Vector3, stop_distance: float, delt
 
 	_autopilot_watch_for_stuck(delta, target_position)
 	var steering_target := target_position
-	var direct_blocked := _autopilot_segment_is_blocked(player.global_position, target_position)
+	var wall_recovery_active := false
+	if autopilot_wall_recovery_active:
+		var wall_distance := Vector2(
+			player.global_position.x - autopilot_wall_contact_position.x,
+			player.global_position.z - autopilot_wall_contact_position.z
+		).length()
+		if wall_distance > 1.25:
+			autopilot_wall_recovery_active = false
+			_autopilot_log("WALL_RECOVERED", "moved %.2fm away from the collision point" % wall_distance)
+		else:
+			wall_recovery_active = true
+	var direct_blocked := wall_recovery_active or _autopilot_segment_is_blocked(player.global_position, target_position)
 	if direct_blocked != autopilot_trace_last_direct_blocked:
 		autopilot_trace_last_direct_blocked = direct_blocked
 		_autopilot_log("PATH_BLOCKED" if direct_blocked else "PATH_CLEAR", "goal=(%.2f,%.2f) path_points=%d" % [target_position.x, target_position.z, autopilot_path.size()])
@@ -1175,7 +1193,7 @@ func _autopilot_move_toward(target_position: Vector3, stop_distance: float, delt
 	if direct_blocked and autopilot_path.is_empty():
 		# Never keep pushing into a wall when the map is too cluttered or no
 		# connected route exists. Make a short, collision-checked escape step.
-		if autopilot_escape_timer <= 0.0 or autopilot_escape_target == Vector3.ZERO:
+		if autopilot_escape_timer <= 0.0:
 			autopilot_escape_target = _autopilot_find_escape_step(target_position)
 			autopilot_escape_timer = 1.6
 			if autopilot_escape_target == Vector3.ZERO:
@@ -1183,6 +1201,7 @@ func _autopilot_move_toward(target_position: Vector3, stop_distance: float, delt
 			else:
 				_autopilot_log("ESCAPE_STEP", "escape_to=(%.2f,%.2f)" % [autopilot_escape_target.x, autopilot_escape_target.z])
 		if autopilot_escape_target == Vector3.ZERO:
+			autopilot_escape_timer = maxf(0.0, autopilot_escape_timer - delta)
 			_autopilot_stop_movement()
 			_autopilot_update_status("自動演示：通道受阻，停止硬撞並重新找路")
 			return false
@@ -1597,6 +1616,24 @@ func _autopilot_try_boss_dodge(enemy: Node3D, delta: float) -> bool:
 			_autopilot_move_toward(player.global_position + away.normalized() * 3.5, 0.35, delta)
 			return true
 	return false
+
+func notify_autopilot_wall_stall(position: Vector3, attempted_direction: Vector3) -> void:
+	if not autopilot_enabled or game_paused or game_finished:
+		return
+	var now_msec := Time.get_ticks_msec()
+	if now_msec - autopilot_last_wall_stall_notice_msec < 900:
+		return
+	autopilot_last_wall_stall_notice_msec = now_msec
+	autopilot_wall_recovery_active = true
+	autopilot_wall_contact_position = position
+	autopilot_force_repath = true
+	autopilot_path.clear()
+	autopilot_path_index = 0
+	autopilot_escape_target = Vector3.ZERO
+	autopilot_escape_timer = 0.0
+	_autopilot_log("WALL_STALL", "pos=(%.2f,%.2f,%.2f) attempted=(%.2f,%.2f,%.2f); clearing stale input and rebuilding route" % [position.x, position.y, position.z, attempted_direction.x, attempted_direction.y, attempted_direction.z])
+	_autopilot_stop_movement()
+
 
 func _autopilot_stop_movement() -> void:
 	if autopilot_trace_last_move_active:

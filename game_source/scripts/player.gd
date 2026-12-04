@@ -57,6 +57,7 @@ var is_sprinting: bool = false
 var movement_acceleration: float = 14.0
 var movement_deceleration: float = 18.0
 var skeletal_uniform_update_accumulator: float = 0.0
+var autopilot_wall_contact_timer: float = 0.0
 
 func _ready() -> void:
 	process_priority = 100
@@ -173,6 +174,21 @@ func _physics_process(delta: float) -> void:
 	velocity.x = current_horizontal.x
 	velocity.z = current_horizontal.y
 	move_and_slide()
+
+	# AUTO DEMO must not retain a movement vector when physics has pinned the
+	# survivor against a wall. Require sustained wall contact and near-zero
+	# post-collision speed so ordinary wall sliding is not mistaken for a stall.
+	var autopilot_active := is_instance_valid(game_manager) and bool(game_manager.get("autopilot_enabled"))
+	var pinned_against_wall := autopilot_active and input_strength > 0.15 and is_on_wall() and Vector2(velocity.x, velocity.z).length() < 0.18
+	if pinned_against_wall:
+		autopilot_wall_contact_timer += delta
+		if autopilot_wall_contact_timer >= 0.55:
+			autopilot_wall_contact_timer = 0.0
+			if game_manager.has_method("notify_autopilot_wall_stall"):
+				game_manager.call("notify_autopilot_wall_stall", global_position, direction)
+	else:
+		autopilot_wall_contact_timer = 0.0
+
 	_animate_character(delta)
 	_check_nearby_supplies()
 
