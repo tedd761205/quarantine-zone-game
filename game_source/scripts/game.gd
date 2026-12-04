@@ -107,7 +107,15 @@ func _process(_delta: float) -> void:
 		var camera_look_target := player.global_position + Vector3(0.16, 1.20, 0.0) + camera_forward * 20.0
 		if autopilot_enabled and autopilot_camera_aim_active:
 			camera_look_target = autopilot_camera_aim_point
-		camera.look_at(camera_look_target, Vector3.UP)
+		if autopilot_enabled or autopilot_camera_aim_active:
+			# Slew the view instead of snapping the head to every new waypoint or target.
+			var current_forward := -camera.global_basis.z.normalized()
+			var desired_forward := (camera_look_target - camera.global_position).normalized()
+			var view_blend := clampf(_delta * 3.8, 0.0, 1.0)
+			var smooth_forward := current_forward.slerp(desired_forward, view_blend).normalized()
+			camera.look_at(camera.global_position + smooth_forward * 24.0, Vector3.UP)
+		else:
+			camera.look_at(camera_look_target, Vector3.UP)
 
 	_update_autopilot(_delta)
 	_update_navigation_hint()
@@ -518,7 +526,7 @@ func _autopilot_run_combat(delta: float) -> void:
 	# At close range, keep facing the target and retry line-of-sight acquisition;
 	# do not strafe around it in a tight circle.
 	_autopilot_stop_movement()
-	_autopilot_set_aim(target)
+	_autopilot_set_aim(target, delta)
 	_autopilot_update_status("自動演示：調整瞄準%s" % String(target.name))
 
 func _autopilot_has_clear_shot(enemy: Node3D) -> bool:
@@ -542,7 +550,7 @@ func _autopilot_has_clear_shot(enemy: Node3D) -> bool:
 func _autopilot_attack_enemy(target: Node3D, delta: float) -> void:
 	if not is_instance_valid(target) or not is_instance_valid(player):
 		return
-	_autopilot_set_aim(target)
+	_autopilot_set_aim(target, delta)
 	var distance := player.global_position.distance_to(target.global_position)
 	if distance <= 13.0:
 		_autopilot_combat_strafe(target, delta)
@@ -582,6 +590,9 @@ func _autopilot_attack_enemy(target: Node3D, delta: float) -> void:
 
 	if String(target.get("boss_archetype")) == "omega":
 		_autopilot_update_status("自動戰鬥：瞄準 Ω 胸前核心")
+	if not _autopilot_camera_aim_aligned():
+		_autopilot_update_status("自動戰鬥：穩定追蹤目標")
+		return
 	if not bool(player.get("is_reloading")) and not bool(player.get("is_switching_weapon")) and float(player.get("fire_cooldown")) <= 0.0:
 		request_player_fire()
 
@@ -726,7 +737,8 @@ func _autopilot_move_toward(target_position: Vector3, stop_distance: float, delt
 	var world_direction := steering_direction.normalized()
 	var desired_yaw := atan2(world_direction.x, -world_direction.z)
 	# Fast, decisive view turns without changing the survivor's actual movement speed.
-	camera_yaw = rotate_toward(camera_yaw, desired_yaw, 8.5 * delta)
+	# Normal human-like turn speed; avoid rapid head sweeps when a route bends around props.
+	camera_yaw = rotate_toward(camera_yaw, desired_yaw, 2.7 * delta)
 	var local_direction := world_direction.rotated(Vector3.UP, camera_yaw)
 	keyboard_move_vector = Vector2(local_direction.x, local_direction.z).normalized()
 	var nearest_threat := _autopilot_nearest_enemy()
@@ -787,6 +799,8 @@ func _autopilot_segment_is_blocked(from_position: Vector3, to_position: Vector3)
 	flat.y = 0.0
 	if flat.length() < 0.65:
 		return false
+	if _autopilot_known_obstacle_segment_blocked(from_position, to_position):
+		return true
 	var side := Vector3(-flat.z, 0.0, flat.x).normalized() * 0.24
 	var exclusions := _autopilot_query_exclusions()
 	var space := get_world_3d().direct_space_state
@@ -806,7 +820,34 @@ func _ensure_autopilot_navigation_shape() -> void:
 		autopilot_navigation_shape.radius = 0.31
 		autopilot_navigation_shape.height = 1.72
 
+func _autopilot_known_obstacle_cell(world_x: float, world_z: float) -> bool:
+	# Imported hospital gurneys are visual GLB assets; their collision metadata is
+	# not guaranteed to be present in every export. Treat the pair in TRIAGE as a
+	# single keep-out island so the survivor takes the open southern aisle rather
+	# than trying to squeeze between two beds and repeatedly changing direction.
+	if chapter_id == 1:
+		if world_x >= -12.15 and world_x <= -4.95 and world_z >= 7.75 and world_z <= 12.20:
+			return true
+		# The quarantine ward has a similar pair of beds around the privacy curtain.
+		if world_x >= -3.20 and world_x <= 3.20 and world_z >= -17.65 and world_z <= -14.05:
+			return true
+	return false
+
+
+func _autopilot_known_obstacle_segment_blocked(from_position: Vector3, to_position: Vector3) -> bool:
+	var flat := to_position - from_position
+	flat.y = 0.0
+	var sample_count := maxi(1, ceili(flat.length() / 0.28))
+	for sample_index in range(sample_count + 1):
+		var sample := from_position.lerp(to_position, float(sample_index) / float(sample_count))
+		if _autopilot_known_obstacle_cell(sample.x, sample.z):
+			return true
+	return false
+
+
 func _autopilot_nav_cell_blocked(world_x: float, world_z: float, query: PhysicsShapeQueryParameters3D, space: PhysicsDirectSpaceState3D) -> bool:
+	if _autopilot_known_obstacle_cell(world_x, world_z):
+		return true
 	_ensure_autopilot_navigation_shape()
 	query.shape = autopilot_navigation_shape
 	query.transform = Transform3D(Basis(), Vector3(world_x, player.global_position.y + 0.96, world_z))
@@ -949,7 +990,7 @@ func _autopilot_find_escape_step(target_position: Vector3) -> Vector3:
 			best_position = candidate
 	return best_position
 
-func _autopilot_set_aim(enemy: Node3D) -> void:
+func _autopilot_set_aim(enemy: Node3D, delta: float = 0.016) -> void:
 	var aim_point := enemy.global_position + Vector3.UP * 0.95
 	if String(enemy.get("boss_archetype")) == "omega":
 		aim_point = enemy.to_global(Vector3(0.0, 1.12, -0.42))
@@ -967,10 +1008,16 @@ func _autopilot_set_aim(enemy: Node3D) -> void:
 	var direction := aim_point - player.global_position
 	direction.y = 0.0
 	if direction.length_squared() > 0.001:
-		camera_yaw = atan2(direction.x, -direction.z)
-	# Update the view before the same-frame shot so the center ray matches aim.
-	if is_instance_valid(camera):
-		camera.look_at(aim_point, Vector3.UP)
+		var desired_yaw := atan2(direction.x, -direction.z)
+		camera_yaw = rotate_toward(camera_yaw, desired_yaw, 2.8 * maxf(delta, 0.001))
+
+
+func _autopilot_camera_aim_aligned() -> bool:
+	if not is_instance_valid(camera) or not autopilot_camera_aim_active:
+		return false
+	var desired_direction := (autopilot_camera_aim_point - camera.global_position).normalized()
+	var camera_forward := -camera.global_basis.z.normalized()
+	return camera_forward.dot(desired_direction) >= 0.992
 
 func _autopilot_try_boss_dodge(enemy: Node3D, delta: float) -> bool:
 	if float(enemy.get("boss_charge_timer")) > 0.0:

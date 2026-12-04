@@ -1492,6 +1492,17 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 	print("AUTOPILOT_PATHFINDING_TEST_OK: collision probes distinguish a solid wall from an open doorway and A* finds a doorway detour")
+	# Chapter 1's imported pair of TRIAGE beds must be treated as a navigation
+	# keep-out island, while the southern approach aisle stays open.
+	var bed_cluster_blocked := bool(game.call("_autopilot_known_obstacle_cell", -8.55, 10.0))
+	var bed_south_aisle_blocked := bool(game.call("_autopilot_known_obstacle_cell", -8.55, 7.45))
+	var bed_crossing_blocked := bool(game.call("_autopilot_known_obstacle_segment_blocked", Vector3(-4.2, 0.05, 10.0), Vector3(-13.0, 0.05, 10.0)))
+	var bed_south_approach_blocked := bool(game.call("_autopilot_known_obstacle_segment_blocked", Vector3(-4.2, 0.05, 7.45), Vector3(-13.0, 0.05, 7.45)))
+	if not bed_cluster_blocked or bed_south_aisle_blocked or not bed_crossing_blocked or bed_south_approach_blocked:
+		push_error("AUTOPILOT_BED_AWARENESS_TEST_FAILED: TRIAGE beds must form one keep-out zone with a clear southern approach")
+		quit(1)
+		return
+	print("AUTOPILOT_BED_AWARENESS_TEST_OK: survivor routes around the two TRIAGE beds instead of using the narrow gap")
 
 	# Combat must be able to fire as soon as a target is visible; it must not
 	# wait until the AI reaches a preferred close-range position.
@@ -1509,7 +1520,15 @@ func _run_chapter_flow_test() -> void:
 	chapter_two_game.set("autopilot_combat_target", line_test_enemy)
 	await physics_frame
 	var clear_combat_line := bool(chapter_two_game.call("_autopilot_has_clear_shot", line_test_enemy))
+	var saved_aim_test_yaw := float(chapter_two_game.get("camera_yaw"))
 	chapter_two_game.call("_autopilot_set_aim", line_test_enemy)
+	var aim_test_yaw_change := absf(angle_difference(saved_aim_test_yaw, float(chapter_two_game.get("camera_yaw"))))
+	if aim_test_yaw_change > deg_to_rad(3.0):
+		push_error("AUTOPILOT_CAMERA_SMOOTHING_TEST_FAILED: aim acquisition snapped the survivor's heading instead of slewing gradually")
+		quit(1)
+		return
+	for aim_frame in range(60):
+		await process_frame
 	var test_aim_point: Vector3 = chapter_two_game.get("autopilot_camera_aim_point")
 	var headshot_aim_height: float = test_aim_point.y - line_test_enemy.global_position.y
 	var test_camera := chapter_two_game.get("camera") as Camera3D
@@ -1536,7 +1555,7 @@ func _run_chapter_flow_test() -> void:
 	line_test_enemy.global_position = saved_combat_test_enemy_position
 	line_test_enemy.set_physics_process(saved_combat_test_enemy_physics)
 	chapter_two_game.set("autopilot_combat_target", null)
-	print("AUTOPILOT_COMBAT_TEST_OK: visible enemies are targeted at head height, camera aim is aligned, and safe combat strafing is active")
+	print("AUTOPILOT_COMBAT_TEST_OK: visible enemies are targeted at head height, camera aim slews smoothly before firing, and safe combat strafing is active")
 
 	var route_from_generator: Vector3 = chapter_two_game.call("_get_autopilot_route_waypoint", Vector3(-8.4, 0.05, -7.7), Vector3(-1.8, 0.05, -15.3))
 	var route_to_left_north: Vector3 = chapter_two_game.call("_get_autopilot_route_waypoint", Vector3(0.0, 0.05, 7.5), Vector3(-9.2, 0.05, 8.8))
