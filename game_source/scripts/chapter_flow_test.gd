@@ -38,6 +38,23 @@ func _run_chapter_flow_test() -> void:
 		return
 	print("GUI_CLICK_FIRE_GUARD_TEST_OK: clicking AUTO DEMO and other UI controls does not fire a weapon")
 
+	# Remote telemetry must queue a uniquely sequenced record without requiring
+	# a browser or starting a network request in the headless CI test.
+	var saved_telemetry_session := String(game.get("telemetry_session_id"))
+	var telemetry_events = game.get("telemetry_pending_events")
+	telemetry_events.clear()
+	game.set("telemetry_session_id", "ci_telemetry_session_01")
+	game.set("telemetry_sequence_no", 0)
+	game.call("_telemetry_enqueue_event", "CI_TELEMETRY_TEST", 123, {"line": "telemetry queue test"})
+	if telemetry_events.size() != 1 or int(telemetry_events[0].get("sequence_no", -1)) != 1 or String(telemetry_events[0].get("event_type", "")) != "CI_TELEMETRY_TEST":
+		push_error("REMOTE_TELEMETRY_QUEUE_TEST_FAILED: event was not queued with a stable sequence")
+		quit(1)
+		return
+	telemetry_events.clear()
+	game.set("telemetry_session_id", saved_telemetry_session)
+	game.set("telemetry_sequence_no", 0)
+	print("REMOTE_TELEMETRY_QUEUE_TEST_OK: events are queued with stable sequence numbers")
+
 	# The ward boss is invulnerable until the generator objective unlocks it.
 	# With all regular enemies temporarily excluded, target selection must return
 	# no enemy while locked, then select this boss immediately after activation.

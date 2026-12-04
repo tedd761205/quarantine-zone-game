@@ -9,6 +9,10 @@ const AUTOPILOT_DECISION_INTERVAL := 0.10
 const AUTOPILOT_TARGET_LOS_GRACE := 0.65
 const AUTOPILOT_TARGET_MIN_LOCK := 1.35
 const AUTOPILOT_TRACE_LIMIT := 500
+const TELEMETRY_ENDPOINT := "https://br-floral-sky-bi7zhi5x-qztelemetry.compute.c-5.ap-southeast-1.aws.neon.tech/ingest"
+const TELEMETRY_PUBLIC_KEY := "qz-telemetry-public-ingest-v1"
+const TELEMETRY_BATCH_SIZE := 80
+const TELEMETRY_QUEUE_LIMIT := 400
 const BROWSER_DETAIL_REFRESH_INTERVAL := 0.40
 const BROWSER_DETAIL_VISIBLE_RADIUS := 14.0
 
@@ -88,6 +92,18 @@ var autopilot_trace_last_move_target: Vector3 = Vector3.ZERO
 var autopilot_trace_last_direct_blocked: bool = false
 var autopilot_trace_last_target_id: int = 0
 var autopilot_trace_last_objective: String = ""
+var telemetry_http_request: HTTPRequest
+var telemetry_enabled: bool = false
+var telemetry_session_id: String = ""
+var telemetry_sequence_no: int = 0
+var telemetry_pending_events: Array[Dictionary] = []
+var telemetry_send_accumulator: float = 0.0
+var telemetry_heartbeat_accumulator: float = 0.0
+var telemetry_inflight_count: int = 0
+var telemetry_dropped_events: int = 0
+var telemetry_last_frame_usec: int = 0
+var telemetry_last_frame_gap_ms: float = 0.0
+var telemetry_last_error: String = ""
 
 func _is_browser_runtime() -> bool:
 	return OS.has_feature("web") or bool(get_tree().get_meta("quarantine_force_browser_profile", false))
@@ -188,6 +204,7 @@ func _ready() -> void:
 	_spawn_story_items()
 	_spawn_exit()
 	_spawn_hud()
+	_setup_remote_telemetry()
 	if _is_browser_runtime():
 		_apply_browser_render_profile()
 	_update_hud()
@@ -200,6 +217,7 @@ func _ready() -> void:
 		_start_autopilot_runtime()
 
 func _process(_delta: float) -> void:
+	_telemetry_process(_delta)
 	if game_paused:
 		return
 	_normalize_camera_yaw()
@@ -478,6 +496,7 @@ func _start_autopilot_runtime() -> void:
 	autopilot_navigation_hint_accumulator = 0.0
 	autopilot_trace_lines.clear()
 	autopilot_trace_start_msec = Time.get_ticks_msec()
+	_telemetry_start_session()
 	autopilot_trace_move_heartbeat = 0.0
 	autopilot_trace_last_move_active = false
 	autopilot_trace_last_move_target = Vector3.ZERO
@@ -494,6 +513,7 @@ func _start_autopilot_runtime() -> void:
 func _stop_autopilot_demo(status_text: String) -> void:
 	_autopilot_log("STOP", status_text)
 	autopilot_enabled = false
+	_telemetry_send_pending()
 	autopilot_camera_aim_active = false
 	autopilot_chapter_one_won = false
 	get_tree().set_meta("quarantine_autopilot", false)
@@ -528,6 +548,17 @@ func _autopilot_log(event_name: String, details: String = "") -> void:
 		autopilot_trace_lines.pop_front()
 	# Keep browser consoles responsive. The bounded trace is retained in memory
 	# and is assembled only when the user opens or copies the diagnostic panel.
+	if telemetry_enabled:
+		_telemetry_enqueue_event(event_name, int(elapsed * 1000.0), {
+			"line": line,
+			"chapter": chapter_id,
+			"fps": Engine.get_frames_per_second(),
+			"position": [player_position.x, player_position.y, player_position.z],
+			"yaw": camera_yaw,
+			"speed": speed,
+			"movement": [keyboard_move_vector.x, keyboard_move_vector.y],
+			"weapon": weapon_text
+		})
 	if not _is_browser_runtime():
 		print("[AUTOPILOT_TRACE] " + line)
 
@@ -538,6 +569,120 @@ func get_autopilot_log_text() -> String:
 	if autopilot_trace_lines.is_empty():
 		return header + "\n尚無紀錄。請按「AUTO DEMO」啟動自動演示。"
 	return header + "\n" + "\n".join(autopilot_trace_lines)
+
+
+func _setup_remote_telemetry() -> void:
+	telemetry_enabled = _is_browser_runtime()
+	if not telemetry_enabled:
+		return
+	telemetry_http_request = HTTPRequest.new()
+	telemetry_http_request.name = "RemoteTelemetryRequest"
+	telemetry_http_request.timeout = 8.0
+	telemetry_http_request.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(telemetry_http_request)
+	telemetry_http_request.request_completed.connect(_on_telemetry_request_completed)
+
+
+func _telemetry_start_session() -> void:
+	if not telemetry_enabled:
+		return
+	telemetry_session_id = "qz_%d_%08x" % [Time.get_ticks_usec(), randi()]
+	telemetry_sequence_no = 0
+	telemetry_pending_events.clear()
+	telemetry_send_accumulator = 0.0
+	telemetry_heartbeat_accumulator = 0.0
+	telemetry_inflight_count = 0
+	telemetry_dropped_events = 0
+	telemetry_last_frame_usec = Time.get_ticks_usec()
+	telemetry_last_frame_gap_ms = 0.0
+	telemetry_last_error = ""
+	_telemetry_enqueue_event("SESSION_START", 0, {
+		"chapter": chapter_id,
+		"fps": Engine.get_frames_per_second(),
+		"line": "Remote telemetry session started"
+	})
+
+
+func _telemetry_enqueue_event(event_type: String, elapsed_ms: int, payload: Dictionary) -> void:
+	if telemetry_session_id.is_empty():
+		return
+	telemetry_sequence_no += 1
+	if telemetry_pending_events.size() >= TELEMETRY_QUEUE_LIMIT:
+		telemetry_pending_events.pop_front()
+		telemetry_dropped_events += 1
+	var safe_payload := payload.duplicate(true)
+	if telemetry_dropped_events > 0:
+		safe_payload["dropped_events"] = telemetry_dropped_events
+	telemetry_pending_events.append({
+		"sequence_no": telemetry_sequence_no,
+		"event_type": event_type.substr(0, 48),
+		"client_elapsed_ms": maxi(0, elapsed_ms),
+		"payload": safe_payload
+	})
+
+
+func _telemetry_process(delta: float) -> void:
+	if not telemetry_enabled or not autopilot_enabled:
+		return
+	var now_usec := Time.get_ticks_usec()
+	if telemetry_last_frame_usec > 0:
+		telemetry_last_frame_gap_ms = float(now_usec - telemetry_last_frame_usec) / 1000.0
+	telemetry_last_frame_usec = now_usec
+	telemetry_heartbeat_accumulator += delta
+	if telemetry_heartbeat_accumulator >= 2.0:
+		telemetry_heartbeat_accumulator = fmod(telemetry_heartbeat_accumulator, 2.0)
+		var position := player.global_position if is_instance_valid(player) else Vector3.ZERO
+		var speed := Vector2(player.velocity.x, player.velocity.z).length() if is_instance_valid(player) else 0.0
+		var target_name := String(autopilot_combat_target.name) if is_instance_valid(autopilot_combat_target) else ""
+		_telemetry_enqueue_event("HEARTBEAT", now_usec - autopilot_trace_start_msec * 1000, {
+			"chapter": chapter_id,
+			"fps": Engine.get_frames_per_second(),
+			"frame_gap_ms": telemetry_last_frame_gap_ms,
+			"position": [position.x, position.y, position.z],
+			"yaw": camera_yaw,
+			"speed": speed,
+			"movement": [keyboard_move_vector.x, keyboard_move_vector.y],
+			"weapon": String(player.get("current_weapon")) if is_instance_valid(player) else "-",
+			"target": target_name,
+			"dropped_events": telemetry_dropped_events
+		})
+	telemetry_send_accumulator += delta
+	if telemetry_send_accumulator >= 2.0:
+		telemetry_send_accumulator = 0.0
+		_telemetry_send_pending()
+
+
+func _telemetry_send_pending() -> void:
+	if not telemetry_enabled or not is_instance_valid(telemetry_http_request):
+		return
+	if telemetry_inflight_count > 0 or telemetry_pending_events.is_empty():
+		return
+	var batch: Array[Dictionary] = []
+	telemetry_inflight_count = mini(TELEMETRY_BATCH_SIZE, telemetry_pending_events.size())
+	for index in range(telemetry_inflight_count):
+		batch.append(telemetry_pending_events[index])
+	var body := JSON.stringify({"session_id": telemetry_session_id, "events": batch})
+	var headers := PackedStringArray([
+		"Content-Type: application/json",
+		"X-Telemetry-Key: " + TELEMETRY_PUBLIC_KEY
+	])
+	var error := telemetry_http_request.request(TELEMETRY_ENDPOINT, headers, HTTPClient.METHOD_POST, body)
+	if error != OK:
+		telemetry_last_error = "request_error_%d" % error
+		telemetry_inflight_count = 0
+
+
+func _on_telemetry_request_completed(result: int, response_code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
+	var sent_count := telemetry_inflight_count
+	telemetry_inflight_count = 0
+	if result == HTTPRequest.RESULT_SUCCESS and response_code >= 200 and response_code < 300:
+		for _index in range(mini(sent_count, telemetry_pending_events.size())):
+			telemetry_pending_events.pop_front()
+		telemetry_last_error = ""
+		if not telemetry_pending_events.is_empty():
+			_telemetry_send_pending()
+	else:
+		telemetry_last_error = "http_%d_result_%d" % [response_code, result]
 
 
 func _autopilot_log_motion_heartbeat(delta: float) -> void:
@@ -576,7 +721,9 @@ func _update_autopilot(delta: float) -> void:
 				autopilot_transition_timer = 0.0
 				start_chapter_two()
 		elif autopilot_last_finish_victory and chapter_id == 2:
+			_autopilot_log("COMPLETE", "chapter 1 and chapter 2 cleared")
 			autopilot_enabled = false
+			_telemetry_send_pending()
 			get_tree().set_meta("quarantine_autopilot", false)
 			autopilot_camera_aim_active = false
 			if is_instance_valid(hud):
