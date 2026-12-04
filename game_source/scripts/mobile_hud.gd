@@ -38,6 +38,8 @@ var boss_health_bar: ProgressBar
 var boss_hint_label: Label
 var chapter_two_button: Button
 var chapter_next_button: Button
+var autopilot_button: Button
+var autopilot_status_label: Label
 var mission_panel: PanelContainer
 var mission_rows: Array[Label] = []
 
@@ -49,6 +51,38 @@ func _ready() -> void:
 	chapter_label = _make_label(Vector2(24.0, 14.0), 15, Color(0.72, 0.77, 0.68))
 	chapter_label.text = "QUARANTINE ZONE  /  ZERO WARD"
 	add_child(chapter_label)
+
+	autopilot_button = Button.new()
+	_apply_control_font(autopilot_button)
+	autopilot_button.name = "AutopilotButton"
+	autopilot_button.text = "▶ 自動通關演示"
+	autopilot_button.tooltip_text = "角色將自動完成第一章與第二章，方便觀看完整遊玩流程"
+	autopilot_button.anchor_left = 1.0
+	autopilot_button.anchor_right = 1.0
+	autopilot_button.offset_left = -210.0
+	autopilot_button.offset_right = -18.0
+	autopilot_button.offset_top = 14.0 if DisplayServer.is_touchscreen_available() else 96.0
+	autopilot_button.offset_bottom = 62.0 if DisplayServer.is_touchscreen_available() else 144.0
+	autopilot_button.add_theme_font_size_override("font_size", 15)
+	autopilot_button.focus_mode = Control.FOCUS_NONE
+	autopilot_button.mouse_filter = Control.MOUSE_FILTER_STOP
+	autopilot_button.z_index = 20
+	autopilot_button.pressed.connect(_toggle_autopilot)
+	add_child(autopilot_button)
+
+	autopilot_status_label = _make_label(Vector2.ZERO, 12, Color(0.55, 0.94, 0.78))
+	autopilot_status_label.name = "AutopilotStatusLabel"
+	autopilot_status_label.anchor_left = 1.0
+	autopilot_status_label.anchor_right = 1.0
+	autopilot_status_label.offset_left = -340.0
+	autopilot_status_label.offset_right = -18.0
+	autopilot_status_label.offset_top = 66.0 if DisplayServer.is_touchscreen_available() else 148.0
+	autopilot_status_label.offset_bottom = 88.0 if DisplayServer.is_touchscreen_available() else 170.0
+	autopilot_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	autopilot_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	autopilot_status_label.visible = false
+	autopilot_status_label.z_index = 20
+	add_child(autopilot_status_label)
 
 	# Desktop shortcuts stay visible in a compact two-line card at the top-right.
 	if not DisplayServer.is_touchscreen_available():
@@ -635,6 +669,18 @@ func _on_difficulty_option_selected(index: int) -> void:
 func set_difficulty_selection(index: int) -> void:
 	if is_instance_valid(difficulty_option):
 		difficulty_option.select(clampi(index, 0, 2))
+
+func _toggle_autopilot() -> void:
+	if is_instance_valid(game_manager) and game_manager.has_method("toggle_autopilot"):
+		game_manager.call("toggle_autopilot")
+
+func set_autopilot_state(enabled: bool, status_text: String = "") -> void:
+	if is_instance_valid(autopilot_button):
+		autopilot_button.text = "■ 停止自動演示" if enabled else "▶ 自動通關演示"
+		autopilot_button.tooltip_text = "停止自動操作並接手" if enabled else "角色將自動完成第一章與第二章"
+	if is_instance_valid(autopilot_status_label):
+		autopilot_status_label.text = status_text
+		autopilot_status_label.visible = not status_text.is_empty()
 
 func _request_pause() -> void:
 	if is_instance_valid(game_manager) and game_manager.has_method("toggle_pause"):

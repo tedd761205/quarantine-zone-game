@@ -42,6 +42,13 @@ var boss_reward_position: Vector3 = Vector3.ZERO
 var chapter_pulse_rifle_pickup: Node3D
 var chapter_acid_guard_pickup: Node3D
 var architecture_material_cache: Dictionary = {}
+var autopilot_enabled: bool = false
+var autopilot_action_timer: float = 0.0
+var autopilot_transition_timer: float = 0.0
+var autopilot_chapter_one_won: bool = false
+var autopilot_last_finish_victory: bool = false
+var autopilot_camera_aim_active: bool = false
+var autopilot_camera_aim_point: Vector3 = Vector3.ZERO
 
 func _ready() -> void:
 	chapter_id = clampi(int(get_tree().get_meta("quarantine_chapter", 1)), 1, 2)
@@ -66,6 +73,9 @@ func _ready() -> void:
 		_set_feedback("任務開始：先沿走廊前進；到入口時依導航提示按 A／D 側移進房間，靠近發光道具按 E", 6.5)
 	else:
 		_set_feedback("CHAPTER 02  /  UNDERGROUND LAB — 搜尋淨化控制權；保全室與低溫庫另有特殊裝備", 4.2)
+	autopilot_enabled = bool(get_tree().get_meta("quarantine_autopilot", false))
+	if autopilot_enabled:
+		_start_autopilot_runtime()
 
 func _process(_delta: float) -> void:
 	if game_paused:
@@ -78,8 +88,12 @@ func _process(_delta: float) -> void:
 		var camera_forward := Vector3(sin(camera_yaw), 0.0, -cos(camera_yaw))
 		# Aim toward a distant point rather than just in front of the player's feet.
 		# This keeps the crosshair near chest height at long shotgun ranges.
-		camera.look_at(player.global_position + Vector3(0.16, 1.20, 0.0) + camera_forward * 20.0)
+		var camera_look_target := player.global_position + Vector3(0.16, 1.20, 0.0) + camera_forward * 20.0
+		if autopilot_enabled and autopilot_camera_aim_active:
+			camera_look_target = autopilot_camera_aim_point
+		camera.look_at(camera_look_target, Vector3.UP)
 
+	_update_autopilot(_delta)
 	_update_navigation_hint()
 	var next_prompt := ""
 	var nearest_index := _nearest_interaction_index(3.1)
@@ -264,6 +278,288 @@ func _save_chapter2_unlocked() -> void:
 	var save_error := progress.save("user://quarantine_progress.cfg")
 	if save_error != OK:
 		push_warning("Unable to save chapter unlock progress: %s" % error_string(save_error))
+
+func toggle_autopilot() -> void:
+	if autopilot_enabled:
+		_stop_autopilot_demo("自動演示已停止，可接手操作")
+	else:
+		start_autopilot_demo()
+
+func start_autopilot_demo() -> void:
+	# Always begin from a clean Chapter 1 scene so the demonstration is repeatable.
+	var scene_tree := get_tree()
+	scene_tree.set_meta("quarantine_autopilot", true)
+	scene_tree.set_meta("quarantine_chapter", 1)
+	scene_tree.set_meta("quarantine_difficulty", 0)
+	scene_tree.paused = false
+	game_paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var change_error := scene_tree.change_scene_to_file("res://main.tscn")
+	if change_error != OK:
+		scene_tree.set_meta("quarantine_autopilot", false)
+		push_error("Unable to start autopilot demo: %s" % error_string(change_error))
+		_set_feedback("自動演示啟動失敗，請再按一次", 3.0)
+
+func _start_autopilot_runtime() -> void:
+	autopilot_enabled = true
+	autopilot_action_timer = 0.0
+	autopilot_transition_timer = 0.0
+	autopilot_chapter_one_won = false
+	autopilot_last_finish_victory = false
+	autopilot_camera_aim_active = false
+	pressed_move_keys.clear()
+	keyboard_move_vector = Vector2.ZERO
+	sprint_pressed = false
+	if is_instance_valid(hud):
+		hud.call("set_autopilot_state", true, "自動演示啟動：正在執行第一章")
+	_set_feedback("自動通關演示已啟動：角色將自行移動、互動與戰鬥", 4.0)
+
+func _stop_autopilot_demo(status_text: String) -> void:
+	autopilot_enabled = false
+	autopilot_camera_aim_active = false
+	autopilot_chapter_one_won = false
+	get_tree().set_meta("quarantine_autopilot", false)
+	pressed_move_keys.clear()
+	keyboard_move_vector = Vector2.ZERO
+	sprint_pressed = false
+	if is_instance_valid(hud):
+		hud.call("set_autopilot_state", false, status_text)
+	if not game_finished:
+		_set_feedback(status_text, 3.0)
+
+func _autopilot_update_status(status_text: String) -> void:
+	if is_instance_valid(hud):
+		hud.call("set_autopilot_state", true, status_text)
+
+func _update_autopilot(delta: float) -> void:
+	if not autopilot_enabled or game_paused:
+		return
+	if game_finished:
+		_autopilot_stop_movement()
+		if autopilot_chapter_one_won and chapter_id == 1:
+			autopilot_transition_timer += delta
+			if autopilot_transition_timer >= 2.8:
+				autopilot_chapter_one_won = false
+				autopilot_transition_timer = 0.0
+				start_chapter_two()
+		elif autopilot_last_finish_victory and chapter_id == 2:
+			autopilot_enabled = false
+			get_tree().set_meta("quarantine_autopilot", false)
+			autopilot_camera_aim_active = false
+			if is_instance_valid(hud):
+				hud.call("set_autopilot_state", false, "演示完成：第一章與第二章皆已通關")
+		elif not autopilot_last_finish_victory:
+			_stop_autopilot_demo("演示中止：生存者倒下")
+		return
+	if not is_instance_valid(player):
+		return
+
+	autopilot_action_timer = maxf(0.0, autopilot_action_timer - delta)
+	if int(player.get("health")) < 58 and inventory_medkits > 0 and autopilot_action_timer <= 0.0:
+		_autopilot_stop_movement()
+		use_inventory_item("medkit")
+		autopilot_action_timer = 1.0
+		_autopilot_update_status("自動演示：使用醫療包恢復生命")
+		return
+
+	# Collect the two Chapter 2 support items before starting the final encounter.
+	var equipment_target := _autopilot_pending_equipment_target()
+	if not equipment_target.is_empty():
+		_autopilot_run_navigation(equipment_target, delta)
+		return
+
+	if generator_active and remaining_infected > 0:
+		_autopilot_run_combat(delta)
+		return
+
+	# Boss supplies are optional, but collecting them makes the complete run safer.
+	if boss_reward_available and not boss_reward_claimed:
+		_autopilot_run_navigation({"position": boss_reward_position, "label": "Boss 戰利品"}, delta)
+		return
+
+	var target_info := _get_navigation_target()
+	if target_info.is_empty():
+		_autopilot_stop_movement()
+		return
+	if generator_active and remaining_infected <= 0:
+		var exit_position: Vector3 = target_info.get("position", Vector3(0.0, 1.0, -21.3))
+		var exit_waypoint := _get_autopilot_route_waypoint(player.global_position, exit_position)
+		_autopilot_update_status("自動演示：前往撤離點")
+		_autopilot_move_toward(exit_waypoint, 0.9, delta)
+		return
+	_autopilot_run_navigation(target_info, delta)
+
+func _autopilot_pending_equipment_target() -> Dictionary:
+	if chapter_id != 2 or generator_active:
+		return {}
+	var wanted_equipment := ""
+	if has_access_card and not has_emergency_fuse and not bool(player.get("has_pulse_rifle")):
+		wanted_equipment = "pulse_rifle"
+	elif has_emergency_fuse and not bool(player.get("has_acid_suit")):
+		wanted_equipment = "acid_suit"
+	if wanted_equipment.is_empty():
+		return {}
+	for point in interaction_points:
+		if String(point.get("type", "")) == "special_equipment" and String(point.get("supply_type", "")) == wanted_equipment and not bool(point.get("used", false)):
+			return {"position": point["position"], "label": String(point.get("prompt", "特殊裝備"))}
+	return {}
+
+func _autopilot_run_navigation(target_info: Dictionary, delta: float) -> void:
+	var target_position: Vector3 = target_info.get("position", player.global_position)
+	var nearest_index := _nearest_interaction_index(3.1)
+	if nearest_index >= 0:
+		var point: Dictionary = interaction_points[nearest_index]
+		var point_position: Vector3 = point["position"]
+		var point_distance := Vector2(point_position.x - player.global_position.x, point_position.z - player.global_position.z).length()
+		if point_distance <= 2.8:
+			_autopilot_stop_movement()
+			_autopilot_update_status("自動演示：%s" % String(point.get("prompt", "互動")))
+			if autopilot_action_timer <= 0.0:
+				request_interact()
+				autopilot_action_timer = 0.8
+			return
+	_autopilot_update_status("自動演示：前往%s" % String(target_info.get("label", "任務目標")))
+	_autopilot_move_toward(target_position, 1.0, delta)
+
+func _autopilot_run_combat(delta: float) -> void:
+	var target := _autopilot_nearest_enemy()
+	if not is_instance_valid(target):
+		_autopilot_stop_movement()
+		return
+	var target_position := target.global_position
+	var route_waypoint := _get_autopilot_route_waypoint(player.global_position, target_position)
+	var route_leg_distance := Vector2(route_waypoint.x - player.global_position.x, route_waypoint.z - player.global_position.z).length()
+	var is_final_leg := Vector2(route_waypoint.x - target_position.x, route_waypoint.z - target_position.z).length() < 0.35
+	if not is_final_leg and route_leg_distance > 1.1:
+		autopilot_camera_aim_active = false
+		_autopilot_update_status("自動演示：尋找安全通道接近感染者")
+		_autopilot_move_toward(route_waypoint, 0.85, delta)
+		return
+
+	var offset := player.global_position - target.global_position
+	offset.y = 0.0
+	var distance := offset.length()
+	var is_boss := bool(target.get("is_boss"))
+	if is_boss and _autopilot_try_boss_dodge(target, delta):
+		return
+	var desired_range := 6.0 if is_boss else 4.2
+	if distance > desired_range + 0.55:
+		var away := offset.normalized() if distance > 0.01 else Vector3.BACK
+		var approach_position := target.global_position + away * desired_range
+		autopilot_camera_aim_active = false
+		_autopilot_update_status("自動演示：接近%s" % String(target.name))
+		_autopilot_move_toward(approach_position, 0.6, delta)
+		return
+	if distance < desired_range - 0.85:
+		var away_from_enemy := offset.normalized() if distance > 0.01 else Vector3.RIGHT
+		autopilot_camera_aim_active = false
+		_autopilot_move_toward(player.global_position + away_from_enemy * (desired_range - distance), 0.25, delta)
+		return
+
+	_autopilot_stop_movement()
+	_autopilot_update_status("自動戰鬥：攻擊%s" % String(target.name))
+	_autopilot_set_aim(target)
+	if is_boss and chapter_id == 2 and bool(player.get("has_pulse_rifle")) and String(player.get("current_weapon")) != "pulse_rifle":
+		request_weapon_switch("pulse_rifle")
+		return
+	var active_weapon := String(player.get("current_weapon"))
+	if int(player.call("get_active_ammo")) <= 0:
+		if int(player.call("get_active_reserve_ammo")) > 0:
+			if not bool(player.get("is_reloading")):
+				request_player_reload()
+			return
+		if active_weapon != "pistol" and int(player.get("pistol_ammo")) + int(player.get("pistol_reserve_ammo")) > 0:
+			request_weapon_switch("pistol")
+			return
+		if active_weapon != "knife":
+			request_weapon_switch("knife")
+			return
+	if bool(target.get("boss_archetype") == "omega"):
+		_autopilot_update_status("自動戰鬥：瞄準 Ω 胸前核心")
+	if not bool(player.get("is_reloading")) and not bool(player.get("is_switching_weapon")) and float(player.get("fire_cooldown")) <= 0.0:
+		request_player_fire()
+
+func _autopilot_nearest_enemy() -> Node3D:
+	var nearest: Node3D
+	var nearest_distance := INF
+	for candidate in get_tree().get_nodes_in_group("infected"):
+		var enemy := candidate as Node3D
+		if not is_instance_valid(enemy) or bool(enemy.get("is_dying")) or int(enemy.get("health")) <= 0:
+			continue
+		var distance := Vector2(enemy.global_position.x - player.global_position.x, enemy.global_position.z - player.global_position.z).length()
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest = enemy
+	return nearest
+
+func _get_autopilot_route_waypoint(current_position: Vector3, destination: Vector3) -> Vector3:
+	var destination_side := 0
+	if absf(destination.x) > 3.8:
+		destination_side = -1 if destination.x < 0.0 else 1
+	var destination_gate_z := 7.5 if destination.z > 5.5 else (-8.0 if destination.z < -6.0 else 0.0)
+	var current_side := 0
+	if absf(current_position.x) > 3.8:
+		current_side = -1 if current_position.x < 0.0 else 1
+	var current_gate_z := 7.5 if current_position.z > 5.5 else (-8.0 if current_position.z < -6.0 else (7.5 if current_position.z >= 0.0 else -8.0))
+
+	if current_side != 0:
+		if current_side == destination_side and is_equal_approx(current_gate_z, destination_gate_z):
+			return destination
+		return Vector3(0.0, 0.0, current_gate_z)
+	if destination_side != 0:
+		if absf(current_position.z - destination_gate_z) > 1.25:
+			return Vector3(0.0, 0.0, destination_gate_z)
+		return Vector3(float(destination_side) * 5.4, 0.0, destination_gate_z)
+	return destination
+
+func _autopilot_move_toward(target_position: Vector3, stop_distance: float, delta: float) -> bool:
+	var direction := target_position - player.global_position
+	direction.y = 0.0
+	var distance := direction.length()
+	if distance <= stop_distance:
+		_autopilot_stop_movement()
+		return true
+	var world_direction := direction / distance
+	var desired_yaw := atan2(world_direction.x, -world_direction.z)
+	camera_yaw = rotate_toward(camera_yaw, desired_yaw, 5.0 * delta)
+	var local_direction := world_direction.rotated(Vector3.UP, camera_yaw)
+	keyboard_move_vector = Vector2(local_direction.x, local_direction.z).normalized()
+	sprint_pressed = distance > 3.2
+	autopilot_camera_aim_active = false
+	return false
+
+func _autopilot_set_aim(enemy: Node3D) -> void:
+	var aim_point := enemy.global_position + Vector3.UP * 0.95
+	if String(enemy.get("boss_archetype")) == "omega":
+		aim_point = enemy.to_global(Vector3(0.0, 1.12, -0.42))
+	autopilot_camera_aim_point = aim_point
+	autopilot_camera_aim_active = true
+	var direction := aim_point - player.global_position
+	direction.y = 0.0
+	if direction.length_squared() > 0.001:
+		camera_yaw = atan2(direction.x, -direction.z)
+
+func _autopilot_try_boss_dodge(enemy: Node3D, delta: float) -> bool:
+	if float(enemy.get("boss_charge_timer")) > 0.0:
+		var charge_direction: Vector3 = enemy.get("boss_charge_direction")
+		var lateral := Vector3(-charge_direction.z, 0.0, charge_direction.x).normalized()
+		if lateral.length_squared() > 0.01:
+			_autopilot_move_toward(player.global_position + lateral * 3.0, 0.35, delta)
+			return true
+	if float(enemy.get("boss_acid_pool_timer")) > 0.0:
+		var acid_target: Vector3 = enemy.get("boss_acid_target")
+		var away := player.global_position - acid_target
+		away.y = 0.0
+		if away.length() < 2.5:
+			if away.length_squared() < 0.01:
+				away = Vector3.RIGHT
+			_autopilot_move_toward(player.global_position + away.normalized() * 3.5, 0.35, delta)
+			return true
+	return false
+
+func _autopilot_stop_movement() -> void:
+	keyboard_move_vector = Vector2.ZERO
+	sprint_pressed = false
 
 func start_chapter_two() -> void:
 	# Re-read the saved campaign flag as well as the live in-memory flag. This
@@ -1641,6 +1937,8 @@ func _spawn_hud() -> void:
 	hud.set("game_manager", self)
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(hud)
+	if autopilot_enabled:
+		hud.call("set_autopilot_state", true, "自動演示啟動：正在執行第一章")
 
 
 func _player_inside_extraction_zone() -> bool:
@@ -1682,6 +1980,8 @@ func _finish_game(victory: bool) -> void:
 	if game_paused:
 		set_game_paused(false)
 	game_finished = true
+	autopilot_last_finish_victory = victory
+	autopilot_chapter_one_won = autopilot_enabled and victory and chapter_id == 1
 	if victory and chapter_id == 1:
 		_save_chapter2_unlocked()
 	if is_instance_valid(player):

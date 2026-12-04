@@ -1440,6 +1440,21 @@ func _run_chapter_flow_test() -> void:
 	chapter_two_hud.call("_show_pause_menu")
 	print("CAMPAIGN_TITLE_ENTRY_TEST_OK: the unlocked Chapter 2 entry is also visible in the title menu")
 	var chapter_two_player := chapter_two_game.get("player") as CharacterBody3D
+	var autoplay_button := chapter_two_hud.find_child("AutopilotButton", true, false) as Button
+	var autoplay_status := chapter_two_hud.find_child("AutopilotStatusLabel", true, false) as Label
+	if not is_instance_valid(autoplay_button) or not is_instance_valid(autoplay_status) or String(autoplay_button.text).is_empty():
+		push_error("AUTOPILOT_UI_TEST_FAILED: one-click autoplay control or status label is missing")
+		quit(1)
+		return
+	var route_from_generator: Vector3 = chapter_two_game.call("_get_autopilot_route_waypoint", Vector3(-8.4, 0.05, -7.7), Vector3(-1.8, 0.05, -15.3))
+	var route_to_left_north: Vector3 = chapter_two_game.call("_get_autopilot_route_waypoint", Vector3(0.0, 0.05, 7.5), Vector3(-9.2, 0.05, 8.8))
+	var route_within_left_north: Vector3 = chapter_two_game.call("_get_autopilot_route_waypoint", Vector3(-5.4, 0.05, 7.5), Vector3(-9.2, 0.05, 8.8))
+	var route_between_north_rooms: Vector3 = chapter_two_game.call("_get_autopilot_route_waypoint", Vector3(-9.2, 0.05, 8.8), Vector3(9.5, 0.05, 9.0))
+	if Vector2(route_from_generator.x, route_from_generator.z).distance_to(Vector2(0.0, -8.0)) > 0.05 or Vector2(route_to_left_north.x, route_to_left_north.z).distance_to(Vector2(-5.4, 7.5)) > 0.05 or Vector2(route_within_left_north.x, route_within_left_north.z).distance_to(Vector2(-9.2, 8.8)) > 0.05 or Vector2(route_between_north_rooms.x, route_between_north_rooms.z).distance_to(Vector2(0.0, 7.5)) > 0.05:
+		push_error("AUTOPILOT_ROUTE_TEST_FAILED: automatic combat routing must exit rooms and use doorway waypoints")
+		quit(1)
+		return
+	print("AUTOPILOT_ROUTE_TEST_OK: hallway, room-entry, room-exit and cross-room combat routes are available")
 	var chapter_two_card_route: Dictionary = chapter_two_game.call("_get_navigation_target")
 	var chapter_two_card_waypoint: Vector3 = chapter_two_card_route.get("position", Vector3.ZERO)
 	if Vector2(chapter_two_card_waypoint.x, chapter_two_card_waypoint.z).distance_to(Vector2(0.0, 7.5)) > 0.05 or not String(chapter_two_card_route.get("label", "")).contains("SECURITY"):
