@@ -458,7 +458,7 @@ func _update_autopilot(delta: float) -> void:
 	if game_finished:
 		_autopilot_stop_movement()
 		if autopilot_chapter_one_won and chapter_id == 1:
-			autopilot_transition_timer += delta
+			autopilot_transition_timer += decision_delta
 			if autopilot_transition_timer >= 2.8:
 				autopilot_chapter_one_won = false
 				autopilot_transition_timer = 0.0

@@ -297,6 +297,8 @@ func _toggle_autopilot_log_panel() -> void:
 	if is_instance_valid(autopilot_log_panel):
 		autopilot_log_panel.visible = not autopilot_log_panel.visible
 		if autopilot_log_panel.visible and is_instance_valid(autopilot_log_text_edit):
+			if is_instance_valid(game_manager) and game_manager.has_method("get_autopilot_log_text"):
+				autopilot_log_text_edit.text = String(game_manager.call("get_autopilot_log_text"))
 			autopilot_log_text_edit.grab_focus()
 			_autoscroll_autopilot_log()
 
@@ -314,11 +316,12 @@ func _copy_autopilot_log() -> void:
 
 
 func set_autopilot_log_text(value: String) -> void:
-	if not is_instance_valid(autopilot_log_text_edit):
+	# Do not rebuild the large TextEdit buffer while the panel is closed.
+	# The latest bounded trace is copied into the view only when it is opened.
+	if not is_instance_valid(autopilot_log_text_edit) or not autopilot_log_panel.visible:
 		return
 	autopilot_log_text_edit.text = value
-	if autopilot_log_panel.visible:
-		_autoscroll_autopilot_log()
+	_autoscroll_autopilot_log()
 
 
 func _autoscroll_autopilot_log() -> void:
