@@ -31,15 +31,41 @@ func _run_death_callback_regression() -> void:
 		await process_frame
 		quit(1)
 		return
+	if not is_instance_valid(infected.death_tween) or infected.death_cleanup_timer <= 0.0:
+		push_error("INFECTED_DEATH_CALLBACK_TEST_FAILED: death animation cleanup timer was not initialized")
+		infected.queue_free()
+		await process_frame
+		quit(1)
+		return
+	if infected.headshot_callouts.size() != 1:
+		push_error("INFECTED_DEATH_CALLBACK_TEST_FAILED: headshot callout was not registered for timed cleanup")
+		infected.queue_free()
+		await process_frame
+		quit(1)
+		return
+	var callout_ref: Label3D = infected.headshot_callouts[0]
 
-	await create_timer(0.95).timeout
+	await create_timer(0.72).timeout
 	await process_frame
-	if is_instance_valid(infected):
-		push_error("INFECTED_DEATH_CALLBACK_TEST_FAILED: death tween callback did not free the infected")
+	if not is_instance_valid(infected):
+		push_error("INFECTED_DEATH_CALLBACK_TEST_FAILED: infected was freed before the death animation cleanup delay")
+		quit(1)
+		return
+	if is_instance_valid(callout_ref):
+		push_error("INFECTED_DEATH_CALLBACK_TEST_FAILED: headshot callout was not removed by the process timer")
 		infected.queue_free()
 		await process_frame
 		quit(1)
 		return
 
-	print("INFECTED_DEATH_CALLBACK_TEST_OK: typed class, lethal headshot, callout tween and death tween callbacks")
+	await create_timer(0.36).timeout
+	await process_frame
+	if is_instance_valid(infected):
+		push_error("INFECTED_DEATH_CALLBACK_TEST_FAILED: infected was not removed by the process timer")
+		infected.queue_free()
+		await process_frame
+		quit(1)
+		return
+
+	print("INFECTED_DEATH_CALLBACK_TEST_OK: typed lethal hit, timed headshot cleanup, timed death cleanup without Tween signal callbacks")
 	quit(0)

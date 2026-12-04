@@ -61,6 +61,10 @@ var boss_charge_hit: bool = false
 var hit_reaction_tween: Tween
 var body_flash_tween: Tween
 var death_tween: Tween
+var death_cleanup_timer: float = -1.0
+var headshot_callouts: Array[Label3D] = []
+var headshot_callout_timers: Array[float] = []
+var attack_animation_timer: float = 0.0
 var base_body_color: Color = Color(0.43, 0.58, 0.47)
 var attack_damage: int = 10
 
@@ -704,6 +708,7 @@ func _play_attack_animation() -> void:
 	if is_instance_valid(attack_visual_tween):
 		attack_visual_tween.kill()
 	attack_animation_active = true
+	attack_animation_timer = 0.82 if variant == "brute" else (0.29 if variant == "runner" else 0.50)
 	attack_visual_tween = create_tween()
 	if variant == "brute":
 		attack_visual_tween.tween_property(right_arm, "rotation:x", -1.32, 0.38)
@@ -718,7 +723,6 @@ func _play_attack_animation() -> void:
 	else:
 		attack_visual_tween.tween_property(right_arm, "rotation:x", -1.20, 0.20)
 		attack_visual_tween.tween_property(right_arm, "rotation:x", 0.0, 0.30)
-	attack_visual_tween.finished.connect(func(): attack_animation_active = false)
 
 func _update_attack_warning(delta: float) -> void:
 	if not is_instance_valid(attack_warning_label) or attack_windup <= 0.0:
@@ -736,6 +740,35 @@ func _update_attack_warning(delta: float) -> void:
 	if boss_archetype == "omega" and is_instance_valid(boss_acid_warning) and boss_acid_warning.visible:
 		var acid_pulse := 1.0 + absf(sin(attack_warning_phase * 1.25)) * 0.12
 		boss_acid_warning.scale = Vector3(acid_pulse, 1.0, acid_pulse)
+
+func _process(delta: float) -> void:
+	# Web-safe lifecycle management: keep GDScript cleanup on the normal node
+	# process path instead of dispatching native Tween.finished callbacks.
+	if attack_animation_active:
+		attack_animation_timer = maxf(0.0, attack_animation_timer - delta)
+		if attack_animation_timer <= 0.0:
+			attack_animation_active = false
+
+	for index in range(headshot_callouts.size() - 1, -1, -1):
+		var callout := headshot_callouts[index]
+		var remaining := headshot_callout_timers[index] - delta
+		if not is_instance_valid(callout):
+			headshot_callouts.remove_at(index)
+			headshot_callout_timers.remove_at(index)
+		elif remaining <= 0.0:
+			callout.queue_free()
+			headshot_callouts.remove_at(index)
+			headshot_callout_timers.remove_at(index)
+		else:
+			headshot_callout_timers[index] = remaining
+
+	if is_dying and death_cleanup_timer >= 0.0:
+		death_cleanup_timer = maxf(0.0, death_cleanup_timer - delta)
+		if death_cleanup_timer <= 0.0:
+			death_cleanup_timer = -1.0
+			_browser_diagnostic_checkpoint("infected.death_cleanup:before_queue_free")
+			queue_free()
+
 
 func _physics_process(delta: float) -> void:
 	if is_dying or not is_instance_valid(player) or int(player.get("health")) <= 0:
@@ -982,6 +1015,10 @@ func _die() -> void:
 		hit_reaction_tween.kill()
 	if is_instance_valid(body_flash_tween):
 		body_flash_tween.kill()
+	if is_instance_valid(attack_visual_tween):
+		attack_visual_tween.kill()
+	attack_animation_active = false
+	attack_animation_timer = 0.0
 	_browser_diagnostic_checkpoint("infected.die:before_game_manager_callback")
 	if game_manager and game_manager.has_method("on_infected_killed"):
 		game_manager.call("on_infected_killed")
@@ -1004,9 +1041,9 @@ func _die() -> void:
 		else:
 			death_tween.tween_property(left_arm, "rotation:x", -1.0, fall_duration * 0.72)
 			death_tween.tween_property(right_arm, "rotation:x", -1.0, fall_duration * 0.72)
-		_browser_diagnostic_checkpoint("infected.die:before_finished_connect")
-		death_tween.finished.connect(_on_death_tween_finished)
-		_browser_diagnostic_checkpoint("infected.die:after_finished_connect")
+		death_cleanup_timer = fall_duration + 0.35
+		set_process(true)
+		_browser_diagnostic_checkpoint("infected.die:death_cleanup_timer_started")
 	else:
 		queue_free()
 
@@ -1030,20 +1067,9 @@ func _show_headshot_callout() -> void:
 	rise_tween.set_parallel(true)
 	rise_tween.tween_property(callout, "position:y", 3.22, 0.58)
 	rise_tween.tween_property(callout, "modulate", Color(1.0, 0.82, 0.30, 0.0), 0.58)
-	_browser_diagnostic_checkpoint("infected.headshot_callout:before_finished_connect")
-	rise_tween.finished.connect(_on_headshot_callout_tween_finished.bind(callout))
-	_browser_diagnostic_checkpoint("infected.headshot_callout:after_finished_connect")
-
-
-func _on_death_tween_finished() -> void:
-	_browser_diagnostic_checkpoint("infected.death_tween:finished_callback")
-	queue_free()
-
-
-func _on_headshot_callout_tween_finished(callout: Label3D) -> void:
-	_browser_diagnostic_checkpoint("infected.headshot_callout:finished_callback")
-	if is_instance_valid(callout):
-		callout.queue_free()
+	headshot_callouts.append(callout)
+	headshot_callout_timers.append(0.66)
+	_browser_diagnostic_checkpoint("infected.headshot_callout:cleanup_timer_started")
 
 
 func _make_material(color: Color, roughness: float = 0.85, emission: Color = Color.BLACK) -> StandardMaterial3D:
