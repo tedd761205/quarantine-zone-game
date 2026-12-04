@@ -1102,6 +1102,7 @@ func _fire_weapon() -> void:
 	else:
 		ammo -= 1
 	shots_fired += 1
+	_trace_autopilot_attack("ATTACK_FIRE", "weapon=%s ammo_after=%d shot=%d" % [current_weapon, get_active_ammo(), shots_fired])
 	var camera := get_viewport().get_camera_3d()
 	if camera:
 		var screen_center := get_viewport().get_visible_rect().size * 0.5
@@ -1203,8 +1204,14 @@ func _fire_weapon() -> void:
 					weakpoint_hit_this_shot = true
 				target.call("take_hit", final_damage, is_headshot)
 				last_shot_hit_count += 1
+				_trace_autopilot_attack("ATTACK_HIT", "target=%s damage=%d headshot=%s health_after=%d" % [
+					String(target.name), final_damage, str(is_headshot), int(target.get("health"))
+				])
 		if last_shot_hit_count > 0:
 			shots_hit += 1
+			_trace_autopilot_attack("ATTACK_RESULT", "hit_count=%d headshots=%d" % [last_shot_hit_count, last_shot_headshot_count])
+		else:
+			_trace_autopilot_attack("ATTACK_MISS", "weapon=%s; center impact=(%.2f,%.2f,%.2f)" % [current_weapon, center_impact.x, center_impact.y, center_impact.z])
 			var hit_feedback := "爆頭！傷害加倍" if last_shot_headshot_count > 0 else ("Ω 核心弱點命中！電磁傷害加倍" if weakpoint_hit_this_shot else "命中感染者！")
 			_report_reload_result(hit_feedback)
 			_notify_hit_marker(last_shot_headshot_count > 0)
@@ -1221,6 +1228,13 @@ func _fire_weapon() -> void:
 	if game_manager and game_manager.has_method("on_player_status_changed"):
 		game_manager.call("on_player_status_changed")
 
+func _trace_autopilot_attack(event_name: String, details: String) -> void:
+	if not is_instance_valid(game_manager) or not bool(game_manager.get("autopilot_enabled")):
+		return
+	if game_manager.has_method("_autopilot_log"):
+		game_manager.call("_autopilot_log", event_name, details)
+
+
 func _notify_hit_marker(headshot: bool) -> void:
 	if not is_instance_valid(game_manager):
 		return
@@ -1233,6 +1247,7 @@ func _perform_knife_attack() -> void:
 	# A knife is a short-range melee weapon: no ammo and no long-range aim assist.
 	fire_cooldown = 0.58
 	last_shot_hit_count = 0
+	_trace_autopilot_attack("ATTACK_FIRE", "weapon=knife")
 	var slash_tween := create_tween()
 	slash_tween.tween_property(knife_visual, "rotation:z", -0.95, 0.09).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	slash_tween.tween_property(knife_visual, "rotation:z", 0.82, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -1265,6 +1280,7 @@ func _perform_knife_attack() -> void:
 
 	if is_instance_valid(nearest_enemy):
 		nearest_enemy.call("take_hit", 7)
+		_trace_autopilot_attack("ATTACK_HIT", "target=%s damage=7 weapon=knife" % String(nearest_enemy.name))
 		last_shot_hit_count = 1
 		shots_hit += 1
 		_spawn_impact_flash(nearest_enemy.global_position + Vector3.UP * 1.0, true)
@@ -1272,6 +1288,7 @@ func _perform_knife_attack() -> void:
 		_notify_hit_marker(false)
 		_report_reload_result("小刀命中！")
 	else:
+		_trace_autopilot_attack("ATTACK_MISS", "weapon=knife target_distance_limit=1.95")
 		_report_reload_result("小刀揮空 — 靠近感染者再攻擊")
 	if game_manager and game_manager.has_method("on_player_status_changed"):
 		game_manager.call("on_player_status_changed")

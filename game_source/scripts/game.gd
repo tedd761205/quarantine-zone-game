@@ -5,6 +5,8 @@ const ENEMY_SCRIPT = preload("res://scripts/infected.gd")
 const HUD_SCRIPT = preload("res://scripts/mobile_hud.gd")
 const PICKUP_SCRIPT = preload("res://scripts/pickup.gd")
 const PAUSE_INPUT_SCRIPT = preload("res://scripts/pause_input.gd")
+const AUTOPILOT_DECISION_INTERVAL := 0.10
+const AUTOPILOT_TRACE_LIMIT := 500
 
 var player: CharacterBody3D
 var camera: Camera3D
@@ -65,6 +67,16 @@ var autopilot_progress_duration: float = 0.0
 var autopilot_combat_target: Node3D
 var autopilot_combat_strafe_timer: float = 0.0
 var autopilot_combat_strafe_sign: float = 1.0
+var autopilot_decision_accumulator: float = 0.0
+var autopilot_navigation_hint_accumulator: float = 0.0
+var autopilot_trace_lines: Array[String] = []
+var autopilot_trace_start_msec: int = 0
+var autopilot_trace_move_heartbeat: float = 0.0
+var autopilot_trace_last_move_active: bool = false
+var autopilot_trace_last_move_target: Vector3 = Vector3.ZERO
+var autopilot_trace_last_direct_blocked: bool = false
+var autopilot_trace_last_target_id: int = 0
+var autopilot_trace_last_objective: String = ""
 
 func _ready() -> void:
 	chapter_id = clampi(int(get_tree().get_meta("quarantine_chapter", 1)), 1, 2)
@@ -118,7 +130,10 @@ func _process(_delta: float) -> void:
 			camera.look_at(camera_look_target, Vector3.UP)
 
 	_update_autopilot(_delta)
-	_update_navigation_hint()
+	autopilot_navigation_hint_accumulator += _delta
+	if autopilot_navigation_hint_accumulator >= 0.10:
+		autopilot_navigation_hint_accumulator = 0.0
+		_update_navigation_hint()
 	var next_prompt := ""
 	var nearest_index := _nearest_interaction_index(3.1)
 	if nearest_index >= 0:
@@ -352,11 +367,25 @@ func _start_autopilot_runtime() -> void:
 	pressed_move_keys.clear()
 	keyboard_move_vector = Vector2.ZERO
 	sprint_pressed = false
+	autopilot_decision_accumulator = 0.0
+	autopilot_navigation_hint_accumulator = 0.0
+	autopilot_trace_lines.clear()
+	autopilot_trace_start_msec = Time.get_ticks_msec()
+	autopilot_trace_move_heartbeat = 0.0
+	autopilot_trace_last_move_active = false
+	autopilot_trace_last_move_target = Vector3.ZERO
+	autopilot_trace_last_direct_blocked = false
+	autopilot_trace_last_target_id = 0
+	autopilot_trace_last_objective = ""
 	if is_instance_valid(hud):
 		hud.call("set_autopilot_state", true, "自動演示啟動：正在執行第一章")
+		if hud.has_method("set_autopilot_log_text"):
+			hud.call("set_autopilot_log_text", "")
 	_set_feedback("自動通關演示已啟動：角色將自行移動、互動與戰鬥", 4.0)
+	_autopilot_log("START", "trace enabled; decision_rate=10Hz; chapter=1")
 
 func _stop_autopilot_demo(status_text: String) -> void:
+	_autopilot_log("STOP", status_text)
 	autopilot_enabled = false
 	autopilot_camera_aim_active = false
 	autopilot_chapter_one_won = false
@@ -373,9 +402,59 @@ func _autopilot_update_status(status_text: String) -> void:
 	if is_instance_valid(hud):
 		hud.call("set_autopilot_state", true, status_text)
 
+
+func _autopilot_log(event_name: String, details: String = "") -> void:
+	if not autopilot_enabled:
+		return
+	var elapsed := float(Time.get_ticks_msec() - autopilot_trace_start_msec) / 1000.0
+	var player_position := player.global_position if is_instance_valid(player) else Vector3.ZERO
+	var speed := Vector2(player.velocity.x, player.velocity.z).length() if is_instance_valid(player) else 0.0
+	var move_text := "(%.2f,%.2f)" % [keyboard_move_vector.x, keyboard_move_vector.y]
+	var weapon_text := String(player.get("current_weapon")) if is_instance_valid(player) else "-"
+	var ammo_text := str(player.call("get_active_ammo")) if is_instance_valid(player) and player.has_method("get_active_ammo") else "-"
+	var line := "%7.2fs | C%d | %-16s | pos(%.2f,%.2f,%.2f) | yaw=%+.2f | speed=%.2f | move=%s | %s/%s | %s" % [
+		elapsed, chapter_id, event_name, player_position.x, player_position.y, player_position.z,
+		camera_yaw, speed, move_text, weapon_text, ammo_text, details
+	]
+	autopilot_trace_lines.append(line)
+	if autopilot_trace_lines.size() > AUTOPILOT_TRACE_LIMIT:
+		autopilot_trace_lines.pop_front()
+	print("[AUTOPILOT_TRACE] " + line)
+	if is_instance_valid(hud) and hud.has_method("set_autopilot_log_text"):
+		hud.call("set_autopilot_log_text", get_autopilot_log_text())
+
+
+func get_autopilot_log_text() -> String:
+	return "\n".join(autopilot_trace_lines)
+
+
+func _autopilot_log_motion_heartbeat(delta: float) -> void:
+	if keyboard_move_vector.length() <= 0.12:
+		autopilot_trace_move_heartbeat = 0.0
+		return
+	autopilot_trace_move_heartbeat += delta
+	if autopilot_trace_move_heartbeat < 1.0:
+		return
+	autopilot_trace_move_heartbeat = 0.0
+	var target_text := "none"
+	if autopilot_path_index < autopilot_path.size():
+		var point := autopilot_path[autopilot_path_index]
+		target_text = "(%.1f,%.1f)" % [point.x, point.z]
+	_autopilot_log("MOVE_TICK", "steer=%s path=%d/%d stuck=%.1fs fps=%d" % [
+		target_text, autopilot_path_index + 1, autopilot_path.size(), autopilot_stuck_duration,
+		Engine.get_frames_per_second()
+	])
+
+
 func _update_autopilot(delta: float) -> void:
 	if not autopilot_enabled or game_paused:
 		return
+	autopilot_decision_accumulator += delta
+	if autopilot_decision_accumulator < AUTOPILOT_DECISION_INTERVAL:
+		return
+	var decision_delta := minf(autopilot_decision_accumulator, 0.25)
+	autopilot_decision_accumulator = 0.0
+	_autopilot_log_motion_heartbeat(decision_delta)
 	if game_finished:
 		_autopilot_stop_movement()
 		if autopilot_chapter_one_won and chapter_id == 1:
@@ -396,7 +475,7 @@ func _update_autopilot(delta: float) -> void:
 	if not is_instance_valid(player):
 		return
 
-	autopilot_action_timer = maxf(0.0, autopilot_action_timer - delta)
+	autopilot_action_timer = maxf(0.0, autopilot_action_timer - decision_delta)
 	if int(player.get("health")) < 58 and inventory_medkits > 0 and autopilot_action_timer <= 0.0:
 		_autopilot_stop_movement()
 		use_inventory_item("medkit")
@@ -410,24 +489,24 @@ func _update_autopilot(delta: float) -> void:
 	if is_instance_valid(visible_threat):
 		var threat_distance := player.global_position.distance_to(visible_threat.global_position)
 		if threat_distance <= 14.0 and _autopilot_has_clear_shot(visible_threat):
-			if bool(visible_threat.get("is_boss")) and _autopilot_try_boss_dodge(visible_threat, delta):
+			if bool(visible_threat.get("is_boss")) and _autopilot_try_boss_dodge(visible_threat, decision_delta):
 				return
-			_autopilot_attack_enemy(visible_threat, delta)
+			_autopilot_attack_enemy(visible_threat, decision_delta)
 			return
 
 	# Collect the two Chapter 2 support items before starting the final encounter.
 	var equipment_target := _autopilot_pending_equipment_target()
 	if not equipment_target.is_empty():
-		_autopilot_run_navigation(equipment_target, delta)
+		_autopilot_run_navigation(equipment_target, decision_delta)
 		return
 
 	if generator_active and remaining_infected > 0:
-		_autopilot_run_combat(delta)
+		_autopilot_run_combat(decision_delta)
 		return
 
 	# Boss supplies are optional, but collecting them makes the complete run safer.
 	if boss_reward_available and not boss_reward_claimed:
-		_autopilot_run_navigation({"position": boss_reward_position, "label": "Boss 戰利品"}, delta)
+		_autopilot_run_navigation({"position": boss_reward_position, "label": "Boss 戰利品"}, decision_delta)
 		return
 
 	var target_info := _get_navigation_target()
@@ -438,9 +517,9 @@ func _update_autopilot(delta: float) -> void:
 		var exit_position: Vector3 = target_info.get("position", Vector3(0.0, 1.0, -21.3))
 		var exit_waypoint := _get_autopilot_route_waypoint(player.global_position, exit_position)
 		_autopilot_update_status("自動演示：前往撤離點")
-		_autopilot_move_toward(exit_waypoint, 0.9, delta)
+		_autopilot_move_toward(exit_waypoint, 0.9, decision_delta)
 		return
-	_autopilot_run_navigation(target_info, delta)
+	_autopilot_run_navigation(target_info, decision_delta)
 
 func _autopilot_pending_equipment_target() -> Dictionary:
 	if chapter_id != 2 or generator_active:
@@ -461,6 +540,10 @@ func _autopilot_run_navigation(target_info: Dictionary, delta: float) -> void:
 	# Stop following a previous combat target once the survivor resumes objectives.
 	autopilot_camera_aim_active = false
 	var target_position: Vector3 = target_info.get("position", player.global_position)
+	var objective_label := String(target_info.get("label", "目標"))
+	if objective_label != autopilot_trace_last_objective:
+		autopilot_trace_last_objective = objective_label
+		_autopilot_log("OBJECTIVE", "%s at (%.2f,%.2f,%.2f)" % [objective_label, target_position.x, target_position.y, target_position.z])
 	var nearest_index := _nearest_interaction_index(3.1)
 	if nearest_index >= 0:
 		var point: Dictionary = interaction_points[nearest_index]
@@ -552,6 +635,10 @@ func _autopilot_has_clear_shot(enemy: Node3D) -> bool:
 func _autopilot_attack_enemy(target: Node3D, delta: float) -> void:
 	if not is_instance_valid(target) or not is_instance_valid(player):
 		return
+	var target_instance_id := target.get_instance_id()
+	if target_instance_id != autopilot_trace_last_target_id:
+		autopilot_trace_last_target_id = target_instance_id
+		_autopilot_log("TARGET_LOCK", "%s hp=%d distance=%.2fm" % [String(target.name), int(target.get("health")), player.global_position.distance_to(target.global_position)])
 	_autopilot_set_aim(target, delta)
 	var distance := player.global_position.distance_to(target.global_position)
 	if distance <= 13.0:
@@ -632,6 +719,21 @@ func _autopilot_combat_strafe(target: Node3D, delta: float) -> void:
 	var local_direction := movement_direction.rotated(Vector3.UP, camera_yaw)
 	keyboard_move_vector = Vector2(local_direction.x, local_direction.z).normalized()
 	sprint_pressed = false
+	if not autopilot_trace_last_move_active or autopilot_trace_last_move_target.distance_to(candidate_position) > 0.8:
+		_autopilot_log("COMBAT_STRAFE", "target=%s strafe_to=(%.2f,%.2f) distance=%.2f" % [String(target.name), candidate_position.x, candidate_position.z, distance])
+		autopilot_trace_last_move_target = candidate_position
+	autopilot_trace_last_move_active = true
+
+
+func _autopilot_nearest_enemy_distance() -> float:
+	if not is_instance_valid(player):
+		return INF
+	var best_distance := INF
+	for candidate in get_tree().get_nodes_in_group("infected"):
+		if not is_instance_valid(candidate) or not candidate is Node3D or bool(candidate.get("is_dying")):
+			continue
+		best_distance = minf(best_distance, player.global_position.distance_to((candidate as Node3D).global_position))
+	return best_distance
 
 
 func _autopilot_nearest_enemy() -> Node3D:
@@ -685,15 +787,21 @@ func _autopilot_move_toward(target_position: Vector3, stop_distance: float, delt
 	_autopilot_watch_for_stuck(delta, target_position)
 	var steering_target := target_position
 	var direct_blocked := _autopilot_segment_is_blocked(player.global_position, target_position)
+	if direct_blocked != autopilot_trace_last_direct_blocked:
+		autopilot_trace_last_direct_blocked = direct_blocked
+		_autopilot_log("PATH_BLOCKED" if direct_blocked else "PATH_CLEAR", "goal=(%.2f,%.2f) path_points=%d" % [target_position.x, target_position.z, autopilot_path.size()])
 	var goal_delta := Vector2(target_position.x - autopilot_path_goal.x, target_position.z - autopilot_path_goal.z).length()
 	var goal_changed := autopilot_path.is_empty() or goal_delta > 1.6
 
 	if autopilot_force_repath or direct_blocked:
 		if goal_changed or autopilot_path.is_empty() or autopilot_force_repath:
+			var path_started_usec := Time.get_ticks_usec()
 			autopilot_path = _autopilot_build_path(player.global_position, target_position)
+			var path_elapsed_ms := float(Time.get_ticks_usec() - path_started_usec) / 1000.0
 			autopilot_path_goal = target_position
 			autopilot_path_index = 0
 			autopilot_force_repath = false
+			_autopilot_log("PATH_BUILD", "ms=%.1f points=%d goal=(%.2f,%.2f)" % [path_elapsed_ms, autopilot_path.size(), target_position.x, target_position.z])
 			if not autopilot_path.is_empty():
 				_autopilot_update_status("自動演示：偵測障礙，正在繞行")
 	elif not direct_blocked:
@@ -721,6 +829,10 @@ func _autopilot_move_toward(target_position: Vector3, stop_distance: float, delt
 		if autopilot_escape_timer <= 0.0 or autopilot_escape_target == Vector3.ZERO:
 			autopilot_escape_target = _autopilot_find_escape_step(target_position)
 			autopilot_escape_timer = 1.6
+			if autopilot_escape_target == Vector3.ZERO:
+				_autopilot_log("NO_ESCAPE", "blocked at current position; requested goal=(%.2f,%.2f)" % [target_position.x, target_position.z])
+			else:
+				_autopilot_log("ESCAPE_STEP", "escape_to=(%.2f,%.2f)" % [autopilot_escape_target.x, autopilot_escape_target.z])
 		if autopilot_escape_target == Vector3.ZERO:
 			_autopilot_stop_movement()
 			_autopilot_update_status("自動演示：通道受阻，停止硬撞並重新找路")
@@ -743,13 +855,18 @@ func _autopilot_move_toward(target_position: Vector3, stop_distance: float, delt
 	camera_yaw = rotate_toward(camera_yaw, desired_yaw, 2.7 * delta)
 	var local_direction := world_direction.rotated(Vector3.UP, camera_yaw)
 	keyboard_move_vector = Vector2(local_direction.x, local_direction.z).normalized()
-	var nearest_threat := _autopilot_nearest_enemy()
-	var threat_distance := INF
-	if is_instance_valid(nearest_threat):
-		threat_distance = player.global_position.distance_to(nearest_threat.global_position)
+	var threat_distance := _autopilot_nearest_enemy_distance()
 	# Sprint only through a clear, safe stretch; keep standard speed near
 	# infected, doorways and obstacle-heavy routes.
 	sprint_pressed = distance > 6.5 and not direct_blocked and threat_distance > 10.0
+	var movement_started := not autopilot_trace_last_move_active
+	var steering_changed := autopilot_trace_last_move_target.distance_to(steering_target) > 0.85
+	if movement_started or steering_changed:
+		_autopilot_log("MOVE_START" if movement_started else "MOVE_RETARGET", "steer=(%.2f,%.2f) goal=(%.2f,%.2f) distance=%.2f blocked=%s sprint=%s" % [
+			steering_target.x, steering_target.z, target_position.x, target_position.z, distance, str(direct_blocked), str(sprint_pressed)
+		])
+	autopilot_trace_last_move_active = true
+	autopilot_trace_last_move_target = steering_target
 	autopilot_camera_aim_active = false
 	return false
 
@@ -768,6 +885,7 @@ func _autopilot_watch_for_stuck(delta: float, target_position: Vector3) -> void:
 	).length()
 	var current_goal_distance := Vector2(target_position.x - player.global_position.x, target_position.z - player.global_position.z).length()
 	var progress := autopilot_last_goal_distance - current_goal_distance
+	_autopilot_log("PROGRESS_SAMPLE", "moved=%.3fm goal_progress=%.3fm stuck=%.1fs goal_distance=%.2f" % [moved, progress, autopilot_stuck_duration, current_goal_distance])
 	if keyboard_move_vector.length() > 0.15 and (moved < 0.10 or progress < 0.12):
 		autopilot_stuck_duration += autopilot_stuck_sample_timer
 	else:
@@ -783,6 +901,7 @@ func _autopilot_watch_for_stuck(delta: float, target_position: Vector3) -> void:
 		autopilot_path.clear()
 		autopilot_path_index = 0
 		autopilot_escape_target = Vector3.ZERO
+		_autopilot_log("STUCK_REPATH", "no_progress=1.8s goal=(%.2f,%.2f); rebuild path" % [target_position.x, target_position.z])
 		_autopilot_update_status("自動演示：前進無效，切換繞行方向")
 
 func _autopilot_query_exclusions() -> Array[RID]:
@@ -1040,6 +1159,10 @@ func _autopilot_try_boss_dodge(enemy: Node3D, delta: float) -> bool:
 	return false
 
 func _autopilot_stop_movement() -> void:
+	if autopilot_trace_last_move_active:
+		_autopilot_log("MOVE_STOP", "movement input cleared")
+	autopilot_trace_last_move_active = false
+	autopilot_trace_last_move_target = Vector3.ZERO
 	keyboard_move_vector = Vector2.ZERO
 	sprint_pressed = false
 	autopilot_stuck_duration = 0.0

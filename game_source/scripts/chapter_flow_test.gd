@@ -1447,6 +1447,9 @@ func _run_chapter_flow_test() -> void:
 	var chapter_two_player := chapter_two_game.get("player") as CharacterBody3D
 	var autoplay_button := chapter_two_hud.find_child("AutopilotButton", true, false) as Button
 	var autoplay_status := chapter_two_hud.find_child("AutopilotStatusLabel", true, false) as Label
+	var autoplay_log_button := chapter_two_hud.find_child("AutopilotLogButton", true, false) as Button
+	var autoplay_log_panel := chapter_two_hud.find_child("AutopilotLogPanel", true, false) as PanelContainer
+	var autoplay_log_text := chapter_two_hud.find_child("AutopilotLogText", true, false) as TextEdit
 	if not is_instance_valid(autoplay_button) or not is_instance_valid(autoplay_status) or String(autoplay_button.text).is_empty():
 		push_error("AUTOPILOT_UI_TEST_FAILED: one-click autoplay control or status label is missing")
 		quit(1)
@@ -1458,6 +1461,10 @@ func _run_chapter_flow_test() -> void:
 		var handler: Callable = connection["callable"]
 		if handler.get_object() == chapter_two_hud and handler.get_method() == "_toggle_autopilot":
 			has_autopilot_handler = true
+	if not is_instance_valid(autoplay_log_button) or not is_instance_valid(autoplay_log_panel) or not is_instance_valid(autoplay_log_text):
+		push_error("AUTOPILOT_LOG_UI_TEST_FAILED: diagnostic button, panel, or text area is missing")
+		quit(1)
+		return
 	if not has_autopilot_handler or chapter_two_hud.get("game_manager") != chapter_two_game or not is_instance_valid(backpack_button) or not is_instance_valid(pause_ui_button):
 		push_error("AUTOPILOT_UI_TEST_FAILED: button callback or game-manager binding is missing")
 		quit(1)
@@ -1491,6 +1498,13 @@ func _run_chapter_flow_test() -> void:
 		push_error("AUTOPILOT_PATHFINDING_TEST_FAILED: detour did not route through the clear doorway corridor")
 		quit(1)
 		return
+	chapter_two_game.call("_autopilot_log", "DIAGNOSTIC_TEST", "trace buffer accepts route and combat events")
+	var diagnostic_text := String(chapter_two_game.call("get_autopilot_log_text"))
+	if not diagnostic_text.contains("DIAGNOSTIC_TEST") or not diagnostic_text.contains("combat events"):
+		push_error("AUTOPILOT_LOG_TEST_FAILED: diagnostic trace did not retain its entries")
+		quit(1)
+		return
+	print("AUTOPILOT_LOG_TEST_OK: movement/combat diagnostics are retained and readable from the HUD copy panel")
 	print("AUTOPILOT_PATHFINDING_TEST_OK: collision probes distinguish a solid wall from an open doorway and A* finds a doorway detour")
 	# Chapter 1's imported pair of TRIAGE beds must be treated as a navigation
 	# keep-out island, while the southern approach aisle stays open.

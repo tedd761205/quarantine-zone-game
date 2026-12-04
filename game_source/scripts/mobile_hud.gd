@@ -40,6 +40,9 @@ var chapter_two_button: Button
 var chapter_next_button: Button
 var autopilot_button: Button
 var autopilot_status_label: Label
+var autopilot_log_button: Button
+var autopilot_log_panel: PanelContainer
+var autopilot_log_text_edit: TextEdit
 var mission_panel: PanelContainer
 var mission_rows: Array[Label] = []
 
@@ -101,6 +104,7 @@ func _ready() -> void:
 	autopilot_status_label.visible = false
 	autopilot_status_label.z_index = 20
 	add_child(autopilot_status_label)
+	_build_autopilot_log_panel(touch_layout)
 
 	# Desktop shortcuts stay visible in a compact two-line card at the top-right.
 	if not DisplayServer.is_touchscreen_available():
@@ -207,6 +211,122 @@ func _ready() -> void:
 	_build_backpack_panel()
 	_build_pause_overlay()
 	set_process(true)
+
+func _build_autopilot_log_panel(touch_layout: bool) -> void:
+	autopilot_log_button = Button.new()
+	_apply_control_font(autopilot_log_button)
+	autopilot_log_button.name = "AutopilotLogButton"
+	autopilot_log_button.text = "診斷紀錄"
+	autopilot_log_button.tooltip_text = "查看自動演示的走動、避障、卡住與攻擊紀錄"
+	if touch_layout:
+		autopilot_log_button.anchor_left = 1.0
+		autopilot_log_button.anchor_right = 1.0
+		autopilot_log_button.offset_left = -112.0
+		autopilot_log_button.offset_right = -12.0
+		autopilot_log_button.offset_top = 14.0
+		autopilot_log_button.offset_bottom = 62.0
+	else:
+		autopilot_log_button.anchor_left = 1.0
+		autopilot_log_button.anchor_right = 1.0
+		autopilot_log_button.offset_left = -160.0
+		autopilot_log_button.offset_right = -22.0
+		autopilot_log_button.offset_top = 144.0
+		autopilot_log_button.offset_bottom = 184.0
+	autopilot_log_button.add_theme_font_size_override("font_size", 13)
+	autopilot_log_button.focus_mode = Control.FOCUS_NONE
+	autopilot_log_button.z_index = 100
+	autopilot_log_button.pressed.connect(_toggle_autopilot_log_panel)
+	add_child(autopilot_log_button)
+
+	autopilot_log_panel = PanelContainer.new()
+	autopilot_log_panel.name = "AutopilotLogPanel"
+	autopilot_log_panel.z_index = 160
+	autopilot_log_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var viewport_size := get_viewport_rect().size
+	autopilot_log_panel.position = Vector2(18.0, 205.0)
+	autopilot_log_panel.size = Vector2(maxf(260.0, minf(620.0, viewport_size.x - 36.0)), maxf(180.0, minf(340.0, viewport_size.y - 225.0)))
+	autopilot_log_panel.custom_minimum_size = Vector2(280.0, 180.0)
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.025, 0.045, 0.043, 0.96)
+	panel_style.border_color = Color(0.35, 0.62, 0.52, 0.95)
+	panel_style.set_border_width_all(1)
+	panel_style.set_corner_radius_all(8)
+	panel_style.content_margin_left = 8.0
+	panel_style.content_margin_right = 8.0
+	panel_style.content_margin_top = 8.0
+	panel_style.content_margin_bottom = 8.0
+	autopilot_log_panel.add_theme_stylebox_override("panel", panel_style)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 6)
+	autopilot_log_panel.add_child(column)
+	var header := HBoxContainer.new()
+	column.add_child(header)
+	var title_label := Label.new()
+	_apply_control_font(title_label)
+	title_label.text = "自動演示診斷紀錄（時間／座標／路徑／攻擊）"
+	title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_label.add_theme_font_size_override("font_size", 12)
+	header.add_child(title_label)
+	var copy_button := Button.new()
+	_apply_control_font(copy_button)
+	copy_button.name = "AutopilotLogCopyButton"
+	copy_button.text = "複製"
+	copy_button.focus_mode = Control.FOCUS_NONE
+	copy_button.pressed.connect(_copy_autopilot_log)
+	header.add_child(copy_button)
+	var close_button := Button.new()
+	_apply_control_font(close_button)
+	close_button.text = "關閉"
+	close_button.focus_mode = Control.FOCUS_NONE
+	close_button.pressed.connect(func() -> void: autopilot_log_panel.visible = false)
+	header.add_child(close_button)
+	autopilot_log_text_edit = TextEdit.new()
+	autopilot_log_text_edit.name = "AutopilotLogText"
+	autopilot_log_text_edit.editable = false
+	autopilot_log_text_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	autopilot_log_text_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	autopilot_log_text_edit.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	autopilot_log_text_edit.custom_minimum_size = Vector2(260.0, 145.0)
+	autopilot_log_text_edit.add_theme_font_size_override("font_size", 10)
+	column.add_child(autopilot_log_text_edit)
+	autopilot_log_panel.visible = false
+	add_child(autopilot_log_panel)
+
+
+func _toggle_autopilot_log_panel() -> void:
+	if is_instance_valid(autopilot_log_panel):
+		autopilot_log_panel.visible = not autopilot_log_panel.visible
+		if autopilot_log_panel.visible and is_instance_valid(autopilot_log_text_edit):
+			autopilot_log_text_edit.grab_focus()
+			_autoscroll_autopilot_log()
+
+
+func _copy_autopilot_log() -> void:
+	if not is_instance_valid(game_manager) or not game_manager.has_method("get_autopilot_log_text"):
+		return
+	var trace_text := String(game_manager.call("get_autopilot_log_text"))
+	if trace_text.is_empty():
+		trace_text = "尚無自動演示紀錄，請先啟動自動演示。"
+	DisplayServer.clipboard_set(trace_text)
+	if is_instance_valid(autopilot_status_label):
+		autopilot_status_label.text = "診斷紀錄已複製，可貼到對話中"
+		autopilot_status_label.visible = true
+
+
+func set_autopilot_log_text(value: String) -> void:
+	if not is_instance_valid(autopilot_log_text_edit):
+		return
+	autopilot_log_text_edit.text = value
+	if autopilot_log_panel.visible:
+		_autoscroll_autopilot_log()
+
+
+func _autoscroll_autopilot_log() -> void:
+	if not is_instance_valid(autopilot_log_text_edit):
+		return
+	var last_line := maxi(0, autopilot_log_text_edit.get_line_count() - 1)
+	autopilot_log_text_edit.set_caret_line(last_line)
+
 
 func _build_boss_health_panel() -> void:
 	boss_panel = PanelContainer.new()
@@ -708,6 +828,8 @@ func _toggle_autopilot() -> void:
 		autopilot_button.disabled = false
 
 func set_autopilot_state(enabled: bool, status_text: String = "") -> void:
+	if is_instance_valid(autopilot_log_button):
+		autopilot_log_button.visible = true
 	if is_instance_valid(autopilot_button):
 		autopilot_button.text = "■ 停止自動演示" if enabled else "▶ 自動通關演示"
 		autopilot_button.tooltip_text = "停止自動操作並接手" if enabled else "角色將自動完成第一章與第二章"
