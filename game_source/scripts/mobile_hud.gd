@@ -581,7 +581,7 @@ func _build_pause_overlay() -> void:
 
 	pause_controls_label = _make_label(Vector2.ZERO, 15, Color(0.84, 0.89, 0.82))
 	pause_controls_label.name = "PauseControlsText"
-	pause_controls_label.text = "WASD：移動　Shift：奔跑\n滑鼠右鍵拖曳：轉動視角\n滑鼠左鍵／Space：射擊\nR：裝填　E：互動\n小刀：靠近感染者後按開火揮砍\n1／2／3：選武器　Q：循環切換\nTab：背包　H：使用醫療包\nEsc／P：暫停或繼續"
+	pause_controls_label.text = "WASD：移動　Shift：奔跑\n導航箭頭 ←／→：按 A／D 側移穿過房門\n滑鼠右鍵拖曳：轉動視角\n滑鼠左鍵／Space：射擊\nR：裝填　E：互動\n小刀：靠近感染者後按開火揮砍\n1／2／3：選武器　Q：循環切換\nTab：背包　H：使用醫療包\nEsc／P：暫停或繼續"
 	pause_controls_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	pause_controls_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pause_controls_label.custom_minimum_size = Vector2(0.0, 190.0)
