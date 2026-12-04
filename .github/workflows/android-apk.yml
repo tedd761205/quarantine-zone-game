@@ -655,6 +655,32 @@ jobs:
           test -s build/web/index.html
           find build/web -maxdepth 1 -type f -printf '%f %s bytes\\n'
 
+      - name: Install and verify browser freeze watchdog
+        run: |
+          set -euo pipefail
+          node --check game_source/web/remote_watchdog.js
+          node --check game_source/web/remote_watchdog_worker.js
+          cp game_source/web/remote_watchdog.js quarantine_zone/build/web/remote_watchdog.js
+          cp game_source/web/remote_watchdog_worker.js quarantine_zone/build/web/remote_watchdog_worker.js
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          html_path = Path("quarantine_zone/build/web/index.html")
+          html = html_path.read_text(encoding="utf-8")
+          script_tag = '<script src="remote_watchdog.js"></script>'
+          if script_tag not in html:
+              match = re.search(r"</head\\s*>", html, flags=re.IGNORECASE)
+              if not match:
+                  raise SystemExit("Could not find </head> in exported Web page")
+              html = html[:match.start()] + script_tag + "\\n" + html[match.start():]
+              html_path.write_text(html, encoding="utf-8")
+          assert script_tag in html_path.read_text(encoding="utf-8")
+          assert Path("quarantine_zone/build/web/remote_watchdog.js").is_file()
+          assert Path("quarantine_zone/build/web/remote_watchdog_worker.js").is_file()
+          print("BROWSER_WATCHDOG_WEB_INTEGRATION_OK")
+          PY
+
       - name: Package source snapshot for development
         run: |
           mkdir -p build

@@ -1,0 +1,156 @@
+(function () {
+  "use strict";
+
+  if (window.QZDiag) return;
+
+  const ENDPOINT = "https://br-floral-sky-bi7zhi5x-qztelemetry.compute.c-5.ap-southeast-1.aws.neon.tech/ingest";
+  const CLIENT_KEY = "qz-telemetry-public-ingest-v1";
+  const sessionId = "qzweb_" + Date.now() + "_" + Math.random().toString(16).slice(2, 10);
+  const sessionStartedAt = Date.now();
+  let mainSequence = 2000000;
+  let worker = null;
+  let pulseTimer = null;
+  let gameReady = false;
+
+  function postFromMain(eventType, payload) {
+    const event = {
+      sequence_no: mainSequence++,
+      event_type: String(eventType).slice(0, 48),
+      client_elapsed_ms: Math.max(0, Date.now() - sessionStartedAt),
+      payload: Object.assign({
+        source: "browser",
+        path: window.location.pathname,
+        visibility: document.visibilityState
+      }, payload || {})
+    };
+    return fetch(ENDPOINT, {
+      method: "POST",
+      mode: "cors",
+      cache: "no-store",
+      keepalive: true,
+      headers: {
+        "Content-Type": "application/json",
+        "X-Telemetry-Key": CLIENT_KEY
+      },
+      body: JSON.stringify({ session_id: sessionId, events: [event] })
+    }).catch(function () {
+      // Telemetry is best-effort and must never interrupt the game.
+    });
+  }
+
+  function report(eventType, payload) {
+    if (worker) {
+      worker.postMessage({ type: "event", eventType: eventType, payload: payload || {} });
+    } else {
+      postFromMain(eventType, payload);
+    }
+  }
+
+  try {
+    const scriptUrl = document.currentScript && document.currentScript.src
+      ? document.currentScript.src
+      : document.baseURI;
+    const workerUrl = new URL("remote_watchdog_worker.js", scriptUrl);
+    worker = new Worker(workerUrl, { name: "QZRemoteWatchdog" });
+    worker.postMessage({
+      type: "configure",
+      endpoint: ENDPOINT,
+      clientKey: CLIENT_KEY,
+      sessionId: sessionId,
+      startedAt: sessionStartedAt
+    });
+    worker.addEventListener("error", function (event) {
+      postFromMain("WATCHDOG_WORKER_ERROR", {
+        message: event.message || "Worker error",
+        filename: event.filename || "",
+        lineno: event.lineno || 0
+      });
+    });
+  } catch (error) {
+    worker = null;
+    postFromMain("WATCHDOG_UNAVAILABLE", {
+      message: error && error.message ? String(error.message) : String(error)
+    });
+  }
+
+  function setGameReady() {
+    if (gameReady) return;
+    gameReady = true;
+    report("GAME_READY", { line: "Godot scene entered _ready; watchdog active" });
+    if (worker) worker.postMessage({ type: "game_ready" });
+    if (pulseTimer === null) {
+      pulseTimer = window.setInterval(function () {
+        if (!document.hidden && worker) {
+          worker.postMessage({ type: "pulse", at: Date.now() });
+        }
+      }, 1000);
+      if (worker && !document.hidden) {
+        worker.postMessage({ type: "pulse", at: Date.now() });
+      }
+    }
+  }
+
+  window.QZDiag = {
+    getSessionId: function () { return sessionId; },
+    setGameReady: setGameReady,
+    report: report
+  };
+
+  window.addEventListener("error", function (event) {
+    report("BROWSER_ERROR", {
+      message: event.message || "Resource or script error",
+      filename: event.filename || (event.target && (event.target.src || event.target.href)) || "",
+      lineno: event.lineno || 0,
+      colno: event.colno || 0,
+      stack: event.error && event.error.stack ? String(event.error.stack).slice(0, 1800) : ""
+    });
+  }, true);
+
+  window.addEventListener("unhandledrejection", function (event) {
+    const reason = event.reason;
+    report("UNHANDLED_REJECTION", {
+      message: reason && reason.message ? String(reason.message) : String(reason),
+      stack: reason && reason.stack ? String(reason.stack).slice(0, 1800) : ""
+    });
+  });
+
+  document.addEventListener("visibilitychange", function () {
+    const hidden = document.hidden;
+    if (worker) worker.postMessage({ type: "visibility", hidden: hidden });
+    report("TAB_VISIBILITY", { hidden: hidden, state: document.visibilityState });
+    if (!hidden && gameReady && worker) {
+      worker.postMessage({ type: "pulse", at: Date.now() });
+    }
+  });
+
+  window.addEventListener("online", function () {
+    report("NETWORK_ONLINE", { line: "Browser reports network online" });
+  });
+  window.addEventListener("offline", function () {
+    report("NETWORK_OFFLINE", { line: "Browser reports network offline" });
+  });
+
+  document.addEventListener("webglcontextlost", function (event) {
+    report("WEBGL_CONTEXT_LOST", {
+      target: event.target && event.target.tagName ? event.target.tagName : "unknown"
+    });
+  }, true);
+  document.addEventListener("webglcontextrestored", function (event) {
+    report("WEBGL_CONTEXT_RESTORED", {
+      target: event.target && event.target.tagName ? event.target.tagName : "unknown"
+    });
+  }, true);
+
+  window.addEventListener("pagehide", function (event) {
+    postFromMain("PAGEHIDE", {
+      persisted: !!event.persisted,
+      line: "Page lifecycle entered pagehide"
+    });
+  });
+
+  report("BROWSER_BOOT", {
+    user_agent: navigator.userAgent,
+    viewport: [window.innerWidth, window.innerHeight],
+    hardware_concurrency: navigator.hardwareConcurrency || null
+  });
+})();

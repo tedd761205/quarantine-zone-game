@@ -581,12 +581,26 @@ func _setup_remote_telemetry() -> void:
 	telemetry_http_request.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(telemetry_http_request)
 	telemetry_http_request.request_completed.connect(_on_telemetry_request_completed)
+	# The exported web page installs a watchdog Worker outside the Godot main loop.
+	# It can report a stalled renderer even when this game's _process() is frozen.
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.QZDiag && window.QZDiag.setGameReady();", true)
+
+
+func _telemetry_browser_session_id() -> String:
+	if not OS.has_feature("web"):
+		return ""
+	var browser_session_value: Variant = JavaScriptBridge.eval("window.QZDiag ? window.QZDiag.getSessionId() : ''", true)
+	if browser_session_value is String:
+		return browser_session_value
+	return ""
 
 
 func _telemetry_start_session() -> void:
 	if not telemetry_enabled:
 		return
-	telemetry_session_id = "qz_%d_%08x" % [Time.get_ticks_usec(), randi()]
+	var browser_session_id := _telemetry_browser_session_id()
+	telemetry_session_id = browser_session_id if not browser_session_id.is_empty() else "qz_%d_%08x" % [Time.get_ticks_usec(), randi()]
 	telemetry_sequence_no = 0
 	telemetry_pending_events.clear()
 	telemetry_send_accumulator = 0.0
