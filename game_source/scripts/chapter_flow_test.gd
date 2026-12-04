@@ -57,16 +57,21 @@ func _run_chapter_flow_test() -> void:
 
 	# Browser-only render profile regression: keep WebGL load bounded without
 	# changing the native desktop profile.
-	var browser_world_environment := game.find_child("WorldEnvironment", true, false) as WorldEnvironment
+	var browser_world_environment: WorldEnvironment
+	var browser_sun_nodes: Array[DirectionalLight3D] = []
+	for scene_child in game.get_children():
+		if scene_child is WorldEnvironment:
+			browser_world_environment = scene_child as WorldEnvironment
+		elif scene_child is DirectionalLight3D:
+			browser_sun_nodes.append(scene_child as DirectionalLight3D)
 	var browser_environment := browser_world_environment.environment if is_instance_valid(browser_world_environment) else null
 	var saved_browser_glow := browser_environment.glow_enabled if is_instance_valid(browser_environment) else false
 	var saved_browser_fog := browser_environment.fog_enabled if is_instance_valid(browser_environment) else false
 	var saved_browser_ambient := browser_environment.ambient_light_energy if is_instance_valid(browser_environment) else 1.0
 	var saved_browser_max_fps := Engine.max_fps
-	var browser_sun_nodes := game.find_children("*", "DirectionalLight3D", true, false)
 	var saved_browser_sun_shadows: Array[bool] = []
 	for sun_node in browser_sun_nodes:
-		saved_browser_sun_shadows.append((sun_node as DirectionalLight3D).shadow_enabled)
+		saved_browser_sun_shadows.append(sun_node.shadow_enabled)
 	var browser_light_nodes := get_nodes_in_group("emergency_lights")
 	var saved_browser_light_visibility: Array[bool] = []
 	for point_node in browser_light_nodes:
@@ -77,11 +82,17 @@ func _run_chapter_flow_test() -> void:
 	for point_node in browser_light_nodes:
 		if (point_node as OmniLight3D).visible:
 			visible_browser_lights += 1
-	var browser_profile_valid := is_instance_valid(browser_environment) and not browser_environment.glow_enabled and not browser_environment.fog_enabled and Engine.max_fps == 60 and visible_browser_lights <= 3
+	var browser_sun_shadows_off := true
 	for sun_node in browser_sun_nodes:
-		browser_profile_valid = browser_profile_valid and not (sun_node as DirectionalLight3D).shadow_enabled
+		browser_sun_shadows_off = browser_sun_shadows_off and not sun_node.shadow_enabled
+	var browser_profile_valid := is_instance_valid(browser_environment) and not browser_environment.glow_enabled and not browser_environment.fog_enabled and Engine.max_fps == 60 and visible_browser_lights <= 3 and browser_sun_shadows_off
 	if not browser_profile_valid:
-		push_error("BROWSER_RENDER_PROFILE_TEST_FAILED: Web quality limits were not applied consistently")
+		push_error("BROWSER_RENDER_PROFILE_TEST_FAILED: env=%s glow_off=%s fog_off=%s max_fps=%d point_lights=%d/%d suns=%d shadows_off=%s" % [
+			str(is_instance_valid(browser_environment)),
+			str(is_instance_valid(browser_environment) and not browser_environment.glow_enabled),
+			str(is_instance_valid(browser_environment) and not browser_environment.fog_enabled),
+			Engine.max_fps, visible_browser_lights, browser_light_nodes.size(), browser_sun_nodes.size(), str(browser_sun_shadows_off)
+		])
 		quit(1)
 		return
 	print("BROWSER_RENDER_PROFILE_TEST_OK: glow/fog/sun shadows disabled, point lights capped at %d, 60 FPS cap" % visible_browser_lights)
@@ -90,7 +101,7 @@ func _run_chapter_flow_test() -> void:
 		browser_environment.fog_enabled = saved_browser_fog
 		browser_environment.ambient_light_energy = saved_browser_ambient
 	for index in range(browser_sun_nodes.size()):
-		(browser_sun_nodes[index] as DirectionalLight3D).shadow_enabled = saved_browser_sun_shadows[index]
+		browser_sun_nodes[index].shadow_enabled = saved_browser_sun_shadows[index]
 	for index in range(browser_light_nodes.size()):
 		(browser_light_nodes[index] as OmniLight3D).visible = saved_browser_light_visibility[index]
 	Engine.max_fps = saved_browser_max_fps

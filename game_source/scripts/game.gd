@@ -93,15 +93,19 @@ func _apply_browser_render_profile() -> void:
 	# The WebGL 2 renderer has a tighter GPU budget than native desktop.
 	# Keep the global hospital lighting, but remove expensive post effects and
 	# large dynamic shadow maps from the browser-only build.
-	var world_environment := find_child("WorldEnvironment", true, false) as WorldEnvironment
+	var world_environment: WorldEnvironment
+	var sun_light: DirectionalLight3D
+	for child in get_children():
+		if child is WorldEnvironment:
+			world_environment = child as WorldEnvironment
+		elif child is DirectionalLight3D:
+			sun_light = child as DirectionalLight3D
 	if is_instance_valid(world_environment) and is_instance_valid(world_environment.environment):
 		world_environment.environment.glow_enabled = false
 		world_environment.environment.fog_enabled = false
 		world_environment.environment.ambient_light_energy = maxf(world_environment.environment.ambient_light_energy, 1.28)
-	for node in find_children("*", "DirectionalLight3D", true, false):
-		var sun := node as DirectionalLight3D
-		if is_instance_valid(sun):
-			sun.shadow_enabled = false
+	if is_instance_valid(sun_light):
+		sun_light.shadow_enabled = false
 	for node in get_tree().get_nodes_in_group("emergency_lights"):
 		var point_light := node as OmniLight3D
 		if is_instance_valid(point_light):
