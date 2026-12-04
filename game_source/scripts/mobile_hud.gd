@@ -1118,7 +1118,7 @@ func _apply_responsive_layout(force: bool = false) -> void:
 		chapter_next_button.custom_minimum_size = chapter_next_button.size
 		chapter_next_button.add_theme_font_size_override("font_size", maxi(12, roundi(16.0 * s)))
 
-func _make_label(position: Vector2, font_size: int, color: Color) -> Label
+func _make_label(position: Vector2, font_size: int, color: Color) -> Label:
 	var label := Label.new()
 	_apply_control_font(label)
 	label.position = position
