@@ -512,9 +512,10 @@ func _autopilot_log(event_name: String, details: String = "") -> void:
 	autopilot_trace_lines.append(line)
 	if autopilot_trace_lines.size() > AUTOPILOT_TRACE_LIMIT:
 		autopilot_trace_lines.pop_front()
-	print("[AUTOPILOT_TRACE] " + line)
-	if is_instance_valid(hud) and hud.has_method("set_autopilot_log_text"):
-		hud.call("set_autopilot_log_text", get_autopilot_log_text())
+	# Keep browser consoles responsive. The bounded trace is retained in memory
+	# and is assembled only when the user opens or copies the diagnostic panel.
+	if not _is_browser_runtime():
+		print("[AUTOPILOT_TRACE] " + line)
 
 
 func get_autopilot_log_text() -> String:

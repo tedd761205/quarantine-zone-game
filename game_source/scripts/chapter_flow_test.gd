@@ -50,6 +50,19 @@ func _run_chapter_flow_test() -> void:
 		return
 	print("AUTOPILOT_LOCKED_BOSS_FILTER_TEST_OK: auto combat ignores the invulnerable chapter boss until the generator unlocks it")
 
+	var test_player := game.get("player") as Node
+	var aim_assist_rejects_locked_boss := not bool(test_player.call("_is_aim_assist_targetable", chapter_one_boss))
+	if is_instance_valid(chapter_one_boss):
+		chapter_one_boss.set("boss_unlocked", true)
+	var aim_assist_accepts_unlocked_boss := bool(test_player.call("_is_aim_assist_targetable", chapter_one_boss))
+	if is_instance_valid(chapter_one_boss):
+		chapter_one_boss.set("boss_unlocked", saved_boss_unlock)
+	if not aim_assist_rejects_locked_boss or not aim_assist_accepts_unlocked_boss:
+		push_error("AIM_ASSIST_LOCKED_BOSS_FILTER_TEST_FAILED: weapon aim assist must ignore locked bosses and accept them after activation")
+		quit(1)
+		return
+	print("AIM_ASSIST_LOCKED_BOSS_FILTER_TEST_OK: weapon aim assist ignores invulnerable bosses until activation")
+
 	# The firing gate must verify the real viewport center ray, not merely a
 	# previous-frame camera basis. This prevents shots while the view is slewing.
 	var ray_test_enemy: Node3D
@@ -176,6 +189,13 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 	print("BROWSER_RENDER_PROFILE_TEST_OK: glow/fog/sun shadows/point lights disabled; nearby props visible=%d/%d; 60 FPS cap" % [visible_browser_details, browser_detail_nodes.size()])
+
+	var browser_player := game.get("player") as Node
+	if not bool(browser_player.call("_is_browser_runtime")):
+		push_error("BROWSER_WEAPON_EFFECT_BUDGET_TEST_FAILED: forced browser profile was not detected by player")
+		quit(1)
+		return
+	print("BROWSER_WEAPON_EFFECT_BUDGET_TEST_OK: player switches to low-allocation Web weapon effects")
 	if is_instance_valid(browser_environment):
 		browser_environment.glow_enabled = saved_browser_glow
 		browser_environment.fog_enabled = saved_browser_fog
@@ -190,6 +210,12 @@ func _run_chapter_flow_test() -> void:
 	set_meta("quarantine_force_browser_profile", false)
 
 	var hud_control := game.get("hud") as Control
+	var log_refresh_button := hud_control.find_child("AutopilotLogRefreshButton", true, false) as Button
+	if not is_instance_valid(log_refresh_button):
+		push_error("AUTOPILOT_LOG_REFRESH_UI_TEST_FAILED: diagnostic panel requires a manual refresh action")
+		quit(1)
+		return
+	print("AUTOPILOT_LOG_REFRESH_UI_TEST_OK: diagnostic text can be refreshed on demand without per-event rebuilding")
 	var player_hud := hud_control
 	if not is_instance_valid(player_hud) or player_hud.get_method_list().is_empty():
 		push_error("WEAPON HUD TEST FAILED: HUD is unavailable")

@@ -274,6 +274,13 @@ func _build_autopilot_log_panel(touch_layout: bool) -> void:
 	copy_button.focus_mode = Control.FOCUS_NONE
 	copy_button.pressed.connect(_copy_autopilot_log)
 	header.add_child(copy_button)
+	var refresh_button := Button.new()
+	_apply_control_font(refresh_button)
+	refresh_button.name = "AutopilotLogRefreshButton"
+	refresh_button.text = "更新"
+	refresh_button.focus_mode = Control.FOCUS_NONE
+	refresh_button.pressed.connect(_refresh_autopilot_log_panel)
+	header.add_child(refresh_button)
 	var close_button := Button.new()
 	_apply_control_font(close_button)
 	close_button.text = "關閉"
@@ -297,10 +304,17 @@ func _toggle_autopilot_log_panel() -> void:
 	if is_instance_valid(autopilot_log_panel):
 		autopilot_log_panel.visible = not autopilot_log_panel.visible
 		if autopilot_log_panel.visible and is_instance_valid(autopilot_log_text_edit):
-			if is_instance_valid(game_manager) and game_manager.has_method("get_autopilot_log_text"):
-				autopilot_log_text_edit.text = String(game_manager.call("get_autopilot_log_text"))
+			_refresh_autopilot_log_panel()
 			autopilot_log_text_edit.grab_focus()
 			_autoscroll_autopilot_log()
+
+
+func _refresh_autopilot_log_panel() -> void:
+	if not is_instance_valid(game_manager) or not game_manager.has_method("get_autopilot_log_text"):
+		return
+	if is_instance_valid(autopilot_log_text_edit):
+		autopilot_log_text_edit.text = String(game_manager.call("get_autopilot_log_text"))
+		_autoscroll_autopilot_log()
 
 
 func _copy_autopilot_log() -> void:

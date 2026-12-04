@@ -1,5 +1,9 @@
 extends CharacterBody3D
 
+func _is_browser_runtime() -> bool:
+	return OS.has_feature("web") or bool(get_tree().get_meta("quarantine_force_browser_profile", false))
+
+
 @export var move_speed: float = 2.8
 @export var health: int = 100
 @export var ammo: int = 6
@@ -1294,6 +1298,15 @@ func _perform_knife_attack() -> void:
 		game_manager.call("on_player_status_changed")
 
 
+func _is_aim_assist_targetable(enemy: Node3D) -> bool:
+	if not is_instance_valid(enemy) or bool(enemy.get("is_dying")) or int(enemy.get("health")) <= 0:
+		return false
+	# Never let aim assist consume a shot on a boss that the chapter has not unlocked.
+	if bool(enemy.get("is_boss")) and not bool(enemy.get("boss_unlocked")):
+		return false
+	return true
+
+
 func _find_aim_assist_target(ray_origin: Vector3, aim_direction: Vector3) -> Node3D:
 	var nearest_target: Node3D = null
 	var nearest_distance := SHOT_RANGE
@@ -1301,7 +1314,7 @@ func _find_aim_assist_target(ray_origin: Vector3, aim_direction: Vector3) -> Nod
 
 	for candidate in get_tree().get_nodes_in_group("infected"):
 		var enemy := candidate as Node3D
-		if not is_instance_valid(enemy) or bool(enemy.get("is_dying")):
+		if not _is_aim_assist_targetable(enemy):
 			continue
 
 		var target_point := enemy.global_position + Vector3.UP * 0.95
@@ -1338,6 +1351,8 @@ func _get_effect_parent() -> Node:
 
 
 func _spawn_pellet_tracer(start_position: Vector3, end_position: Vector3) -> void:
+	if _is_browser_runtime():
+		return
 	var distance := start_position.distance_to(end_position)
 	if distance < 0.2:
 		return
@@ -1394,7 +1409,7 @@ func _make_procedural_sound(is_hit: bool) -> AudioStreamWAV:
 
 
 func _play_3d_sound(stream: AudioStream, source_position: Vector3, volume: float, distance: float) -> void:
-	if stream == null or not is_inside_tree():
+	if _is_browser_runtime() or stream == null or not is_inside_tree():
 		return
 	var audio := AudioStreamPlayer3D.new()
 	audio.stream = stream
@@ -1406,6 +1421,11 @@ func _play_3d_sound(stream: AudioStream, source_position: Vector3, volume: float
 	audio.play()
 
 func _play_shot_effects(muzzle_position: Vector3, impact_position: Vector3) -> void:
+	if _is_browser_runtime():
+		# WebGL avoids transient emissive meshes, transparent tracers and dynamic
+		# point lights for every shot. Keep only the low-cost weapon recoil.
+		_play_weapon_recoil()
+		return
 	# The electromagnetic rifle gets a distinct cyan pulse instead of the conventional warm muzzle flash.
 	var pulse_shot := current_weapon == "pulse_rifle"
 	var flash := MeshInstance3D.new()
@@ -1460,7 +1480,10 @@ func _play_shot_effects(muzzle_position: Vector3, impact_position: Vector3) -> v
 		tracer_tween.tween_property(tracer_material, "albedo_color", Color(1.0, 0.88, 0.48, 0.0), 0.18)
 		tracer_tween.finished.connect(tracer.queue_free)
 
-	# Small mechanical recoil on the visible weapon.
+	_play_weapon_recoil()
+
+
+func _play_weapon_recoil() -> void:
 	var active_weapon_visual := _get_active_weapon_visual()
 	var active_rest := _get_active_weapon_rest_position()
 	if is_instance_valid(active_weapon_visual):
@@ -1474,6 +1497,8 @@ func _play_shot_effects(muzzle_position: Vector3, impact_position: Vector3) -> v
 
 
 func _spawn_impact_flash(position: Vector3, hit_enemy: bool, headshot: bool = false) -> void:
+	if _is_browser_runtime():
+		return
 	var impact := MeshInstance3D.new()
 	var impact_mesh := SphereMesh.new()
 	impact_mesh.radius = 0.11 if headshot else (0.075 if hit_enemy else 0.045)
