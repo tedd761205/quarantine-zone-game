@@ -490,8 +490,15 @@ func _run_chapter_flow_test() -> void:
 		push_error("NAVIGATION_ROUTE_PROGRESS_TEST_FAILED: a small combat strafe must not reactivate the previous corridor waypoint")
 		quit(1)
 		return
+	player.global_position = Vector3(-9.4, 0.05, 6.7)
+	var card_pickup_route: Dictionary = game.call("_get_navigation_target")
+	var card_pickup_waypoint: Vector3 = card_pickup_route.get("position", Vector3.ZERO)
+	if Vector2(card_pickup_waypoint.x, card_pickup_waypoint.z).distance_to(Vector2(-9.4, 6.7)) > 0.05:
+		push_error("NAVIGATION_ROUTE_PROGRESS_TEST_FAILED: entering interaction range must point directly to the card")
+		quit(1)
+		return
 	player.global_position = Vector3(0.0, 0.05, 7.5)
-	print("NAVIGATION_ROUTE_PROGRESS_TEST_OK: doorway waypoint progress remains monotonic after lateral combat movement")
+	print("NAVIGATION_ROUTE_PROGRESS_TEST_OK: doorway progress stays monotonic and interaction-range routing stays direct")
 	game.call("_update_navigation_hint")
 	if not navigation_label.text.contains("A / 搖桿左移"):
 		push_error("NAVIGATION_INPUT_HINT_TEST_FAILED: left room entrance must explicitly show the A/joystick-left control")

@@ -1483,8 +1483,9 @@ func _route_navigation_target(final_position: Vector3, final_label: String, rout
 
 	var player_flat := Vector2(player.global_position.x, player.global_position.z)
 	var final_flat := Vector2(final_position.x, final_position.z)
-	# Direct objectives invalidate any previous multi-waypoint route.
-	if route_points.is_empty():
+	# Direct objectives, or an objective already within interaction range,
+	# invalidate any previous multi-waypoint route.
+	if route_points.is_empty() or player_flat.distance_to(final_flat) <= 3.1:
 		autopilot_route_signature = ""
 		autopilot_route_waypoint_index = -1
 		return {"position": final_position, "label": final_label}
