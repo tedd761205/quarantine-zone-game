@@ -1210,11 +1210,11 @@ func _fire_weapon() -> void:
 		if last_shot_hit_count > 0:
 			shots_hit += 1
 			_trace_autopilot_attack("ATTACK_RESULT", "hit_count=%d headshots=%d" % [last_shot_hit_count, last_shot_headshot_count])
-		else:
-			_trace_autopilot_attack("ATTACK_MISS", "weapon=%s; center impact=(%.2f,%.2f,%.2f)" % [current_weapon, center_impact.x, center_impact.y, center_impact.z])
 			var hit_feedback := "爆頭！傷害加倍" if last_shot_headshot_count > 0 else ("Ω 核心弱點命中！電磁傷害加倍" if weakpoint_hit_this_shot else "命中感染者！")
 			_report_reload_result(hit_feedback)
 			_notify_hit_marker(last_shot_headshot_count > 0)
+		else:
+			_trace_autopilot_attack("ATTACK_MISS", "weapon=%s; center impact=(%.2f,%.2f,%.2f)" % [current_weapon, center_impact.x, center_impact.y, center_impact.z])
 		for impact_position in enemy_impact_positions:
 			_spawn_impact_flash(impact_position, true, last_shot_headshot_count > 0)
 		for impact_position in world_impact_positions:
