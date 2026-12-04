@@ -458,6 +458,8 @@ func _autopilot_pending_equipment_target() -> Dictionary:
 	return {}
 
 func _autopilot_run_navigation(target_info: Dictionary, delta: float) -> void:
+	# Stop following a previous combat target once the survivor resumes objectives.
+	autopilot_camera_aim_active = false
 	var target_position: Vector3 = target_info.get("position", player.global_position)
 	var nearest_index := _nearest_interaction_index(3.1)
 	if nearest_index >= 0:

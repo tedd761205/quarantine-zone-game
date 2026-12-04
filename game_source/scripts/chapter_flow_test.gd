@@ -1494,10 +1494,13 @@ func _run_chapter_flow_test() -> void:
 	print("AUTOPILOT_PATHFINDING_TEST_OK: collision probes distinguish a solid wall from an open doorway and A* finds a doorway detour")
 	# Chapter 1's imported pair of TRIAGE beds must be treated as a navigation
 	# keep-out island, while the southern approach aisle stays open.
-	var bed_cluster_blocked := bool(game.call("_autopilot_known_obstacle_cell", -8.55, 10.0))
-	var bed_south_aisle_blocked := bool(game.call("_autopilot_known_obstacle_cell", -8.55, 7.45))
-	var bed_crossing_blocked := bool(game.call("_autopilot_known_obstacle_segment_blocked", Vector3(-4.2, 0.05, 10.0), Vector3(-13.0, 0.05, 10.0)))
-	var bed_south_approach_blocked := bool(game.call("_autopilot_known_obstacle_segment_blocked", Vector3(-4.2, 0.05, 7.45), Vector3(-13.0, 0.05, 7.45)))
+	var saved_chapter_for_bed_test := int(chapter_two_game.get("chapter_id"))
+	chapter_two_game.set("chapter_id", 1)
+	var bed_cluster_blocked := bool(chapter_two_game.call("_autopilot_known_obstacle_cell", -8.55, 10.0))
+	var bed_south_aisle_blocked := bool(chapter_two_game.call("_autopilot_known_obstacle_cell", -8.55, 7.45))
+	var bed_crossing_blocked := bool(chapter_two_game.call("_autopilot_known_obstacle_segment_blocked", Vector3(-4.2, 0.05, 10.0), Vector3(-13.0, 0.05, 10.0)))
+	var bed_south_approach_blocked := bool(chapter_two_game.call("_autopilot_known_obstacle_segment_blocked", Vector3(-4.2, 0.05, 7.45), Vector3(-13.0, 0.05, 7.45)))
+	chapter_two_game.set("chapter_id", saved_chapter_for_bed_test)
 	if not bed_cluster_blocked or bed_south_aisle_blocked or not bed_crossing_blocked or bed_south_approach_blocked:
 		push_error("AUTOPILOT_BED_AWARENESS_TEST_FAILED: TRIAGE beds must form one keep-out zone with a clear southern approach")
 		quit(1)
@@ -1555,6 +1558,7 @@ func _run_chapter_flow_test() -> void:
 	line_test_enemy.global_position = saved_combat_test_enemy_position
 	line_test_enemy.set_physics_process(saved_combat_test_enemy_physics)
 	chapter_two_game.set("autopilot_combat_target", null)
+	chapter_two_game.set("autopilot_camera_aim_active", false)
 	print("AUTOPILOT_COMBAT_TEST_OK: visible enemies are targeted at head height, camera aim slews smoothly before firing, and safe combat strafing is active")
 
 	var route_from_generator: Vector3 = chapter_two_game.call("_get_autopilot_route_waypoint", Vector3(-8.4, 0.05, -7.7), Vector3(-1.8, 0.05, -15.3))
