@@ -1884,12 +1884,12 @@ func _run_chapter_flow_test() -> void:
 		return
 	chapter_two_game.set("camera_yaw", saved_normalize_test_yaw)
 	print("AUTOPILOT_YAW_RECOVERY_TEST_OK: out-of-range runtime yaw is normalized before camera update")
-	var saved_target_lock := float(chapter_two_game.get("autopilot_combat_target_lock_timer"))
+	var saved_chapter_two_target_lock := float(chapter_two_game.get("autopilot_combat_target_lock_timer"))
 	chapter_two_game.set("autopilot_combat_target_lock_timer", 0.35)
 	var minimum_lock_active := bool(chapter_two_game.call("_autopilot_target_min_lock_active"))
 	chapter_two_game.set("autopilot_combat_target_lock_timer", 1.50)
 	var minimum_lock_expired := not bool(chapter_two_game.call("_autopilot_target_min_lock_active"))
-	chapter_two_game.set("autopilot_combat_target_lock_timer", saved_target_lock)
+	chapter_two_game.set("autopilot_combat_target_lock_timer", saved_chapter_two_target_lock)
 	if not minimum_lock_active or not minimum_lock_expired:
 		push_error("AUTOPILOT_MIN_TARGET_LOCK_TEST_FAILED: target must remain stable for at least 1.35 seconds")
 		quit(1)
