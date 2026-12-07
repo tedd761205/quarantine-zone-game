@@ -756,7 +756,7 @@ func _run_chapter_flow_test() -> void:
 	var saved_has_access_card := bool(game.get("has_access_card"))
 	var saved_has_emergency_fuse := bool(game.get("has_emergency_fuse"))
 	var saved_generator_active := bool(game.get("generator_active"))
-	var saved_remaining_infected := int(game.get("remaining_infected"))
+	var saved_navigation_remaining_infected := int(game.get("remaining_infected"))
 	var saved_navigation_player_position := player.global_position
 	player.global_position = Vector3(0.0, 0.05, 14.6)
 	game.set("camera_yaw", 0.0)
@@ -877,7 +877,7 @@ func _run_chapter_flow_test() -> void:
 	player.global_position = saved_navigation_player_position
 	game.set("has_emergency_fuse", false)
 	game.set("generator_active", true)
-	game.set("remaining_infected", maxi(1, saved_remaining_infected))
+	game.set("remaining_infected", maxi(1, saved_navigation_remaining_infected))
 	game.call("_update_navigation_hint")
 	if not navigation_label.text.contains("最近感染者"):
 		push_error("NAVIGATION_TEST_FAILED: nearest infected guidance is missing")
@@ -892,7 +892,7 @@ func _run_chapter_flow_test() -> void:
 	game.set("has_access_card", saved_has_access_card)
 	game.set("has_emergency_fuse", saved_has_emergency_fuse)
 	game.set("generator_active", saved_generator_active)
-	game.set("remaining_infected", saved_remaining_infected)
+	game.set("remaining_infected", saved_navigation_remaining_infected)
 	game.call("_update_navigation_hint")
 	print("NAVIGATION_ROUTE_TEST_OK: Chapter 1 objectives route through all three correct doorways")
 	print("NAVIGATION_TEST_OK: security card, fuse, generator, nearest infected and extraction guidance")
