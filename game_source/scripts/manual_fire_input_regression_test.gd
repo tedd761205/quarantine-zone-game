@@ -1,0 +1,27 @@
+extends SceneTree
+
+func _initialize() -> void:
+	var game_source := FileAccess.get_file_as_string("res://scripts/game.gd")
+	var player_source := FileAccess.get_file_as_string("res://scripts/player.gd")
+	var hud_source := FileAccess.get_file_as_string("res://scripts/mobile_hud.gd")
+	if game_source.is_empty() or player_source.is_empty() or hud_source.is_empty():
+		push_error("MANUAL_FIRE_INPUT_TEST_FAILED: required scripts could not be read")
+		quit(1)
+		return
+
+	var checks := {
+		"space routed through game manager": 'request_player_fire("keyboard_space")' in game_source,
+		"mouse routed through game manager": 'request_player_fire", "mouse_left"' in player_source,
+		"desktop button routed through game manager": 'request_player_fire", "desktop_fire_button"' in hud_source,
+		"touch fire routed through game manager": 'request_player_fire", "touch_fire"' in hud_source,
+		"duplicate player key handler removed": not 'func _input(event: InputEvent) -> void:' in player_source,
+		"manual input telemetry enabled": '_telemetry_enqueue_event("MANUAL_FIRE_INPUT"' in game_source,
+		"telemetry sends while AUTO is off": 'if not telemetry_enabled:\n\t\treturn\n\tvar now_usec' in game_source
+	}
+	for check_name in checks:
+		if not bool(checks[check_name]):
+			push_error("MANUAL_FIRE_INPUT_TEST_FAILED: %s" % check_name)
+			quit(1)
+			return
+	print("MANUAL_FIRE_INPUT_ROUTING_OK: space, mouse, desktop button, touch, and manual telemetry")
+	quit(0)

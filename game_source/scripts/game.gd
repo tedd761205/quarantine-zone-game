@@ -98,6 +98,7 @@ var autopilot_trace_last_objective: String = ""
 var telemetry_http_request: HTTPRequest
 var telemetry_enabled: bool = false
 var telemetry_session_id: String = ""
+var telemetry_session_start_msec: int = 0
 var telemetry_sequence_no: int = 0
 var telemetry_pending_events: Array[Dictionary] = []
 var telemetry_send_accumulator: float = 0.0
@@ -286,7 +287,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var fire_key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
 		if fire_key == KEY_SPACE:
-			request_player_fire()
+			request_player_fire("keyboard_space")
 			get_viewport().set_input_as_handled()
 	if event is InputEventKey:
 		var key_code: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
@@ -384,9 +385,74 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif game_finished and key_code == KEY_ENTER:
 			get_tree().reload_current_scene()
 
-func request_player_fire() -> void:
-	if not game_finished and not game_paused and is_instance_valid(player) and player.has_method("request_fire"):
+func request_player_fire(source: String = "unknown") -> void:
+	var weapon := String(player.get("current_weapon")) if is_instance_valid(player) else "unknown"
+	var shots_before := int(player.get("shots_fired")) if is_instance_valid(player) else 0
+	var shots_after := shots_before
+	var ammo_before := int(player.call("get_active_ammo")) if is_instance_valid(player) and player.has_method("get_active_ammo") else -1
+	var ammo_after := ammo_before
+	var cooldown_before := float(player.get("fire_cooldown")) if is_instance_valid(player) else -1.0
+	var reloading := bool(player.get("is_reloading")) if is_instance_valid(player) else false
+	var switching := bool(player.get("is_switching_weapon")) if is_instance_valid(player) else false
+	var result := "no_player"
+
+	if game_finished:
+		result = "game_finished"
+	elif game_paused:
+		result = "game_paused"
+	elif autopilot_enabled:
+		result = "autopilot_owns_controls"
+	elif not is_instance_valid(player) or not player.has_method("request_fire"):
+		result = "no_player"
+	elif reloading:
+		result = "reloading"
+	elif switching:
+		result = "switching_weapon"
+	elif cooldown_before > 0.001:
+		result = "fire_cooldown"
+	else:
 		player.call("request_fire")
+		shots_after = int(player.get("shots_fired"))
+		ammo_after = int(player.call("get_active_ammo")) if player.has_method("get_active_ammo") else ammo_before
+		if shots_after > shots_before:
+			result = "fired"
+		elif weapon == "knife":
+			result = "melee_attempt"
+		elif ammo_before <= 0:
+			result = "empty_ammo"
+		else:
+			result = "request_reached_player_without_shot"
+
+	if telemetry_enabled:
+		_telemetry_enqueue_event("MANUAL_FIRE_INPUT", _telemetry_elapsed_msec(), {
+			"source": source,
+			"result": result,
+			"weapon": weapon,
+			"shots_before": shots_before,
+			"shots_after": shots_after,
+			"ammo_before": ammo_before,
+			"ammo_after": ammo_after,
+			"cooldown_before": cooldown_before,
+			"reloading": reloading,
+			"switching_weapon": switching,
+			"autopilot_enabled": autopilot_enabled,
+			"game_paused": game_paused
+		})
+
+	if result == "fire_cooldown":
+		_set_feedback("射擊冷卻中，請稍候", 0.55)
+	elif result == "reloading":
+		_set_feedback("正在換彈，完成後即可射擊", 0.75)
+	elif result == "switching_weapon":
+		_set_feedback("武器切換中，請稍候", 0.55)
+	elif result == "empty_ammo":
+		_set_feedback("沒有子彈 — 按 R 換彈", 1.2)
+
+
+func _telemetry_elapsed_msec() -> int:
+	if telemetry_session_start_msec <= 0:
+		return 0
+	return maxi(0, Time.get_ticks_msec() - telemetry_session_start_msec)
 
 
 func request_player_reload() -> void:
@@ -620,6 +686,7 @@ func _telemetry_start_session() -> void:
 		return
 	var browser_session_id := _telemetry_browser_session_id()
 	telemetry_session_id = browser_session_id if not browser_session_id.is_empty() else "qz_%d_%08x" % [Time.get_ticks_usec(), randi()]
+	telemetry_session_start_msec = Time.get_ticks_msec()
 	telemetry_sequence_no = 0
 	telemetry_pending_events.clear()
 	telemetry_send_accumulator = 0.0
@@ -655,33 +722,34 @@ func _telemetry_enqueue_event(event_type: String, elapsed_ms: int, payload: Dict
 
 
 func _telemetry_process(delta: float) -> void:
-	if not telemetry_enabled or not autopilot_enabled:
+	if not telemetry_enabled:
 		return
 	var now_usec := Time.get_ticks_usec()
-	if telemetry_last_frame_usec > 0:
-		telemetry_last_frame_gap_ms = float(now_usec - telemetry_last_frame_usec) / 1000.0
-	telemetry_last_frame_usec = now_usec
-	telemetry_heartbeat_accumulator += delta
-	if telemetry_heartbeat_accumulator >= 2.0:
-		telemetry_heartbeat_accumulator = fmod(telemetry_heartbeat_accumulator, 2.0)
-		var position := player.global_position if is_instance_valid(player) else Vector3.ZERO
-		var speed := Vector2(player.velocity.x, player.velocity.z).length() if is_instance_valid(player) else 0.0
-		var target_name := String(autopilot_combat_target.name) if is_instance_valid(autopilot_combat_target) else ""
-		_telemetry_enqueue_event("HEARTBEAT", int(float(now_usec - autopilot_trace_start_msec * 1000) / 1000.0), {
-			"chapter": chapter_id,
-			"fps": Engine.get_frames_per_second(),
-			"frame_gap_ms": telemetry_last_frame_gap_ms,
-			"position": [position.x, position.y, position.z],
-			"yaw": camera_yaw,
-			"speed": speed,
-			"movement": [keyboard_move_vector.x, keyboard_move_vector.y],
-			"weapon": String(player.get("current_weapon")) if is_instance_valid(player) else "-",
-			"target": target_name,
-			"dropped_events": telemetry_dropped_events
-		})
+	if autopilot_enabled:
+		if telemetry_last_frame_usec > 0:
+			telemetry_last_frame_gap_ms = float(now_usec - telemetry_last_frame_usec) / 1000.0
+		telemetry_last_frame_usec = now_usec
+		telemetry_heartbeat_accumulator += delta
+		if telemetry_heartbeat_accumulator >= 2.0:
+			telemetry_heartbeat_accumulator = fmod(telemetry_heartbeat_accumulator, 2.0)
+			var position := player.global_position if is_instance_valid(player) else Vector3.ZERO
+			var speed := Vector2(player.velocity.x, player.velocity.z).length() if is_instance_valid(player) else 0.0
+			var target_name := String(autopilot_combat_target.name) if is_instance_valid(autopilot_combat_target) else ""
+			_telemetry_enqueue_event("HEARTBEAT", int(float(now_usec - autopilot_trace_start_msec * 1000) / 1000.0), {
+				"chapter": chapter_id,
+				"fps": Engine.get_frames_per_second(),
+				"frame_gap_ms": telemetry_last_frame_gap_ms,
+				"position": [position.x, position.y, position.z],
+				"yaw": camera_yaw,
+				"speed": speed,
+				"movement": [keyboard_move_vector.x, keyboard_move_vector.y],
+				"weapon": String(player.get("current_weapon")) if is_instance_valid(player) else "-",
+				"target": target_name,
+				"dropped_events": telemetry_dropped_events
+			})
 	telemetry_send_accumulator += delta
-	if telemetry_send_accumulator >= 2.0:
-		telemetry_send_accumulator = 0.0
+	if telemetry_send_accumulator >= 1.0:
+		telemetry_send_accumulator = fmod(telemetry_send_accumulator, 1.0)
 		_telemetry_send_pending()
 
 

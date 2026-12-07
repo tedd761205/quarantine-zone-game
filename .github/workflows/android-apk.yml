@@ -597,6 +597,10 @@ jobs:
         working-directory: quarantine_zone
         run: godot --headless --path . --script res://scripts/player_script_parse_test.gd
 
+      - name: Verify manual fire input routing
+        working-directory: quarantine_zone
+        run: godot --headless --path . --script res://scripts/manual_fire_input_regression_test.gd
+
       - name: Validate infected script independently
         working-directory: quarantine_zone
         run: godot --headless --path . --script res://scripts/infected_script_parse_test.gd

@@ -134,6 +134,8 @@ func _ready() -> void:
 		desktop_fire_button.offset_bottom = -34.0
 		desktop_fire_button.add_theme_font_size_override("font_size", 17)
 		desktop_fire_button.focus_mode = Control.FOCUS_NONE
+		desktop_fire_button.mouse_filter = Control.MOUSE_FILTER_STOP
+		desktop_fire_button.z_index = 100
 		desktop_fire_button.pressed.connect(_request_fire)
 		add_child(desktop_fire_button)
 
@@ -1166,7 +1168,7 @@ func _input(event: InputEvent) -> void:
 			elif event.position.distance_to(fire_center) < 68.0 * s:
 				fire_touch = event.index
 				if is_instance_valid(game_manager) and game_manager.has_method("request_player_fire"):
-					game_manager.call("request_player_fire")
+					game_manager.call("request_player_fire", "touch_fire")
 			elif event.position.distance_to(weapon_center) < 43.0 * s:
 				if is_instance_valid(game_manager) and game_manager.has_method("cycle_weapon"):
 					game_manager.call("cycle_weapon")
@@ -1199,7 +1201,7 @@ func _input(event: InputEvent) -> void:
 
 func _request_fire() -> void:
 	if is_instance_valid(game_manager) and game_manager.has_method("request_player_fire"):
-		game_manager.call("request_player_fire")
+		game_manager.call("request_player_fire", "desktop_fire_button")
 
 
 func _update_joystick(position: Vector2, viewport_size: Vector2) -> void:

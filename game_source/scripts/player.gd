@@ -90,17 +90,6 @@ func _process(delta: float) -> void:
 	_update_skeletal_uniform_layers()
 
 
-func _input(event: InputEvent) -> void:
-	# AUTO DEMO owns combat input while active. Ignore manual fire so clicks
-	# used to inspect the game or diagnostic panel cannot interrupt AI combat.
-	if is_instance_valid(game_manager) and bool(game_manager.get("autopilot_enabled")):
-		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		var key_code: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-		if key_code == KEY_SPACE:
-			request_fire()
-
-
 func _unhandled_input(event: InputEvent) -> void:
 	# GUI controls (AUTO DEMO, fire, pause, backpack, etc.) receive the click
 	# first. Only an unhandled left click on the game viewport fires a weapon.
@@ -108,7 +97,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if is_instance_valid(game_manager) and bool(game_manager.get("autopilot_enabled")):
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		request_fire()
+		if is_instance_valid(game_manager) and game_manager.has_method("request_player_fire"):
+			game_manager.call("request_player_fire", "mouse_left")
+		else:
+			request_fire()
 		get_viewport().set_input_as_handled()
 
 
