@@ -211,6 +211,7 @@ func _ready() -> void:
 	_spawn_exit()
 	_spawn_hud()
 	_setup_remote_telemetry()
+	_telemetry_start_session()
 	if _is_browser_runtime():
 		_apply_browser_render_profile()
 	_update_hud()
@@ -580,7 +581,8 @@ func _start_autopilot_runtime() -> void:
 	autopilot_navigation_hint_accumulator = 0.0
 	autopilot_trace_lines.clear()
 	autopilot_trace_start_msec = Time.get_ticks_msec()
-	_telemetry_start_session()
+	if telemetry_session_id.is_empty():
+		_telemetry_start_session()
 	autopilot_trace_move_heartbeat = 0.0
 	autopilot_trace_last_move_active = false
 	autopilot_trace_last_move_target = Vector3.ZERO
@@ -634,7 +636,7 @@ func _autopilot_log(event_name: String, details: String = "") -> void:
 	# Keep browser consoles responsive. The bounded trace is retained in memory
 	# and is assembled only when the user opens or copies the diagnostic panel.
 	if telemetry_enabled:
-		_telemetry_enqueue_event(event_name, int(elapsed * 1000.0), {
+		_telemetry_enqueue_event(event_name, _telemetry_elapsed_msec(), {
 			"line": line,
 			"chapter": chapter_id,
 			"fps": Engine.get_frames_per_second(),
@@ -735,7 +737,7 @@ func _telemetry_process(delta: float) -> void:
 			var position := player.global_position if is_instance_valid(player) else Vector3.ZERO
 			var speed := Vector2(player.velocity.x, player.velocity.z).length() if is_instance_valid(player) else 0.0
 			var target_name := String(autopilot_combat_target.name) if is_instance_valid(autopilot_combat_target) else ""
-			_telemetry_enqueue_event("HEARTBEAT", int(float(now_usec - autopilot_trace_start_msec * 1000) / 1000.0), {
+			_telemetry_enqueue_event("HEARTBEAT", _telemetry_elapsed_msec(), {
 				"chapter": chapter_id,
 				"fps": Engine.get_frames_per_second(),
 				"frame_gap_ms": telemetry_last_frame_gap_ms,
@@ -3194,7 +3196,19 @@ func _on_exit_body_entered(body: Node3D) -> void:
 	else:
 		_finish_game(true)
 
-func on_infected_killed() -> void:
+func on_infected_killed(infected: Node3D = null) -> void:
+	# Release a dying AUTO target before its node enters deferred deletion.
+	if is_instance_valid(infected) and autopilot_combat_target == infected:
+		if autopilot_enabled:
+			_autopilot_log("TARGET_RELEASE", "%s entered death cleanup; combat reference cleared" % String(infected.name))
+		autopilot_combat_target = null
+		autopilot_combat_target_lost_sight_timer = 0.0
+		autopilot_combat_target_lock_timer = 0.0
+		autopilot_camera_aim_active = false
+		autopilot_camera_aim_point = Vector3.ZERO
+		autopilot_trace_last_target_id = 0
+		if autopilot_enabled:
+			_autopilot_stop_movement()
 	remaining_infected = maxi(0, remaining_infected - 1)
 	_set_feedback("感染者已擊倒 — 剩餘威脅 %d" % remaining_infected, 1.6)
 	_open_exit_if_ready()

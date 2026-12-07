@@ -1021,7 +1021,7 @@ func _die() -> void:
 	attack_animation_timer = 0.0
 	_browser_diagnostic_checkpoint("infected.die:before_game_manager_callback")
 	if game_manager and game_manager.has_method("on_infected_killed"):
-		game_manager.call("on_infected_killed")
+		game_manager.call("on_infected_killed", self)
 	if is_boss and is_instance_valid(game_manager) and game_manager.has_method("on_boss_defeated"):
 		game_manager.call("on_boss_defeated", self)
 	_browser_diagnostic_checkpoint("infected.die:after_game_manager_callback")

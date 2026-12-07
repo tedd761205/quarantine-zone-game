@@ -22,6 +22,65 @@ func _run_chapter_flow_test() -> void:
 	await process_frame
 	print("CHAPTER_TEST_STAGE: game ready")
 
+	# AUTO must release the exact infected instance before its death cleanup.
+	var auto_release_probe: Node3D
+	for candidate in get_nodes_in_group("infected"):
+		if candidate != game.get("chapter_boss") and int(candidate.get("health")) > 0:
+			auto_release_probe = candidate as Node3D
+			break
+	if not is_instance_valid(auto_release_probe):
+		push_error("AUTOPILOT_TARGET_RELEASE_TEST_FAILED: no regular infected available")
+		quit(1)
+		return
+	var saved_auto_state := bool(game.get("autopilot_enabled"))
+	var saved_auto_target = game.get("autopilot_combat_target")
+	var saved_target_lost := float(game.get("autopilot_combat_target_lost_sight_timer"))
+	var saved_target_lock := float(game.get("autopilot_combat_target_lock_timer"))
+	var saved_camera_aim := bool(game.get("autopilot_camera_aim_active"))
+	var saved_camera_aim_point: Vector3 = game.get("autopilot_camera_aim_point")
+	var saved_move_vector: Vector2 = game.get("keyboard_move_vector")
+	var saved_sprint := bool(game.get("sprint_pressed"))
+	var saved_last_target_id := int(game.get("autopilot_trace_last_target_id"))
+	var saved_remaining_infected := int(game.get("remaining_infected"))
+	var saved_probe_dying := bool(auto_release_probe.get("is_dying"))
+	game.set("autopilot_enabled", true)
+	game.set("autopilot_combat_target", auto_release_probe)
+	game.set("autopilot_combat_target_lost_sight_timer", 0.42)
+	game.set("autopilot_combat_target_lock_timer", 0.88)
+	game.set("autopilot_camera_aim_active", true)
+	game.set("autopilot_camera_aim_point", auto_release_probe.global_position)
+	game.set("keyboard_move_vector", Vector2(0.0, -1.0))
+	game.set("sprint_pressed", true)
+	game.set("autopilot_trace_last_target_id", auto_release_probe.get_instance_id())
+	auto_release_probe.set("is_dying", true)
+	game.call("on_infected_killed", auto_release_probe)
+	var auto_target_released := game.get("autopilot_combat_target") == null
+	var auto_timers_reset := is_zero_approx(float(game.get("autopilot_combat_target_lost_sight_timer"))) and is_zero_approx(float(game.get("autopilot_combat_target_lock_timer")))
+	var auto_aim_after: Vector3 = game.get("autopilot_camera_aim_point")
+	var auto_move_after: Vector2 = game.get("keyboard_move_vector")
+	var auto_aim_cleared := not bool(game.get("autopilot_camera_aim_active")) and auto_aim_after.is_zero_approx()
+	var auto_movement_stopped := auto_move_after.is_zero_approx() and not bool(game.get("sprint_pressed"))
+	var auto_target_id_reset := int(game.get("autopilot_trace_last_target_id")) == 0
+	game.set("autopilot_enabled", saved_auto_state)
+	game.set("autopilot_combat_target", saved_auto_target)
+	game.set("autopilot_combat_target_lost_sight_timer", saved_target_lost)
+	game.set("autopilot_combat_target_lock_timer", saved_target_lock)
+	game.set("autopilot_camera_aim_active", saved_camera_aim)
+	game.set("autopilot_camera_aim_point", saved_camera_aim_point)
+	game.set("keyboard_move_vector", saved_move_vector)
+	game.set("sprint_pressed", saved_sprint)
+	game.set("autopilot_trace_last_target_id", saved_last_target_id)
+	game.set("remaining_infected", saved_remaining_infected)
+	auto_release_probe.set("is_dying", saved_probe_dying)
+	game.call("_update_hud")
+	if not auto_target_released or not auto_timers_reset or not auto_aim_cleared or not auto_movement_stopped or not auto_target_id_reset:
+		push_error("AUTOPILOT_TARGET_RELEASE_TEST_FAILED: target=%s timers=%s aim=%s movement=%s id=%s" % [
+			str(auto_target_released), str(auto_timers_reset), str(auto_aim_cleared), str(auto_movement_stopped), str(auto_target_id_reset)
+		])
+		quit(1)
+		return
+	print("AUTOPILOT_TARGET_RELEASE_TEST_OK: death callback clears target, lock timers, camera aim, stale movement and target ID before queue_free")
+
 	# A GUI-phase mouse click must not fire. Buttons consume their clicks before
 	# _unhandled_input; only a click that reaches that phase should shoot.
 	var ui_click_test_player := game.get("player") as Node

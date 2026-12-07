@@ -16,6 +16,8 @@ func _initialize() -> void:
 		"touch fire routed through game manager": 'request_player_fire", "touch_fire"' in hud_source,
 		"duplicate player key handler removed": not 'func _input(event: InputEvent) -> void:' in player_source,
 		"manual input telemetry enabled": '_telemetry_enqueue_event("MANUAL_FIRE_INPUT"' in game_source,
+		"telemetry session starts in normal play": game_source.find("_setup_remote_telemetry()\n\t_telemetry_start_session()") >= 0,
+		"AUTO does not replace the existing telemetry session": 'if telemetry_session_id.is_empty():\n\t\t_telemetry_start_session()' in game_source,
 		"telemetry sends while AUTO is off": 'if not telemetry_enabled:\n\t\treturn\n\tvar now_usec' in game_source
 	}
 	for check_name in checks:
