@@ -42,6 +42,7 @@ func _run_chapter_flow_test() -> void:
 	var saved_sprint := bool(game.get("sprint_pressed"))
 	var saved_last_target_id := int(game.get("autopilot_trace_last_target_id"))
 	var saved_remaining_infected := int(game.get("remaining_infected"))
+	var saved_auto_trace_lines: Array = game.get("autopilot_trace_lines").duplicate()
 	var saved_probe_dying := bool(auto_release_probe.get("is_dying"))
 	game.set("autopilot_enabled", true)
 	game.set("autopilot_combat_target", auto_release_probe)
@@ -54,6 +55,11 @@ func _run_chapter_flow_test() -> void:
 	game.set("autopilot_trace_last_target_id", auto_release_probe.get_instance_id())
 	auto_release_probe.set("is_dying", true)
 	game.call("on_infected_killed", auto_release_probe)
+	var auto_target_release_logged := String(game.call("get_autopilot_log_text")).contains("TARGET_RELEASE")
+	var target_release_trace_for_restore = game.get("autopilot_trace_lines")
+	target_release_trace_for_restore.clear()
+	for target_release_saved_line in saved_auto_trace_lines:
+		target_release_trace_for_restore.append(String(target_release_saved_line))
 	var auto_target_released := game.get("autopilot_combat_target") == null
 	var auto_timers_reset := is_zero_approx(float(game.get("autopilot_combat_target_lost_sight_timer"))) and is_zero_approx(float(game.get("autopilot_combat_target_lock_timer")))
 	var auto_aim_after: Vector3 = game.get("autopilot_camera_aim_point")
@@ -73,9 +79,9 @@ func _run_chapter_flow_test() -> void:
 	game.set("remaining_infected", saved_remaining_infected)
 	auto_release_probe.set("is_dying", saved_probe_dying)
 	game.call("_update_hud")
-	if not auto_target_released or not auto_timers_reset or not auto_aim_cleared or not auto_movement_stopped or not auto_target_id_reset:
+	if not auto_target_released or not auto_timers_reset or not auto_aim_cleared or not auto_movement_stopped or not auto_target_id_reset or not auto_target_release_logged:
 		push_error("AUTOPILOT_TARGET_RELEASE_TEST_FAILED: target=%s timers=%s aim=%s movement=%s id=%s" % [
-			str(auto_target_released), str(auto_timers_reset), str(auto_aim_cleared), str(auto_movement_stopped), str(auto_target_id_reset)
+			str(auto_target_released), str(auto_timers_reset), str(auto_aim_cleared), str(auto_movement_stopped), str(auto_target_id_reset), str(auto_target_release_logged)
 		])
 		quit(1)
 		return
