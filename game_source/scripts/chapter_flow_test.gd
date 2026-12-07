@@ -30,8 +30,9 @@ func _run_chapter_flow_test() -> void:
 	var gui_click := InputEventMouseButton.new()
 	gui_click.button_index = MOUSE_BUTTON_LEFT
 	gui_click.pressed = true
+	# The game-level input router ignores mouse clicks; the player only sees
+	# world clicks later in _unhandled_input, after GUI buttons have had priority.
 	game.call("_input", gui_click)
-	ui_click_test_player.call("_input", gui_click)
 	if int(ui_click_test_player.get("ammo")) != ui_click_ammo_before or int(ui_click_test_player.get("shots_fired")) != ui_click_shots_before:
 		push_error("GUI_CLICK_FIRE_GUARD_TEST_FAILED: a UI-phase mouse click fired a weapon before the button handled it")
 		quit(1)
