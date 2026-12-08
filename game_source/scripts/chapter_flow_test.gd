@@ -1854,10 +1854,13 @@ func _run_chapter_flow_test() -> void:
 
 	# The quarantine ward must retain an emergency-width center lane between
 	# its two bedside footprints and through the split privacy curtain.
+	var saved_ward_chapter := int(chapter_two_game.get("chapter_id"))
+	chapter_two_game.set("chapter_id", 1)
 	var ward_left_bed_blocked := bool(chapter_two_game.call("_autopilot_known_obstacle_cell", -1.8, -15.8))
 	var ward_right_bed_blocked := bool(chapter_two_game.call("_autopilot_known_obstacle_cell", 1.8, -15.8))
 	var ward_center_lane_open := not bool(chapter_two_game.call("_autopilot_known_obstacle_cell", 0.0, -15.8))
 	var ward_center_route_open := not bool(chapter_two_game.call("_autopilot_known_obstacle_segment_blocked", Vector3(0.0, 0.05, -13.0), Vector3(0.0, 0.05, -18.0)))
+	chapter_two_game.set("chapter_id", saved_ward_chapter)
 	if not ward_left_bed_blocked or not ward_right_bed_blocked or not ward_center_lane_open or not ward_center_route_open:
 		push_error("AUTOPILOT_WARD_PASSAGE_TEST_FAILED: bedside zones must be blocked while the central exit lane remains open")
 		quit(1)
