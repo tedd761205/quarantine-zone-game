@@ -9,6 +9,7 @@ const AUTOPILOT_DECISION_INTERVAL := 0.10
 const AUTOPILOT_TARGET_LOS_GRACE := 0.65
 const AUTOPILOT_TARGET_MIN_LOCK := 1.35
 const AUTOPILOT_TRACE_LIMIT := 500
+const GAME_BUILD_ID := "qz-autopilot-aim-assist-fire-v2"
 const TELEMETRY_ENDPOINT := "https://br-floral-sky-bi7zhi5x-qztelemetry.compute.c-5.ap-southeast-1.aws.neon.tech/ingest"
 const TELEMETRY_PUBLIC_KEY := "qz-telemetry-public-ingest-v1"
 const TELEMETRY_BATCH_SIZE := 80
@@ -86,6 +87,7 @@ var autopilot_route_signature: String = ""
 var autopilot_route_waypoint_index: int = -1
 var autopilot_combat_strafe_sign: float = 1.0
 var autopilot_decision_accumulator: float = 0.0
+var autopilot_fire_gate_log_timer: float = 0.0
 var autopilot_navigation_hint_accumulator: float = 0.0
 var autopilot_trace_lines: Array[String] = []
 var autopilot_trace_start_msec: int = 0
@@ -425,7 +427,8 @@ func request_player_fire(source: String = "unknown", autopilot_authorized: bool 
 			result = "request_reached_player_without_shot"
 
 	if telemetry_enabled:
-		_telemetry_enqueue_event("MANUAL_FIRE_INPUT", _telemetry_elapsed_msec(), {
+		_telemetry_enqueue_event("PLAYER_FIRE_REQUEST", _telemetry_elapsed_msec(), {
+			"build_id": GAME_BUILD_ID,
 			"source": source,
 			"result": result,
 			"weapon": weapon,
@@ -701,7 +704,8 @@ func _telemetry_start_session() -> void:
 	_telemetry_enqueue_event("SESSION_START", 0, {
 		"chapter": chapter_id,
 		"fps": Engine.get_frames_per_second(),
-		"line": "Remote telemetry session started"
+		"build_id": GAME_BUILD_ID,
+		"line": "Remote telemetry session started | build=" + GAME_BUILD_ID
 	})
 
 
@@ -1063,9 +1067,34 @@ func _autopilot_attack_enemy(target: Node3D, delta: float) -> void:
 
 	if String(target.get("boss_archetype")) == "omega":
 		_autopilot_update_status("自動戰鬥：瞄準 Ω 胸前核心")
-	if not _autopilot_camera_aim_aligned() or not _autopilot_camera_ray_tracks_target(target):
-		_autopilot_update_status("自動戰鬥：穩定追蹤目標")
+	var ray_target := _autopilot_get_center_ray_aim_assist_target()
+	if ray_target != target:
+		autopilot_fire_gate_log_timer += delta
+		if autopilot_fire_gate_log_timer >= 0.8:
+			autopilot_fire_gate_log_timer = 0.0
+			var ray_target_name := String(ray_target.name) if is_instance_valid(ray_target) else "none"
+			var aim_dot := -1.0
+			var aim_miss := -1.0
+			if is_instance_valid(camera) and autopilot_camera_aim_active:
+				var desired_direction := (autopilot_camera_aim_point - camera.global_position).normalized()
+				aim_dot = (-camera.global_basis.z.normalized()).dot(desired_direction)
+				var active_camera := get_viewport().get_camera_3d()
+				if is_instance_valid(active_camera):
+					var ray_center := get_viewport().get_visible_rect().size * 0.5
+					var ray_origin := active_camera.project_ray_origin(ray_center)
+					var ray_direction := active_camera.project_ray_normal(ray_center).normalized()
+					var target_point := autopilot_camera_aim_point
+					var along_ray := (target_point - ray_origin).dot(ray_direction)
+					var closest_point := ray_origin + ray_direction * along_ray
+					aim_miss = closest_point.distance_to(target_point)
+			_autopilot_log("AIM_GATE_WAIT", "wanted=%s ray_target=%s aim_dot=%.4f aim_miss=%.2fm distance=%.2fm" % [
+				String(target.name), ray_target_name, aim_dot, aim_miss, distance
+			])
+		_autopilot_update_status("自動戰鬥：準星校準目標")
 		return
+	# Fire only when the weapon's own line-of-sight aim assist confirms this exact
+	# target. This is the same helper _fire_weapon uses to apply the shot damage.
+	autopilot_fire_gate_log_timer = 0.0
 	if not bool(player.get("is_reloading")) and not bool(player.get("is_switching_weapon")) and float(player.get("fire_cooldown")) <= 0.0:
 		request_player_fire("autopilot_combat", true)
 
@@ -1634,11 +1663,27 @@ func _autopilot_set_aim(enemy: Node3D, delta: float = 0.016) -> void:
 			aim_point = head_point
 	autopilot_camera_aim_point = aim_point
 	autopilot_camera_aim_active = true
-	var direction := aim_point - player.global_position
+	var aim_origin := camera.global_position if is_instance_valid(camera) else player.global_position
+	var direction := aim_point - aim_origin
 	direction.y = 0.0
 	if direction.length_squared() > 0.001:
 		var desired_yaw := atan2(direction.x, -direction.z)
 		_autopilot_turn_camera_toward(desired_yaw, 2.8 * maxf(delta, 0.001))
+
+
+func _autopilot_get_center_ray_aim_assist_target() -> Node3D:
+	if not is_instance_valid(player) or not player.has_method("_find_aim_assist_target"):
+		return null
+	var active_camera := get_viewport().get_camera_3d()
+	if not is_instance_valid(active_camera):
+		return null
+	var screen_center := get_viewport().get_visible_rect().size * 0.5
+	var ray_origin := active_camera.project_ray_origin(screen_center)
+	var ray_direction := active_camera.project_ray_normal(screen_center).normalized()
+	# Reuse the real weapon's assist logic, including its range, targetability,
+	# and occlusion tests. AUTO therefore fires only when the shotgun/pistol/rifle
+	# damage routine would actually accept this exact target.
+	return player.call("_find_aim_assist_target", ray_origin, ray_direction) as Node3D
 
 
 func _autopilot_camera_aim_aligned() -> bool:

@@ -1935,6 +1935,12 @@ func _run_chapter_flow_test() -> void:
 		push_error("AUTOPILOT_COMBAT_TEST_FAILED: visible enemy must be detected, aimed at its head, and aligned before firing (line=%s alignment=%.4f height=%.2f)" % [str(clear_combat_line), aim_alignment, headshot_aim_height])
 		quit(1)
 		return
+	var fire_gate_target := chapter_two_game.call("_autopilot_get_center_ray_aim_assist_target") as Node3D
+	if fire_gate_target != line_test_enemy:
+		push_error("AUTOPILOT_WEAPON_AIM_ASSIST_GATE_TEST_FAILED: AUTO fire gate must resolve the same visible enemy as the real weapon")
+		quit(1)
+		return
+	print("AUTOPILOT_WEAPON_AIM_ASSIST_GATE_TEST_OK: combat fires when the real weapon aim assist confirms the selected target")
 	# At practical shotgun range the survivor should hold a stable firing stance;
 	# at longer range it should make a short flank move instead of standing still.
 	line_test_enemy.global_position = Vector3(0.0, 0.05, -5.5)
