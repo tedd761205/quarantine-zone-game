@@ -16,6 +16,8 @@ func _initialize() -> void:
 		"touch fire routed through game manager": 'request_player_fire", "touch_fire"' in hud_source,
 		"duplicate player key handler removed": not 'func _input(event: InputEvent) -> void:' in player_source,
 		"manual input telemetry enabled": '_telemetry_enqueue_event("MANUAL_FIRE_INPUT"' in game_source,
+		"manual input remains blocked while AUTO owns controls": 'elif autopilot_enabled and not autopilot_authorized:' in game_source,
+		"AUTO combat explicitly authorizes its own firing request": 'request_player_fire("autopilot_combat", true)' in game_source,
 		"telemetry session starts in normal play": game_source.find("_setup_remote_telemetry()\n\t_telemetry_start_session()") >= 0,
 		"AUTO does not replace the existing telemetry session": 'if telemetry_session_id.is_empty():\n\t\t_telemetry_start_session()' in game_source,
 		"telemetry sends while AUTO is off": 'if not telemetry_enabled:\n\t\treturn\n\tvar now_usec' in game_source
@@ -25,5 +27,5 @@ func _initialize() -> void:
 			push_error("MANUAL_FIRE_INPUT_TEST_FAILED: %s" % check_name)
 			quit(1)
 			return
-	print("MANUAL_FIRE_INPUT_ROUTING_OK: space, mouse, desktop button, touch, and manual telemetry")
+	print("FIRE_INPUT_ROUTING_OK: manual controls remain protected and AUTO combat has explicit fire authorization")
 	quit(0)

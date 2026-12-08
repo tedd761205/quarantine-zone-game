@@ -386,7 +386,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif game_finished and key_code == KEY_ENTER:
 			get_tree().reload_current_scene()
 
-func request_player_fire(source: String = "unknown") -> void:
+func request_player_fire(source: String = "unknown", autopilot_authorized: bool = false) -> void:
 	var weapon := String(player.get("current_weapon")) if is_instance_valid(player) else "unknown"
 	var shots_before := int(player.get("shots_fired")) if is_instance_valid(player) else 0
 	var shots_after := shots_before
@@ -401,7 +401,7 @@ func request_player_fire(source: String = "unknown") -> void:
 		result = "game_finished"
 	elif game_paused:
 		result = "game_paused"
-	elif autopilot_enabled:
+	elif autopilot_enabled and not autopilot_authorized:
 		result = "autopilot_owns_controls"
 	elif not is_instance_valid(player) or not player.has_method("request_fire"):
 		result = "no_player"
@@ -1067,7 +1067,7 @@ func _autopilot_attack_enemy(target: Node3D, delta: float) -> void:
 		_autopilot_update_status("自動戰鬥：穩定追蹤目標")
 		return
 	if not bool(player.get("is_reloading")) and not bool(player.get("is_switching_weapon")) and float(player.get("fire_cooldown")) <= 0.0:
-		request_player_fire()
+		request_player_fire("autopilot_combat", true)
 
 
 func _autopilot_combat_strafe(target: Node3D, delta: float) -> void:
