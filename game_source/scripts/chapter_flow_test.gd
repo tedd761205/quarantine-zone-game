@@ -1852,6 +1852,18 @@ func _run_chapter_flow_test() -> void:
 		return
 	print("AUTOPILOT_BED_AWARENESS_TEST_OK: survivor routes around the two TRIAGE beds instead of using the narrow gap")
 
+	# The quarantine ward must retain an emergency-width center lane between
+	# its two bedside footprints and through the split privacy curtain.
+	var ward_left_bed_blocked := bool(chapter_two_game.call("_autopilot_known_obstacle_cell", -1.8, -15.8))
+	var ward_right_bed_blocked := bool(chapter_two_game.call("_autopilot_known_obstacle_cell", 1.8, -15.8))
+	var ward_center_lane_open := not bool(chapter_two_game.call("_autopilot_known_obstacle_cell", 0.0, -15.8))
+	var ward_center_route_open := not bool(chapter_two_game.call("_autopilot_known_obstacle_segment_blocked", Vector3(0.0, 0.05, -13.0), Vector3(0.0, 0.05, -18.0)))
+	if not ward_left_bed_blocked or not ward_right_bed_blocked or not ward_center_lane_open or not ward_center_route_open:
+		push_error("AUTOPILOT_WARD_PASSAGE_TEST_FAILED: bedside zones must be blocked while the central exit lane remains open")
+		quit(1)
+		return
+	print("AUTOPILOT_WARD_PASSAGE_TEST_OK: two bedside keep-outs preserve the central route to the extraction corridor")
+
 	# Combat must be able to fire as soon as a target is visible; it must not
 	# wait until the AI reaches a preferred close-range position.
 	var line_test_enemy := chapter_two_game.get_node_or_null("LabSpecimenA") as CharacterBody3D

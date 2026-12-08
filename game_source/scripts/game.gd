@@ -6,6 +6,7 @@ const HUD_SCRIPT = preload("res://scripts/mobile_hud.gd")
 const PICKUP_SCRIPT = preload("res://scripts/pickup.gd")
 const PAUSE_INPUT_SCRIPT = preload("res://scripts/pause_input.gd")
 const AUTOPILOT_DECISION_INTERVAL := 0.10
+const AUTOPILOT_NAV_CAMERA_TURN_RATE := 1.55
 const AUTOPILOT_TARGET_LOS_GRACE := 0.65
 const AUTOPILOT_TARGET_MIN_LOCK := 1.35
 const AUTOPILOT_TRACE_LIMIT := 500
@@ -1317,9 +1318,8 @@ func _autopilot_move_toward(target_position: Vector3, stop_distance: float, delt
 		return false
 	var world_direction := steering_direction.normalized()
 	var desired_yaw := atan2(world_direction.x, -world_direction.z)
-	# Fast, decisive view turns without changing the survivor's actual movement speed.
-	# Normal human-like turn speed; avoid rapid head sweeps when a route bends around props.
-	_autopilot_turn_camera_toward(desired_yaw, 2.7 * delta)
+	# Ease navigation turns so frequent path corrections do not whip the camera.
+	_autopilot_turn_camera_toward(desired_yaw, AUTOPILOT_NAV_CAMERA_TURN_RATE * delta)
 	var local_direction := world_direction.rotated(Vector3.UP, camera_yaw)
 	keyboard_move_vector = Vector2(local_direction.x, local_direction.z).normalized()
 	var threat_distance := _autopilot_nearest_enemy_distance()
@@ -1427,9 +1427,12 @@ func _autopilot_known_obstacle_cell(world_x: float, world_z: float) -> bool:
 	if chapter_id == 1:
 		if world_x >= -12.15 and world_x <= -4.95 and world_z >= 7.75 and world_z <= 12.20:
 			return true
-		# The quarantine ward has a similar pair of beds around the privacy curtain.
-		if world_x >= -3.20 and world_x <= 3.20 and world_z >= -17.65 and world_z <= -14.05:
-			return true
+		# The quarantine beds sit on either side of a deliberately open center lane.
+		# Keep the two bed footprints blocked without sealing the whole corridor.
+		if world_z >= -17.65 and world_z <= -14.05:
+			var left_bed_zone := world_x >= -2.95 and world_x <= -0.70
+			var right_bed_zone := world_x >= 0.70 and world_x <= 2.95
+			return left_bed_zone or right_bed_zone
 	return false
 
 
@@ -2378,7 +2381,9 @@ func _build_chapter_layout() -> void:
 	_add_bed(Vector3(-1.8, 0.0, -15.8), Color(0.43, 0.48, 0.45))
 	_add_bed(Vector3(1.8, 0.0, -15.8), Color(0.42, 0.47, 0.44))
 	_make_box("Isolation curtain rail", Vector3(5.5, 0.12, 0.12), Vector3(0.0, 2.6, -14.6), trim_material, false)
-	_make_box("Isolation curtain", Vector3(5.2, 2.35, 0.09), Vector3(0.0, 1.35, -14.7), Color(0.16, 0.23, 0.22), false)
+	# Split the privacy curtain to preserve a clear central emergency passage.
+	_make_box("Isolation curtain left", Vector3(1.85, 2.35, 0.09), Vector3(-1.625, 1.35, -14.7), Color(0.16, 0.23, 0.22), false)
+	_make_box("Isolation curtain right", Vector3(1.85, 2.35, 0.09), Vector3(1.625, 1.35, -14.7), Color(0.16, 0.23, 0.22), false)
 	_add_point_light(Vector3(0.0, 3.2, -16.0), Color(0.88, 0.24, 0.16), 1.4, 8.0)
 	_add_point_light(Vector3(0.0, 3.2, 20.0), Color(0.55, 0.78, 0.68), 1.35, 9.0)
 
