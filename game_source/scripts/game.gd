@@ -13,7 +13,7 @@ const AUTOPILOT_WING_DIVIDER_Z := 1.35
 const AUTOPILOT_TARGET_LOS_GRACE := 0.65
 const AUTOPILOT_TARGET_MIN_LOCK := 1.35
 const AUTOPILOT_TRACE_LIMIT := 500
-const GAME_BUILD_ID := "qz-autopilot-real-doorway-routing-v2"
+const GAME_BUILD_ID := "qz-autopilot-extraction-entry-v1"
 const TELEMETRY_ENDPOINT := "https://br-floral-sky-bi7zhi5x-qztelemetry.compute.c-5.ap-southeast-1.aws.neon.tech/ingest"
 const TELEMETRY_PUBLIC_KEY := "qz-telemetry-public-ingest-v1"
 const TELEMETRY_BATCH_SIZE := 80
@@ -901,10 +901,15 @@ func _update_autopilot(delta: float) -> void:
 		_autopilot_stop_movement()
 		return
 	if generator_active and remaining_infected <= 0:
+		if _player_inside_extraction_zone():
+			_autopilot_stop_movement()
+			_autopilot_log("EXIT_ZONE_REACHED", "AUTO entered the extraction trigger volume")
+			_finish_game(true)
+			return
 		var exit_position: Vector3 = target_info.get("position", Vector3(0.0, 1.0, -21.3))
 		var exit_waypoint := _get_autopilot_route_waypoint(player.global_position, exit_position)
 		_autopilot_update_status("自動演示：前往撤離點")
-		_autopilot_move_toward(exit_waypoint, 0.9, decision_delta)
+		_autopilot_move_toward(exit_waypoint, _autopilot_extraction_stop_distance(), decision_delta)
 		return
 	_autopilot_run_navigation(target_info, decision_delta)
 
@@ -3283,6 +3288,13 @@ func _player_inside_extraction_zone() -> bool:
 		return false
 	var local_position := exit_area.to_local(player.global_position)
 	return absf(local_position.x) <= 3.1 and absf(local_position.y) <= 1.3 and absf(local_position.z) <= 0.75
+
+
+func _autopilot_extraction_stop_distance() -> float:
+	# The trigger volume is only 0.75 m deep along the approach axis.
+	# Stop well inside it rather than hovering just outside the extraction zone.
+	return 0.25
+
 
 func _on_exit_body_entered(body: Node3D) -> void:
 	if body != player or game_finished:

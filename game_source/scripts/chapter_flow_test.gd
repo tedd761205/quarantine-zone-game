@@ -2292,7 +2292,27 @@ func _run_chapter_flow_test() -> void:
 	final_campaign_test_game.set("chapter2_unlocked", true)
 	final_campaign_test_game.set("generator_active", true)
 	final_campaign_test_game.set("remaining_infected", 0)
-	final_campaign_test_game.call("_on_exit_body_entered", final_campaign_player)
+	var final_exit_area := final_campaign_test_game.get("exit_area") as Area3D
+	final_campaign_player.global_position = final_exit_area.global_position + Vector3(0.0, -0.95, 0.50)
+	var auto_exit_inside_zone := bool(final_campaign_test_game.call("_player_inside_extraction_zone"))
+	var auto_exit_stop_distance := float(final_campaign_test_game.call("_autopilot_extraction_stop_distance"))
+	if not auto_exit_inside_zone or auto_exit_stop_distance >= 0.50:
+		push_error("AUTOPILOT_EXTRACTION_TEST_FAILED: AUTO must be able to move inside the 0.75 m extraction trigger (inside=%s stop_distance=%.2f)" % [str(auto_exit_inside_zone), auto_exit_stop_distance])
+		quit(1)
+		return
+	for infected_candidate in final_campaign_test_game.get_tree().get_nodes_in_group("infected"):
+		if is_instance_valid(infected_candidate):
+			infected_candidate.set("is_dying", true)
+	final_campaign_test_game.set("autopilot_enabled", true)
+	final_campaign_test_game.set("autopilot_trace_start_msec", Time.get_ticks_msec())
+	final_campaign_test_game.set("autopilot_decision_accumulator", 0.0)
+	final_campaign_test_game.call("_update_autopilot", 0.20)
+	var extraction_trace := String(final_campaign_test_game.call("get_autopilot_log_text"))
+	if not bool(final_campaign_test_game.get("game_finished")) or not extraction_trace.contains("EXIT_ZONE_REACHED"):
+		push_error("AUTOPILOT_EXTRACTION_TEST_FAILED: AUTO entered the exit volume but did not record and finish the campaign")
+		quit(1)
+		return
+	print("AUTOPILOT_EXTRACTION_TEST_OK: AUTO enters the extraction trigger and finishes instead of stopping just outside it")
 	var final_campaign_label := final_campaign_hud.get("end_label") as Label
 	var campaign_menu_button := final_campaign_hud.get_node_or_null("CampaignMenuButton") as Button
 	if not bool(final_campaign_test_game.get("game_finished")) or not is_instance_valid(final_campaign_label) or not final_campaign_label.text.contains("CAMPAIGN COMPLETE") or not is_instance_valid(campaign_menu_button) or not campaign_menu_button.visible:
