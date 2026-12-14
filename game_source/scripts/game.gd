@@ -1790,6 +1790,20 @@ func _autopilot_stop_movement() -> void:
 	autopilot_combat_strafe_timer = 0.0
 	autopilot_has_sampled_position = false
 
+func start_chapter_one_from_campaign() -> void:
+	var scene_tree := get_tree()
+	scene_tree.set_meta("quarantine_difficulty", difficulty_id)
+	scene_tree.set_meta("quarantine_chapter", 1)
+	scene_tree.set_meta("quarantine_autopilot", false)
+	game_paused = false
+	scene_tree.paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var change_error := scene_tree.change_scene_to_file("res://main.tscn")
+	if change_error != OK:
+		push_error("Unable to restart Chapter 1: %s" % error_string(change_error))
+		_set_feedback("第一章載入失敗，請再試一次", 3.0)
+
+
 func start_chapter_two() -> void:
 	# Re-read the saved campaign flag as well as the live in-memory flag. This
 	# keeps the title-menu entry available after returning to the game later.

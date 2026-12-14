@@ -38,6 +38,11 @@ var boss_health_bar: ProgressBar
 var boss_hint_label: Label
 var chapter_two_button: Button
 var chapter_next_button: Button
+var campaign_menu_button: Button
+var title_continue_button: Button
+var title_restart_button: Button
+var title_back_button: Button
+var campaign_menu_is_postgame: bool = false
 var autopilot_button: Button
 var autopilot_status_label: Label
 var autopilot_log_button: Button
@@ -195,6 +200,17 @@ func _ready() -> void:
 	chapter_next_button.visible = false
 	chapter_next_button.z_index = 120
 	add_child(chapter_next_button)
+	campaign_menu_button = _make_pause_button("章節選單  /  CAMPAIGN MENU", _show_completed_campaign_menu)
+	campaign_menu_button.name = "CampaignMenuButton"
+	campaign_menu_button.set_anchors_preset(Control.PRESET_CENTER)
+	campaign_menu_button.position = Vector2(-165.0, 116.0)
+	campaign_menu_button.custom_minimum_size = Vector2(330.0, 60.0)
+	campaign_menu_button.size = Vector2(330.0, 60.0)
+	campaign_menu_button.focus_mode = Control.FOCUS_ALL
+	campaign_menu_button.mouse_filter = Control.MOUSE_FILTER_STOP
+	campaign_menu_button.visible = false
+	campaign_menu_button.z_index = 120
+	add_child(campaign_menu_button)
 
 	backpack_button = Button.new()
 	_apply_control_font(backpack_button)
@@ -810,17 +826,17 @@ func _build_pause_overlay() -> void:
 	controls_back_button.visible = false
 	column.add_child(controls_back_button)
 
-	var title_continue := _make_pause_button("繼續遊戲  /  CONTINUE", _resume_game)
-	title_continue.name = "TitleContinueButton"
-	title_continue.visible = false
-	column.add_child(title_continue)
-	title_action_buttons.append(title_continue)
+	title_continue_button = _make_pause_button("繼續遊戲  /  CONTINUE", _on_title_continue_pressed)
+	title_continue_button.name = "TitleContinueButton"
+	title_continue_button.visible = false
+	column.add_child(title_continue_button)
+	title_action_buttons.append(title_continue_button)
 
-	var title_restart := _make_pause_button("重新開始本章  /  RESTART", _restart_chapter)
-	title_restart.name = "TitleRestartButton"
-	title_restart.visible = false
-	column.add_child(title_restart)
-	title_action_buttons.append(title_restart)
+	title_restart_button = _make_pause_button("重新開始本章  /  RESTART", _on_title_restart_pressed)
+	title_restart_button.name = "TitleRestartButton"
+	title_restart_button.visible = false
+	column.add_child(title_restart_button)
+	title_action_buttons.append(title_restart_button)
 
 	chapter_two_button = _make_pause_button("進入第二章  /  UNDERGROUND LAB", _start_chapter_two)
 	chapter_two_button.name = "ChapterTwoButton"
@@ -828,11 +844,11 @@ func _build_pause_overlay() -> void:
 	column.add_child(chapter_two_button)
 	title_action_buttons.append(chapter_two_button)
 
-	var title_back := _make_pause_button("返回暫停選單  /  BACK", _show_pause_menu)
-	title_back.name = "TitleBackButton"
-	title_back.visible = false
-	column.add_child(title_back)
-	title_action_buttons.append(title_back)
+	title_back_button = _make_pause_button("返回暫停選單  /  BACK", _show_pause_menu)
+	title_back_button.name = "TitleBackButton"
+	title_back_button.visible = false
+	column.add_child(title_back_button)
+	title_action_buttons.append(title_back_button)
 
 func _make_pause_button(button_text: String, callback: Callable) -> Button:
 	var button := Button.new()
@@ -913,9 +929,50 @@ func _show_pause_controls() -> void:
 	_set_pause_page("操作說明", "HOW TO SURVIVE", false, false, true)
 
 func _show_title_screen() -> void:
+	campaign_menu_is_postgame = false
 	_set_pause_page("封鎖區：零號病房", "QUARANTINE ZONE  /  ZERO WARD", false, true, false)
+	if is_instance_valid(title_continue_button):
+		title_continue_button.text = "繼續遊戲  /  CONTINUE"
+	if is_instance_valid(title_restart_button):
+		title_restart_button.text = "重新開始本章  /  RESTART"
 	if is_instance_valid(chapter_two_button):
 		chapter_two_button.visible = is_instance_valid(game_manager) and bool(game_manager.get("chapter2_unlocked"))
+		var current_chapter := int(game_manager.get("chapter_id")) if is_instance_valid(game_manager) else 1
+		chapter_two_button.text = "重新開始第二章  /  RESTART CHAPTER 2" if current_chapter == 2 else "進入第二章  /  UNDERGROUND LAB"
+	if is_instance_valid(title_back_button):
+		title_back_button.visible = true
+
+func _show_completed_campaign_menu() -> void:
+	if not ended:
+		return
+	campaign_menu_is_postgame = true
+	if is_instance_valid(pause_overlay):
+		pause_overlay.visible = true
+	_set_pause_page("戰役完成", "CAMPAIGN COMPLETE  /  選擇想重玩的章節", false, true, false)
+	if is_instance_valid(title_continue_button):
+		title_continue_button.text = "返回結算畫面  /  BACK TO RESULTS"
+	if is_instance_valid(title_restart_button):
+		title_restart_button.text = "重玩第一章  /  REPLAY CHAPTER 1"
+	if is_instance_valid(chapter_two_button):
+		chapter_two_button.visible = is_instance_valid(game_manager) and bool(game_manager.get("chapter2_unlocked"))
+		chapter_two_button.text = "重玩第二章  /  REPLAY CHAPTER 2"
+	if is_instance_valid(title_back_button):
+		title_back_button.visible = false
+
+func _on_title_continue_pressed() -> void:
+	if campaign_menu_is_postgame:
+		if is_instance_valid(pause_overlay):
+			pause_overlay.visible = false
+		campaign_menu_is_postgame = false
+		return
+	_resume_game()
+
+func _on_title_restart_pressed() -> void:
+	if campaign_menu_is_postgame:
+		if is_instance_valid(game_manager) and game_manager.has_method("start_chapter_one_from_campaign"):
+			game_manager.call("start_chapter_one_from_campaign")
+		return
+	_restart_chapter()
 
 func _start_chapter_two() -> void:
 	if not is_instance_valid(game_manager) or not game_manager.has_method("start_chapter_two"):
@@ -1119,6 +1176,11 @@ func _apply_responsive_layout(force: bool = false) -> void:
 		chapter_next_button.size = Vector2(330.0 * s, 60.0 * s)
 		chapter_next_button.custom_minimum_size = chapter_next_button.size
 		chapter_next_button.add_theme_font_size_override("font_size", maxi(12, roundi(16.0 * s)))
+	if is_instance_valid(campaign_menu_button):
+		campaign_menu_button.position = Vector2(-165.0 * s, 116.0 * s)
+		campaign_menu_button.size = Vector2(330.0 * s, 60.0 * s)
+		campaign_menu_button.custom_minimum_size = campaign_menu_button.size
+		campaign_menu_button.add_theme_font_size_override("font_size", maxi(12, roundi(16.0 * s)))
 
 func _make_label(position: Vector2, font_size: int, color: Color) -> Label:
 	var label := Label.new()
@@ -1260,6 +1322,7 @@ func set_reload_feedback(value: String) -> void:
 
 func show_end_screen(victory: bool, chapter: int = 1, chapter_unlocked: bool = false) -> void:
 	ended = true
+	campaign_menu_is_postgame = false
 	if is_instance_valid(mission_panel):
 		mission_panel.visible = false
 	if is_instance_valid(end_label):
@@ -1267,14 +1330,17 @@ func show_end_screen(victory: bool, chapter: int = 1, chapter_unlocked: bool = f
 		if victory and chapter == 1:
 			end_label.text = "CHAPTER 01 COMPLETE\n你已成功逃離零號病房\n地下研究所座標已解密"
 		elif victory:
-			end_label.text = "CHAPTER 02 COMPLETE\n淨化程序完成，研究所暫時解除封鎖\n求救訊號已成功送出"
+			end_label.text = "CAMPAIGN COMPLETE\n第一章與第二章任務全部完成\n淨化程序完成，求救訊號已成功送出"
 		else:
 			end_label.text = "YOU DIED\n封鎖區任務失敗\n按 ENTER 再試一次"
 	if is_instance_valid(chapter_next_button):
 		var chapter_two_available := victory and chapter == 1 and chapter_unlocked
 		chapter_next_button.visible = chapter_two_available
 		chapter_next_button.disabled = false
-		chapter_next_button.text = "進入第二章  /  UNDERGROUND LAB" if chapter_two_available else "進入第二章  /  UNDERGROUND LAB"
+		chapter_next_button.text = "進入第二章  /  UNDERGROUND LAB"
+	if is_instance_valid(campaign_menu_button):
+		campaign_menu_button.visible = victory and chapter >= 2
+		campaign_menu_button.disabled = false
 
 func _draw() -> void:
 	var viewport_size := get_viewport_rect().size

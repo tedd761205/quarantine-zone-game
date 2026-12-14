@@ -2259,4 +2259,51 @@ func _run_chapter_flow_test() -> void:
 	print("EXTRACTION_POLL_TEST_OK: entering victory state is detected even when the player was already inside the exit zone")
 	extraction_test_game.queue_free()
 	await process_frame
+
+	# Chapter 2 is currently the final released chapter. Its victory screen must
+	# offer a real campaign menu instead of leaving the player at the extraction exit.
+	set_meta("quarantine_chapter", 2)
+	var final_campaign_test_game := packed_scene.instantiate()
+	root.add_child(final_campaign_test_game)
+	current_scene = final_campaign_test_game
+	await process_frame
+	var final_campaign_player := final_campaign_test_game.get("player") as CharacterBody3D
+	var final_campaign_hud := final_campaign_test_game.get("hud") as Control
+	final_campaign_test_game.set("chapter2_unlocked", true)
+	final_campaign_test_game.set("generator_active", true)
+	final_campaign_test_game.set("remaining_infected", 0)
+	final_campaign_test_game.call("_on_exit_body_entered", final_campaign_player)
+	var final_campaign_label := final_campaign_hud.get("end_label") as Label
+	var campaign_menu_button := final_campaign_hud.get_node_or_null("CampaignMenuButton") as Button
+	if not bool(final_campaign_test_game.get("game_finished")) or not is_instance_valid(final_campaign_label) or not final_campaign_label.text.contains("CAMPAIGN COMPLETE") or not is_instance_valid(campaign_menu_button) or not campaign_menu_button.visible:
+		push_error("CAMPAIGN_COMPLETE_SCREEN_TEST_FAILED: Chapter 2 victory must show the final campaign result and a campaign-menu action")
+		quit(1)
+		return
+	campaign_menu_button.emit_signal("pressed")
+	var campaign_overlay := final_campaign_hud.get_node_or_null("PauseMenuOverlay") as ColorRect
+	var replay_chapter_one_button := final_campaign_hud.get_node_or_null("TitleRestartButton") as Button
+	var replay_chapter_two_button := final_campaign_hud.get_node_or_null("ChapterTwoButton") as Button
+	var return_results_button := final_campaign_hud.get_node_or_null("TitleContinueButton") as Button
+	if not is_instance_valid(campaign_overlay) or not campaign_overlay.visible or not is_instance_valid(replay_chapter_one_button) or not replay_chapter_one_button.text.contains("重玩第一章") or not is_instance_valid(replay_chapter_two_button) or not replay_chapter_two_button.visible or not replay_chapter_two_button.text.contains("重玩第二章"):
+		push_error("CAMPAIGN_MENU_TEST_FAILED: postgame menu must expose both completed chapters for replay")
+		quit(1)
+		return
+	return_results_button.emit_signal("pressed")
+	if campaign_overlay.visible or not bool(final_campaign_test_game.get("game_finished")):
+		push_error("CAMPAIGN_RESULTS_RETURN_TEST_FAILED: returning from the replay menu must restore the final result without resuming gameplay")
+		quit(1)
+		return
+	campaign_menu_button.emit_signal("pressed")
+	replay_chapter_one_button.emit_signal("pressed")
+	for frame_index in range(120):
+		await process_frame
+		if is_instance_valid(current_scene) and int(current_scene.get("chapter_id")) == 1:
+			break
+	if not is_instance_valid(current_scene) or int(current_scene.get("chapter_id")) != 1:
+		push_error("CAMPAIGN_REPLAY_CHAPTER_ONE_TEST_FAILED: selecting Replay Chapter 1 did not load Chapter 1")
+		quit(1)
+		return
+	print("CAMPAIGN_COMPLETE_SCREEN_TEST_OK: Chapter 2 victory displays a final campaign-complete result and clear next action")
+	print("CAMPAIGN_MENU_TEST_OK: replay menu exposes both chapters and can return to the result screen")
+	print("CAMPAIGN_REPLAY_CHAPTER_ONE_TEST_OK: replaying Chapter 1 loads the actual Chapter 1 scene")
 	quit(0)
