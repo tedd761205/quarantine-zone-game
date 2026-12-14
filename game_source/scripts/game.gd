@@ -70,6 +70,7 @@ var autopilot_camera_aim_point: Vector3 = Vector3.ZERO
 var autopilot_path: Array[Vector3] = []
 var autopilot_path_index: int = 0
 var autopilot_path_goal: Vector3 = Vector3.ZERO
+var autopilot_path_retry_timer: float = 0.0
 var autopilot_last_steering_direction: Vector3 = Vector3.ZERO
 var autopilot_force_repath: bool = false
 var autopilot_wall_recovery_active: bool = false
@@ -559,6 +560,8 @@ func _start_autopilot_runtime() -> void:
 	autopilot_navigation_shape.height = 1.72
 	autopilot_path.clear()
 	autopilot_path_index = 0
+	autopilot_path_goal = Vector3.ZERO
+	autopilot_path_retry_timer = 0.0
 	autopilot_last_steering_direction = Vector3.ZERO
 	autopilot_force_repath = false
 	autopilot_wall_recovery_active = false
@@ -1269,23 +1272,30 @@ func _autopilot_move_toward(target_position: Vector3, stop_distance: float, delt
 	if direct_blocked != autopilot_trace_last_direct_blocked:
 		autopilot_trace_last_direct_blocked = direct_blocked
 		_autopilot_log("PATH_BLOCKED" if direct_blocked else "PATH_CLEAR", "goal=(%.2f,%.2f) path_points=%d" % [target_position.x, target_position.z, autopilot_path.size()])
+	autopilot_path_retry_timer = maxf(0.0, autopilot_path_retry_timer - delta)
 	var goal_delta := Vector2(target_position.x - autopilot_path_goal.x, target_position.z - autopilot_path_goal.z).length()
-	var goal_changed := autopilot_path.is_empty() or goal_delta > 1.6
+	var goal_changed := autopilot_path_goal == Vector3.ZERO or goal_delta > 1.6
 
 	if autopilot_force_repath or direct_blocked:
-		if goal_changed or autopilot_path.is_empty() or autopilot_force_repath:
+		# A failed browser path must not be rebuilt on every 10 Hz decision tick.
+		# Retry with a short backoff while the escape-step logic searches for a way out.
+		var retry_due := autopilot_path.is_empty() and autopilot_path_retry_timer <= 0.0
+		if goal_changed or retry_due or autopilot_force_repath:
 			var path_started_usec := Time.get_ticks_usec()
 			autopilot_path = _autopilot_build_path(player.global_position, target_position)
 			var path_elapsed_ms := float(Time.get_ticks_usec() - path_started_usec) / 1000.0
 			autopilot_path_goal = target_position
 			autopilot_path_index = 0
 			autopilot_force_repath = false
+			autopilot_path_retry_timer = 0.85 if autopilot_path.is_empty() else 0.0
 			_autopilot_log("PATH_BUILD", "ms=%.1f points=%d goal=(%.2f,%.2f)" % [path_elapsed_ms, autopilot_path.size(), target_position.x, target_position.z])
 			if not autopilot_path.is_empty():
 				_autopilot_update_status("自動演示：偵測障礙，正在繞行")
 	elif not direct_blocked:
 		autopilot_path.clear()
 		autopilot_path_index = 0
+		autopilot_path_goal = Vector3.ZERO
+		autopilot_path_retry_timer = 0.0
 		autopilot_escape_target = Vector3.ZERO
 		autopilot_escape_timer = 0.0
 
@@ -1434,12 +1444,13 @@ func _ensure_autopilot_navigation_shape() -> void:
 
 func _autopilot_known_obstacle_cell(world_x: float, world_z: float) -> bool:
 	# Imported hospital gurneys are visual GLB assets; their collision metadata is
-	# not guaranteed to be present in every export. Treat the pair in TRIAGE as a
-	# single keep-out island so the survivor takes the open southern aisle rather
-	# than trying to squeeze between two beds and repeatedly changing direction.
+	# not guaranteed to be present in every export. Keep each TRIAGE bed as its
+	# own footprint with a small safety margin. The previous combined rectangle
+	# extended into the south aisle and marked the real doorway approach as blocked.
 	if chapter_id == 1:
-		if world_x >= -12.15 and world_x <= -4.95 and world_z >= 7.75 and world_z <= 12.20:
-			return true
+		for bed_center_x in [-10.4, -6.7]:
+			if absf(world_x - float(bed_center_x)) <= 1.90 and absf(world_z - 10.0) <= 1.12:
+				return true
 		# The quarantine beds sit on either side of a deliberately open center lane.
 		# Keep the two bed footprints blocked without sealing the whole corridor.
 		if world_z >= -17.65 and world_z <= -14.05:

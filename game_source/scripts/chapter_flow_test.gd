@@ -22,6 +22,26 @@ func _run_chapter_flow_test() -> void:
 	await process_frame
 	print("CHAPTER_TEST_STAGE: game ready")
 
+	# Reproduce the exact Chapter 1 doorway position from the remote stall report.
+	# The south aisle is outside both bed footprints, and the Web steering planner
+	# must return a usable first waypoint toward the real north doorway.
+	var triage_navigation_player := game.get("player") as CharacterBody3D
+	var triage_saved_player_position: Vector3 = triage_navigation_player.global_position
+	triage_navigation_player.global_position = Vector3(-6.95, triage_saved_player_position.y, 7.92)
+	var triage_doorway_not_blocked := not bool(game.call("_autopilot_known_obstacle_cell", -6.95, 7.92))
+	var triage_beds_remain_blocked := bool(game.call("_autopilot_known_obstacle_cell", -10.4, 10.0)) and bool(game.call("_autopilot_known_obstacle_cell", -6.7, 10.0))
+	var triage_doorway_segment_clear := not bool(game.call("_autopilot_known_obstacle_segment_blocked", Vector3(-6.95, 0.05, 7.92), Vector3(-4.95, 0.05, 7.80)))
+	var triage_browser_path: Array = game.call("_autopilot_build_browser_path", triage_navigation_player.global_position, Vector3(0.0, triage_saved_player_position.y, 7.50))
+	triage_navigation_player.global_position = triage_saved_player_position
+	if not triage_doorway_not_blocked or not triage_beds_remain_blocked or not triage_doorway_segment_clear or triage_browser_path.is_empty():
+		push_error("AUTOPILOT_TRIAGE_DOORWAY_PATH_TEST_FAILED: doorway_clear=%s beds_blocked=%s segment_clear=%s browser_waypoints=%d" % [
+			str(triage_doorway_not_blocked), str(triage_beds_remain_blocked), str(triage_doorway_segment_clear), triage_browser_path.size()
+		])
+		quit(1)
+		return
+	print("AUTOPILOT_TRIAGE_DOORWAY_PATH_TEST_OK: the reported south-aisle position is navigable while both bed footprints remain blocked")
+
+
 	# AUTO must release the exact infected instance before its death cleanup.
 	var auto_release_probe: Node3D
 	for candidate in get_nodes_in_group("infected"):
