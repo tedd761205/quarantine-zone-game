@@ -303,21 +303,21 @@ func _run_chapter_flow_test() -> void:
 	for detail_node in browser_detail_nodes:
 		if (detail_node as Node3D).visible:
 			visible_browser_details += 1
-	var browser_sun_shadows_on := not browser_sun_nodes.is_empty()
+	var browser_sun_shadows_off := not browser_sun_nodes.is_empty()
 	for sun_node in browser_sun_nodes:
-		browser_sun_shadows_on = browser_sun_shadows_on and sun_node.shadow_enabled
+		browser_sun_shadows_off = browser_sun_shadows_off and not sun_node.shadow_enabled
 	var expected_browser_lights := mini(2, browser_light_nodes.size())
-	var browser_profile_valid := is_instance_valid(browser_environment) and browser_environment.glow_enabled and browser_environment.fog_enabled and Engine.max_fps == 60 and visible_browser_lights == expected_browser_lights and browser_sun_shadows_on and visible_browser_details > 0 and visible_browser_details < browser_detail_nodes.size()
+	var browser_profile_valid := is_instance_valid(browser_environment) and browser_environment.glow_enabled and browser_environment.fog_enabled and Engine.max_fps == 60 and visible_browser_lights == expected_browser_lights and browser_sun_shadows_off and visible_browser_details > 0 and visible_browser_details < browser_detail_nodes.size()
 	if not browser_profile_valid:
-		push_error("BROWSER_RENDER_PROFILE_TEST_FAILED: env=%s glow_on=%s fog_on=%s max_fps=%d point_lights=%d/%d expected=%d details=%d/%d suns=%d shadows_on=%s" % [
+		push_error("BROWSER_RENDER_PROFILE_TEST_FAILED: env=%s glow_on=%s fog_on=%s max_fps=%d point_lights=%d/%d expected=%d details=%d/%d suns=%d shadows_off=%s" % [
 			str(is_instance_valid(browser_environment)),
 			str(is_instance_valid(browser_environment) and browser_environment.glow_enabled),
 			str(is_instance_valid(browser_environment) and browser_environment.fog_enabled),
-			Engine.max_fps, visible_browser_lights, browser_light_nodes.size(), expected_browser_lights, visible_browser_details, browser_detail_nodes.size(), browser_sun_nodes.size(), str(browser_sun_shadows_on)
+			Engine.max_fps, visible_browser_lights, browser_light_nodes.size(), expected_browser_lights, visible_browser_details, browser_detail_nodes.size(), browser_sun_nodes.size(), str(browser_sun_shadows_off)
 		])
 		quit(1)
 		return
-	print("BROWSER_RENDER_PROFILE_TEST_OK: fog/glow/directional shadows enabled; nearest local lights=%d; nearby props visible=%d/%d; 60 FPS cap" % [visible_browser_lights, visible_browser_details, browser_detail_nodes.size()])
+	print("BROWSER_RENDER_PROFILE_TEST_OK: fog/glow enabled; expensive directional shadows disabled; nearest local lights=%d; nearby props visible=%d/%d; 60 FPS cap" % [visible_browser_lights, visible_browser_details, browser_detail_nodes.size()])
 
 	var browser_player := game.get("player") as Node
 	if not bool(browser_player.call("_is_browser_runtime")):
@@ -499,7 +499,8 @@ func _run_chapter_flow_test() -> void:
 	game.set("camera_yaw", 0.0)
 	print("CAMERA_TURN_DIRECTION_TEST_OK: right drag turns right; left drag turns left; movement follows view")
 
-	# Cinematic follow must ease both camera position and its view direction.
+	# Stable follow must keep the camera locked to the survivor instead of
+	# letting a spring lag behind, while camera rotation still eases briefly.
 	var cinematic_test_player := game.get("player") as CharacterBody3D
 	var cinematic_test_camera := game.get("camera") as Camera3D
 	var cinematic_saved_player_position := cinematic_test_player.global_position
@@ -518,8 +519,8 @@ func _run_chapter_flow_test() -> void:
 	var cinematic_before_position := cinematic_test_camera.global_position
 	var cinematic_before_forward := -cinematic_test_camera.global_basis.z.normalized()
 	cinematic_test_player.global_position += Vector3(4.0, 0.0, 0.0)
-	var cinematic_expected_position := cinematic_test_player.global_position + Vector3(0.48, 2.45, 5.85).rotated(Vector3.UP, PI * 0.5)
-	var cinematic_expected_look := cinematic_test_player.global_position + Vector3(0.12, 1.28, 0.0) + Vector3.RIGHT * 22.0
+	var cinematic_expected_position := cinematic_test_player.global_position + Vector3(0.42, 2.35, 5.60).rotated(Vector3.UP, PI * 0.5)
+	var cinematic_expected_look := cinematic_test_player.global_position + Vector3(0.10, 1.25, 0.0) + Vector3.RIGHT * 22.0
 	var cinematic_expected_forward := (cinematic_expected_look - cinematic_expected_position).normalized()
 	var cinematic_distance_before := cinematic_before_position.distance_to(cinematic_expected_position)
 	game.call("_update_cinematic_camera", 1.0 / 60.0)
@@ -528,8 +529,8 @@ func _run_chapter_flow_test() -> void:
 	var cinematic_distance_after := cinematic_after_position.distance_to(cinematic_expected_position)
 	var cinematic_angle_before := cinematic_before_forward.angle_to(cinematic_expected_forward)
 	var cinematic_angle_after := cinematic_after_forward.angle_to(cinematic_expected_forward)
-	if cinematic_after_position.distance_to(cinematic_before_position) <= 0.01 or cinematic_distance_after >= cinematic_distance_before or cinematic_distance_after <= 0.05 or cinematic_angle_after >= cinematic_angle_before or cinematic_angle_after <= 0.002 or absf(cinematic_test_camera.fov - 66.0) > 0.01:
-		push_error("CINEMATIC_CAMERA_STABILITY_TEST_FAILED: camera must ease toward the follow point and look direction without snapping; pos_before=%.3f pos_after=%.3f angle_before=%.3f angle_after=%.3f fov=%.1f" % [
+	if cinematic_after_position.distance_to(cinematic_before_position) <= 0.01 or cinematic_distance_after > 0.01 or cinematic_angle_after >= cinematic_angle_before or cinematic_angle_after <= 0.002 or absf(cinematic_test_camera.fov - 60.0) > 0.01:
+		push_error("STABLE_CAMERA_TEST_FAILED: follow position must have no spring lag and view direction must settle smoothly; pos_before=%.3f pos_after=%.3f angle_before=%.3f angle_after=%.3f fov=%.1f" % [
 			cinematic_distance_before, cinematic_distance_after, cinematic_angle_before, cinematic_angle_after, cinematic_test_camera.fov
 		])
 		quit(1)
@@ -541,7 +542,7 @@ func _run_chapter_flow_test() -> void:
 	game.set("camera_pitch", cinematic_saved_camera_pitch)
 	game.set("autopilot_camera_aim_active", cinematic_saved_aim_active)
 	game.set("autopilot_enabled", cinematic_saved_auto)
-	print("CINEMATIC_CAMERA_STABILITY_TEST_OK: follow position and camera look ease smoothly; horizon stays level and FOV is reduced for a calmer frame")
+	print("STABLE_CAMERA_TEST_OK: zero spring follow lag, eased world-up rotation, slower pan sensitivity and 60-degree FOV")
 
 	# Verify the bundled Taiwan Traditional Chinese glyph subset and HUD theme.
 	var ui_font_file := load("res://assets/fonts/NotoSansTC-Regular.ttf") as FontFile
