@@ -13,7 +13,7 @@ const AUTOPILOT_WING_DIVIDER_Z := 1.35
 const AUTOPILOT_TARGET_LOS_GRACE := 0.65
 const AUTOPILOT_TARGET_MIN_LOCK := 1.35
 const AUTOPILOT_TRACE_LIMIT := 500
-const GAME_BUILD_ID := "qz-four-chapter-campaign-exit-hardening-v3"
+const GAME_BUILD_ID := "qz-four-chapter-campaign-exit-hardening-v4"
 const TELEMETRY_ENDPOINT := "https://br-floral-sky-bi7zhi5x-qztelemetry.compute.c-5.ap-southeast-1.aws.neon.tech/ingest"
 const TELEMETRY_PUBLIC_KEY := "qz-telemetry-public-ingest-v1"
 const TELEMETRY_BATCH_SIZE := 80
@@ -2679,8 +2679,8 @@ func _build_surface_evacuation_layout() -> void:
 	for index in range(3):
 		_make_box("Field supply crate", Vector3(1.0, 0.82, 0.82), Vector3(8.0 + float(index) * 1.7, 0.42, -9.2), Color(0.25, 0.28, 0.20), false)
 	_make_room_sign("LAST CHECKPOINT  /  最終封鎖線", Vector3(0.0, 3.35, -13.1), Color(1.0, 0.40, 0.22))
-	_make_box("Checkpoint concrete barrier left", Vector3(1.25, 0.92, 0.55), Vector3(-13.2, 0.46, -15.2), Color(0.35, 0.34, 0.28), false)
-	_make_box("Checkpoint concrete barrier right", Vector3(1.25, 0.92, 0.55), Vector3(13.2, 0.46, -15.2), Color(0.35, 0.34, 0.28), false)
+	_make_box("Checkpoint concrete barrier left", Vector3(1.25, 0.92, 0.55), Vector3(-2.7, 0.46, -15.2), Color(0.35, 0.34, 0.28), false)
+	_make_box("Checkpoint concrete barrier right", Vector3(1.25, 0.92, 0.55), Vector3(2.7, 0.46, -15.2), Color(0.35, 0.34, 0.28), false)
 	_make_emissive_box("Checkpoint hazard stripe", Vector3(5.8, 0.025, 0.16), Vector3(0.0, 0.02, -18.0), orange, 1.5)
 	for z_pos in [17.0, 10.0, 2.0, -6.0, -13.0]:
 		_add_caution_light(Vector3(-3.08, 2.35, z_pos), orange if int(z_pos) < 0 else green)
@@ -3633,16 +3633,16 @@ func _finish_game(victory: bool, extraction_reached: bool = false) -> void:
 	autopilot_chapter_one_won = autopilot_enabled and victory and chapter_id < 4
 	if victory and chapter_id < 4:
 		_save_chapter_unlocked(chapter_id + 1)
-	if victory:
-		# Clear every movement source at the extraction boundary. This is
-		# deliberately unconditional so keyboard/touch and AUTO cannot leave a
-		# stale velocity or held direction behind on the result screen.
-		_autopilot_stop_movement()
-		keyboard_move_vector = Vector2.ZERO
-		pressed_move_keys.clear()
-		sprint_pressed = false
-		if is_instance_valid(player):
-			player.velocity = Vector3.ZERO
+	# Clear every movement source at the result boundary, for both victory and
+	# defeat. The child AnimationPlayer must also be frozen on an idle pose.
+	_autopilot_stop_movement()
+	keyboard_move_vector = Vector2.ZERO
+	pressed_move_keys.clear()
+	sprint_pressed = false
+	if is_instance_valid(player):
+		player.velocity = Vector3.ZERO
+		if player.has_method("stop_locomotion_animation"):
+			player.call("stop_locomotion_animation")
 	if autopilot_enabled and victory and extraction_reached:
 		_autopilot_log("EXIT_ZONE_REACHED", "chapter %d extraction trigger accepted" % chapter_id)
 	if autopilot_enabled and victory and chapter_id == 4:

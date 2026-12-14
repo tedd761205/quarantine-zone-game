@@ -997,6 +997,25 @@ func _animate_character(delta: float) -> void:
 		model_instance.position.y = 0.0
 
 
+func stop_locomotion_animation() -> void:
+	# The AnimationPlayer is a child node and keeps running after the character
+	# physics/process callbacks are disabled. Freeze it on a neutral standing
+	# pose so the survivor never appears to keep walking on the result screen.
+	velocity = Vector3.ZERO
+	is_sprinting = false
+	if is_instance_valid(model_animation_player):
+		if model_animation_player.has_animation("walk"):
+			model_animation_player.play("walk")
+			var walk_clip := model_animation_player.get_animation("walk")
+			model_animation_player.seek(walk_clip.length * 0.25, true)
+			model_animation_player.pause()
+		else:
+			model_animation_player.stop()
+		active_model_animation = "idle_pose"
+	if is_instance_valid(model_instance):
+		model_instance.position.y = 0.0
+
+
 func _add_shotgun_box(size: Vector3, offset: Vector3, material: Material) -> void:
 	var part := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
