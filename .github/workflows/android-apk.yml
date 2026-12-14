@@ -94,6 +94,23 @@ jobs:
           All listed models are CC0 1.0 public-domain assets.
           EOF
           ls -lh quarantine_zone/assets/environment/
+      - name: Download high-detail rigged zombie model
+        run: |
+          mkdir -p quarantine_zone/assets/enemies
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://vinish-models.pages.dev/zombies/zombie-walker.glb" \
+            -o quarantine_zone/assets/enemies/zombie-walker.glb
+          test "$(stat -c%s quarantine_zone/assets/enemies/zombie-walker.glb)" -gt 2500000
+          test "$(stat -c%s quarantine_zone/assets/enemies/zombie-walker.glb)" -lt 4500000
+          test "$(head -c 4 quarantine_zone/assets/enemies/zombie-walker.glb)" = "glTF"
+          cat > quarantine_zone/assets/enemies/CREDITS.txt <<'EOF'
+          Zombie Walker model by vinish.dev.
+          License: Creative Commons Attribution 4.0 International (CC BY 4.0).
+          Credit: "Zombie Walker" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0.
+          Source: https://vinish.dev/free-3d-models/zombies
+          The model may be modified; attribution is retained in project credits.
+          EOF
+
       - name: Download CC0 architectural PBR surface textures
         run: |
           mkdir -p quarantine_zone/assets/architecture
@@ -276,6 +293,10 @@ jobs:
         run: |
           godot --version
           godot --headless --editor --path . --quit
+      - name: Validate imported rigged zombie model
+        working-directory: quarantine_zone
+        run: godot --headless --path . --script res://scripts/zombie_model_inspection_test.gd
+
 
       - name: Export Android debug APK
         working-directory: quarantine_zone
@@ -400,6 +421,23 @@ jobs:
           All listed models are CC0 1.0 public-domain assets.
           EOF
           ls -lh quarantine_zone/assets/environment/
+      - name: Download high-detail rigged zombie model
+        run: |
+          mkdir -p quarantine_zone/assets/enemies
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://vinish-models.pages.dev/zombies/zombie-walker.glb" \
+            -o quarantine_zone/assets/enemies/zombie-walker.glb
+          test "$(stat -c%s quarantine_zone/assets/enemies/zombie-walker.glb)" -gt 2500000
+          test "$(stat -c%s quarantine_zone/assets/enemies/zombie-walker.glb)" -lt 4500000
+          test "$(head -c 4 quarantine_zone/assets/enemies/zombie-walker.glb)" = "glTF"
+          cat > quarantine_zone/assets/enemies/CREDITS.txt <<'EOF'
+          Zombie Walker model by vinish.dev.
+          License: Creative Commons Attribution 4.0 International (CC BY 4.0).
+          Credit: "Zombie Walker" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0.
+          Source: https://vinish.dev/free-3d-models/zombies
+          The model may be modified; attribution is retained in project credits.
+          EOF
+
       - name: Download CC0 architectural PBR surface textures
         run: |
           mkdir -p quarantine_zone/assets/architecture
@@ -588,6 +626,11 @@ jobs:
       - name: Import and validate Godot project
         working-directory: quarantine_zone
         run: godot --headless --editor --path . --quit
+
+      - name: Validate imported rigged zombie model
+        working-directory: quarantine_zone
+        run: godot --headless --path . --script res://scripts/zombie_model_inspection_test.gd
+
 
       - name: Inspect imported survivor rig and animations
         working-directory: quarantine_zone
