@@ -37,6 +37,8 @@ var boss_phase_label: Label
 var boss_health_bar: ProgressBar
 var boss_hint_label: Label
 var chapter_two_button: Button
+var chapter_three_button: Button
+var chapter_four_button: Button
 var chapter_next_button: Button
 var campaign_menu_button: Button
 var title_continue_button: Button
@@ -189,7 +191,7 @@ func _ready() -> void:
 	end_label.visible = false
 	end_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(end_label)
-	chapter_next_button = _make_pause_button("進入第二章  /  UNDERGROUND LAB", _start_chapter_two)
+	chapter_next_button = _make_pause_button("進入下一章  /  NEXT CHAPTER", _start_next_chapter)
 	chapter_next_button.name = "ChapterNextButton"
 	chapter_next_button.set_anchors_preset(Control.PRESET_CENTER)
 	chapter_next_button.position = Vector2(-165.0, 116.0)
@@ -548,22 +550,39 @@ func set_mission_progress(chapter: int, has_access_card: bool, has_fuse: bool, g
 	if mission_rows.size() != 5:
 		return
 	var steps: Array[String]
-	if chapter == 1:
-		steps = [
-			"左側 TRIAGE：取得安全卡",
-			"右側 RECORDS：取回備用保險絲",
-			"左側 GENERATOR：安裝保險絲",
-			"清除隔離病房所有感染者",
-			"走廊盡頭：進入撤離區"
-		]
-	else:
-		steps = [
-			"左側 SECURITY：取得通行晶片",
-			"右側 CRYO：取回冷卻模組",
-			"左側 PURGE：啟動淨化核心",
-			"擊敗實驗體 Ω 與所有感染者",
-			"走廊盡頭：離開地下研究所"
-		]
+	match chapter:
+		1:
+			steps = [
+				"左側 TRIAGE：取得安全卡",
+				"右側 RECORDS：取回備用保險絲",
+				"左側 GENERATOR：安裝保險絲",
+				"清除隔離病房所有感染者",
+				"走廊盡頭：進入撤離區"
+			]
+		2:
+			steps = [
+				"左側 SECURITY：取得通行晶片",
+				"右側 CRYO：取回冷卻模組",
+				"左側 PURGE：啟動淨化核心",
+				"擊敗實驗體 Ω 與所有感染者",
+				"走廊盡頭：離開地下研究所"
+			]
+		3:
+			steps = [
+				"左側 STAFF CONTROL：取得站務鑰匙",
+				"右側 PLATFORM：取回牽引電源",
+				"左側 SIGNAL CONTROL：解除軌道封鎖",
+				"擊敗地鐵站暴君與月台感染者",
+				"走廊盡頭：前往地表出口"
+			]
+		_:
+			steps = [
+				"左側 COMMAND：取得撤離授權卡",
+				"右側 FUEL DEPOT：取回裝甲車電池",
+				"左側 EVAC GATE：啟動撤離閘門",
+				"擊敗地表變異體與封鎖線感染者",
+				"走廊盡頭：進入最終撤離區"
+			]
 	var completed: Array[bool] = [
 		has_access_card,
 		has_fuse or generator_active,
@@ -589,7 +608,6 @@ func set_mission_progress(chapter: int, has_access_card: bool, has_fuse: bool, g
 			row.add_theme_color_override("font_color", Color(0.68, 0.75, 0.70))
 	if is_instance_valid(mission_panel):
 		mission_panel.visible = not ended
-
 func _build_desktop_shortcuts() -> void:
 	var panel := PanelContainer.new()
 	desktop_shortcut_panel = panel
@@ -731,9 +749,9 @@ func _build_pause_overlay() -> void:
 	panel.name = "PauseMenuPanel"
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	var panel_width := minf(440.0, maxf(300.0, get_viewport_rect().size.x - 28.0))
-	panel.position = Vector2(-panel_width * 0.5, -242.0)
-	panel.size = Vector2(panel_width, 484.0)
-	panel.custom_minimum_size = Vector2(panel_width, 484.0)
+	panel.position = Vector2(-panel_width * 0.5, -300.0)
+	panel.size = Vector2(panel_width, 600.0)
+	panel.custom_minimum_size = Vector2(panel_width, 600.0)
 	var panel_style := StyleBoxFlat.new()
 	panel_style.bg_color = Color(0.035, 0.055, 0.052, 0.99)
 	panel_style.border_color = Color(0.68, 0.56, 0.32, 0.96)
@@ -844,6 +862,18 @@ func _build_pause_overlay() -> void:
 	column.add_child(chapter_two_button)
 	title_action_buttons.append(chapter_two_button)
 
+	chapter_three_button = _make_pause_button("進入第三章  /  TRANSIT HUB", _start_chapter_three)
+	chapter_three_button.name = "ChapterThreeButton"
+	chapter_three_button.visible = false
+	column.add_child(chapter_three_button)
+	title_action_buttons.append(chapter_three_button)
+
+	chapter_four_button = _make_pause_button("進入第四章  /  SURFACE EVACUATION", _start_chapter_four)
+	chapter_four_button.name = "ChapterFourButton"
+	chapter_four_button.visible = false
+	column.add_child(chapter_four_button)
+	title_action_buttons.append(chapter_four_button)
+
 	title_back_button = _make_pause_button("返回暫停選單  /  BACK", _show_pause_menu)
 	title_back_button.name = "TitleBackButton"
 	title_back_button.visible = false
@@ -935,13 +965,29 @@ func _show_title_screen() -> void:
 		title_continue_button.text = "繼續遊戲  /  CONTINUE"
 	if is_instance_valid(title_restart_button):
 		title_restart_button.text = "重新開始本章  /  RESTART"
-	if is_instance_valid(chapter_two_button):
-		chapter_two_button.visible = is_instance_valid(game_manager) and bool(game_manager.get("chapter2_unlocked"))
-		var current_chapter := int(game_manager.get("chapter_id")) if is_instance_valid(game_manager) else 1
-		chapter_two_button.text = "重新開始第二章  /  RESTART CHAPTER 2" if current_chapter == 2 else "進入第二章  /  UNDERGROUND LAB"
+	_refresh_campaign_chapter_buttons(false)
 	if is_instance_valid(title_back_button):
 		title_back_button.visible = true
 
+func _refresh_campaign_chapter_buttons(postgame: bool) -> void:
+	var current_chapter := int(game_manager.get("chapter_id")) if is_instance_valid(game_manager) else 1
+	var chapter_buttons: Array[Dictionary] = [
+		{"button": chapter_two_button, "chapter": 2, "unlocked_field": "chapter2_unlocked", "title": "UNDERGROUND LAB"},
+		{"button": chapter_three_button, "chapter": 3, "unlocked_field": "chapter3_unlocked", "title": "TRANSIT HUB"},
+		{"button": chapter_four_button, "chapter": 4, "unlocked_field": "chapter4_unlocked", "title": "SURFACE EVACUATION"}
+	]
+	for entry in chapter_buttons:
+		var chapter_button := entry["button"] as Button
+		if not is_instance_valid(chapter_button):
+			continue
+		var unlocked := is_instance_valid(game_manager) and bool(game_manager.get(String(entry["unlocked_field"])))
+		chapter_button.visible = unlocked
+		var chapter_number := int(entry["chapter"])
+		var title := String(entry["title"])
+		if postgame or current_chapter == chapter_number:
+			chapter_button.text = "重玩第 %d 章  /  REPLAY %s" % [chapter_number, title]
+		else:
+			chapter_button.text = "進入第 %d 章  /  %s" % [chapter_number, title]
 func _show_completed_campaign_menu() -> void:
 	if not ended:
 		return
@@ -953,14 +999,11 @@ func _show_completed_campaign_menu() -> void:
 		title_continue_button.text = "返回結算畫面  /  BACK TO RESULTS"
 	if is_instance_valid(title_restart_button):
 		title_restart_button.text = "重玩第一章  /  REPLAY CHAPTER 1"
-	if is_instance_valid(chapter_two_button):
-		chapter_two_button.visible = is_instance_valid(game_manager) and bool(game_manager.get("chapter2_unlocked"))
-		chapter_two_button.text = "重玩第二章  /  REPLAY CHAPTER 2"
+	_refresh_campaign_chapter_buttons(true)
 	if is_instance_valid(title_back_button):
 		title_back_button.visible = false
 	if is_instance_valid(campaign_menu_button):
 		campaign_menu_button.visible = false
-
 func _on_title_continue_pressed() -> void:
 	if campaign_menu_is_postgame:
 		if is_instance_valid(pause_overlay):
@@ -979,18 +1022,29 @@ func _on_title_restart_pressed() -> void:
 	_restart_chapter()
 
 func _start_chapter_two() -> void:
-	if not is_instance_valid(game_manager) or not game_manager.has_method("start_chapter_two"):
+	_start_campaign_chapter(2)
+
+func _start_chapter_three() -> void:
+	_start_campaign_chapter(3)
+
+func _start_chapter_four() -> void:
+	_start_campaign_chapter(4)
+
+func _start_campaign_chapter(chapter: int) -> void:
+	if not is_instance_valid(game_manager):
+		return
+	var method_name := "start_chapter_%s" % ("two" if chapter == 2 else ("three" if chapter == 3 else "four"))
+	if not game_manager.has_method(method_name):
+		return
+	game_manager.call(method_name)
+
+func _start_next_chapter() -> void:
+	if not is_instance_valid(game_manager) or not game_manager.has_method("start_next_chapter"):
 		return
 	if is_instance_valid(chapter_next_button):
 		chapter_next_button.disabled = true
-		chapter_next_button.text = "正在載入第二章…"
-	game_manager.call("start_chapter_two")
-	if is_instance_valid(chapter_next_button) and is_instance_valid(game_manager) and bool(game_manager.get("game_finished")):
-		# The chapter remains locked or the scene transition failed; restore the
-		# action so the player can retry instead of leaving a dead button.
-		chapter_next_button.disabled = false
-		chapter_next_button.text = "進入第二章  /  UNDERGROUND LAB"
-
+		chapter_next_button.text = "正在載入下一章…"
+	game_manager.call("start_next_chapter")
 func set_pause_menu_visible(value: bool) -> void:
 	if is_instance_valid(pause_overlay):
 		pause_overlay.visible = value
@@ -1168,8 +1222,8 @@ func _apply_responsive_layout(force: bool = false) -> void:
 	if is_instance_valid(pause_overlay):
 		var pause_panel := pause_overlay.get_node_or_null("PauseMenuPanel") as PanelContainer
 		if is_instance_valid(pause_panel):
-			var pause_scale := clampf(minf((viewport_size.x - 24.0) / 440.0, (viewport_size.y - 24.0) / 484.0), 0.58, 1.0)
-			pause_panel.pivot_offset = Vector2(220.0, 242.0)
+			var pause_scale := clampf(minf((viewport_size.x - 24.0) / 440.0, (viewport_size.y - 24.0) / 600.0), 0.58, 1.0)
+			pause_panel.pivot_offset = Vector2(220.0, 300.0)
 			pause_panel.scale = Vector2.ONE * pause_scale
 	if is_instance_valid(end_label):
 		end_label.position = Vector2(-280.0 * s, -105.0 * s)
@@ -1324,28 +1378,45 @@ func set_reload_feedback(value: String) -> void:
 		feedback_label.text = value
 		feedback_timer = 2.5
 
-func show_end_screen(victory: bool, chapter: int = 1, chapter_unlocked: bool = false) -> void:
+func show_end_screen(victory: bool, chapter: int = 1, chapter_two_unlocked: bool = false, chapter_three_unlocked: bool = false, chapter_four_unlocked: bool = false) -> void:
 	ended = true
 	campaign_menu_is_postgame = false
 	if is_instance_valid(mission_panel):
 		mission_panel.visible = false
 	if is_instance_valid(end_label):
 		end_label.visible = true
-		if victory and chapter == 1:
-			end_label.text = "CHAPTER 01 COMPLETE\n你已成功逃離零號病房\n地下研究所座標已解密"
+		if victory and chapter < 4:
+			match chapter:
+				1:
+					end_label.text = "CHAPTER 01 COMPLETE\n你已成功逃離零號病房\n地下研究所座標已解密"
+				2:
+					end_label.text = "CHAPTER 02 COMPLETE\n淨化核心已完成\n地鐵轉運站座標已解密"
+				3:
+					end_label.text = "CHAPTER 03 COMPLETE\n列車軌道封鎖已解除\n地表撤離區座標已解密"
 		elif victory:
-			end_label.text = "CAMPAIGN COMPLETE\n第一章與第二章任務全部完成\n淨化程序完成，求救訊號已成功送出"
+			end_label.text = "CAMPAIGN COMPLETE\n四個章節任務全部完成\n地表撤離成功，求救訊號已送出"
 		else:
 			end_label.text = "YOU DIED\n封鎖區任務失敗\n按 ENTER 再試一次"
 	if is_instance_valid(chapter_next_button):
-		var chapter_two_available := victory and chapter == 1 and chapter_unlocked
-		chapter_next_button.visible = chapter_two_available
+		var next_chapter_available := false
+		if chapter == 1:
+			next_chapter_available = chapter_two_unlocked
+		elif chapter == 2:
+			next_chapter_available = chapter_three_unlocked
+		elif chapter == 3:
+			next_chapter_available = chapter_four_unlocked
+		chapter_next_button.visible = victory and next_chapter_available and chapter < 4
 		chapter_next_button.disabled = false
-		chapter_next_button.text = "進入第二章  /  UNDERGROUND LAB"
+		match chapter:
+			1:
+				chapter_next_button.text = "進入第二章  /  UNDERGROUND LAB"
+			2:
+				chapter_next_button.text = "進入第三章  /  TRANSIT HUB"
+			3:
+				chapter_next_button.text = "進入第四章  /  SURFACE EVACUATION"
 	if is_instance_valid(campaign_menu_button):
-		campaign_menu_button.visible = victory and chapter >= 2
+		campaign_menu_button.visible = victory and chapter == 4
 		campaign_menu_button.disabled = false
-
 func _draw() -> void:
 	var viewport_size := get_viewport_rect().size
 	var s := responsive_scale

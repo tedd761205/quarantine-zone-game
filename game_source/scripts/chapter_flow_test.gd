@@ -13,6 +13,8 @@ func _run_chapter_flow_test() -> void:
 	# Start every CI run deterministically with a locked Chapter 2.
 	var campaign_progress := ConfigFile.new()
 	campaign_progress.set_value("campaign", "chapter_2_unlocked", false)
+	campaign_progress.set_value("campaign", "chapter_3_unlocked", false)
+	campaign_progress.set_value("campaign", "chapter_4_unlocked", false)
 	campaign_progress.save("user://quarantine_progress.cfg")
 	set_meta("quarantine_chapter", 1)
 	print("CHAPTER_TEST_STAGE: instantiating game")
@@ -2249,10 +2251,51 @@ func _run_chapter_flow_test() -> void:
 	chapter_two_game.queue_free()
 	await process_frame
 
+	# New chapter smoke tests: the transit hub and surface evacuation zone must
+	# build their own layouts, objectives, enemy groups, and chapter-specific bosses.
+	for chapter_spec in [
+		{"id": 3, "title": "地鐵站暴君", "boss": "TransitOverseer", "enemy_count": 7, "floor": "Transit station floor"},
+		{"id": 4, "title": "地表變異體 Ω-Prime", "boss": "SurfaceOmegaPrime", "enemy_count": 8, "floor": "Surface evacuation floor"}
+	]:
+		var chapter_number := int(chapter_spec["id"])
+		set_meta("quarantine_chapter", chapter_number)
+		var added_chapter_game := packed_scene.instantiate()
+		root.add_child(added_chapter_game)
+		current_scene = added_chapter_game
+		await process_frame
+		var added_chapter_boss := added_chapter_game.get("chapter_boss") as Node3D
+		var added_chapter_player := added_chapter_game.get("player") as CharacterBody3D
+		var added_chapter_hud := added_chapter_game.get("hud") as Control
+		var added_chapter_interactions: Array = added_chapter_game.get("interaction_points")
+		var added_chapter_floor := added_chapter_game.get_node_or_null(String(chapter_spec["floor"]))
+		if int(added_chapter_game.get("chapter_id")) != chapter_number or String(added_chapter_game.get("chapter_boss_title")) != String(chapter_spec["title"]) or not is_instance_valid(added_chapter_boss) or String(added_chapter_boss.name) != String(chapter_spec["boss"]) or int(added_chapter_game.get("remaining_infected")) != int(chapter_spec["enemy_count"]) or not is_instance_valid(added_chapter_player) or not is_instance_valid(added_chapter_hud) or not is_instance_valid(added_chapter_floor) or added_chapter_interactions.size() < 3:
+			push_error("CHAPTER_%02d_INITIALIZATION_TEST_FAILED: chapter map, story objectives, enemies, or unique boss missing" % chapter_number)
+			quit(1)
+			return
+		if chapter_number == 3:
+			added_chapter_game.call("_save_chapter_unlocked", 3)
+			if not bool(added_chapter_game.get("chapter2_unlocked")) or not bool(added_chapter_game.get("chapter3_unlocked")) or bool(added_chapter_game.get("chapter4_unlocked")):
+				push_error("CHAPTER_THREE_UNLOCK_TEST_FAILED: completing Chapter 2 should unlock Chapter 3 only")
+				quit(1)
+				return
+		else:
+			added_chapter_game.call("_save_chapter_unlocked", 4)
+			if not bool(added_chapter_game.get("chapter3_unlocked")) or not bool(added_chapter_game.get("chapter4_unlocked")):
+				push_error("CHAPTER_FOUR_UNLOCK_TEST_FAILED: completing Chapter 3 should unlock Chapter 4")
+				quit(1)
+				return
+		added_chapter_game.queue_free()
+		await process_frame
+	print("CHAPTER_THREE_TEST_OK: transit hub has a unique layout, seven infected, station key, and Transit Overseer")
+	print("CHAPTER_FOUR_TEST_OK: surface evacuation area has its own layout, eight infected, and Omega-Prime boss")
+	print("FOUR_CHAPTER_UNLOCK_TEST_OK: chapter completion persists sequential unlocks through Chapter 4")
+
 	# Verify the left-side mission route is populated and extraction still works
 	# when the player is already inside the exit zone as the last objective ends.
 	var locked_progress := ConfigFile.new()
 	locked_progress.set_value("campaign", "chapter_2_unlocked", false)
+	locked_progress.set_value("campaign", "chapter_3_unlocked", false)
+	locked_progress.set_value("campaign", "chapter_4_unlocked", false)
 	locked_progress.save("user://quarantine_progress.cfg")
 	set_meta("quarantine_chapter", 1)
 	var extraction_test_game := packed_scene.instantiate()
@@ -2280,9 +2323,9 @@ func _run_chapter_flow_test() -> void:
 	extraction_test_game.queue_free()
 	await process_frame
 
-	# Chapter 2 is currently the final released chapter. Its victory screen must
-	# offer a real campaign menu instead of leaving the player at the extraction exit.
-	set_meta("quarantine_chapter", 2)
+	# Chapter 4 is the final campaign chapter. Its extraction must stop AUTO and
+	# expose a replay menu containing all four chapters.
+	set_meta("quarantine_chapter", 4)
 	var final_campaign_test_game := packed_scene.instantiate()
 	root.add_child(final_campaign_test_game)
 	current_scene = final_campaign_test_game
@@ -2290,6 +2333,8 @@ func _run_chapter_flow_test() -> void:
 	var final_campaign_player := final_campaign_test_game.get("player") as CharacterBody3D
 	var final_campaign_hud := final_campaign_test_game.get("hud") as Control
 	final_campaign_test_game.set("chapter2_unlocked", true)
+	final_campaign_test_game.set("chapter3_unlocked", true)
+	final_campaign_test_game.set("chapter4_unlocked", true)
 	final_campaign_test_game.set("generator_active", true)
 	final_campaign_test_game.set("remaining_infected", 0)
 	var telemetry_previous_chapter := int(final_campaign_test_game.get("chapter_id"))
@@ -2297,9 +2342,19 @@ func _run_chapter_flow_test() -> void:
 	var telemetry_chapter_one_id := String(final_campaign_test_game.call("_telemetry_build_session_id", "qzweb_regression"))
 	final_campaign_test_game.set("chapter_id", 2)
 	var telemetry_chapter_two_id := String(final_campaign_test_game.call("_telemetry_build_session_id", "qzweb_regression"))
-	var telemetry_chapter_two_reload_id := String(final_campaign_test_game.call("_telemetry_build_session_id", "qzweb_regression"))
+	final_campaign_test_game.set("chapter_id", 3)
+	var telemetry_chapter_three_id := String(final_campaign_test_game.call("_telemetry_build_session_id", "qzweb_regression"))
+	final_campaign_test_game.set("chapter_id", 4)
+	var telemetry_chapter_four_id := String(final_campaign_test_game.call("_telemetry_build_session_id", "qzweb_regression"))
+	var telemetry_chapter_four_reload_id := String(final_campaign_test_game.call("_telemetry_build_session_id", "qzweb_regression"))
 	final_campaign_test_game.set("chapter_id", telemetry_previous_chapter)
-	if telemetry_chapter_one_id == telemetry_chapter_two_id or telemetry_chapter_two_id == telemetry_chapter_two_reload_id or not telemetry_chapter_one_id.contains("_c1_") or not telemetry_chapter_two_id.contains("_c2_"):
+	var telemetry_ids := [telemetry_chapter_one_id, telemetry_chapter_two_id, telemetry_chapter_three_id, telemetry_chapter_four_id, telemetry_chapter_four_reload_id]
+	var telemetry_ids_unique := true
+	for telemetry_index in range(telemetry_ids.size()):
+		for other_telemetry_index in range(telemetry_index + 1, telemetry_ids.size()):
+			if String(telemetry_ids[telemetry_index]) == String(telemetry_ids[other_telemetry_index]):
+				telemetry_ids_unique = false
+	if not telemetry_ids_unique or not telemetry_chapter_one_id.contains("_c1_") or not telemetry_chapter_two_id.contains("_c2_") or not telemetry_chapter_three_id.contains("_c3_") or not telemetry_chapter_four_id.contains("_c4_"):
 		push_error("TELEMETRY_SCENE_SESSION_TEST_FAILED: each chapter scene and reload must receive a unique telemetry session ID")
 		quit(1)
 		return
@@ -2322,23 +2377,25 @@ func _run_chapter_flow_test() -> void:
 	final_campaign_test_game.call("_update_autopilot", 0.20)
 	var extraction_trace := String(final_campaign_test_game.call("get_autopilot_log_text"))
 	if not bool(final_campaign_test_game.get("game_finished")) or bool(final_campaign_test_game.get("autopilot_enabled")) or not extraction_trace.contains("EXIT_ZONE_REACHED") or not extraction_trace.contains("COMPLETE") or bool(final_campaign_test_game.get_tree().get_meta("quarantine_autopilot", false)) or (final_campaign_test_game.get("keyboard_move_vector") as Vector2).length() > 0.01:
-		push_error("AUTOPILOT_EXTRACTION_TEST_FAILED: Chapter 2 exit must record arrival, stop AUTO immediately, clear its global flag, and log campaign completion")
+		push_error("AUTOPILOT_EXTRACTION_TEST_FAILED: Chapter 4 exit must record arrival, stop AUTO immediately, clear its global flag, and log campaign completion")
 		quit(1)
 		return
 	print("AUTOPILOT_EXTRACTION_TEST_OK: AUTO enters the extraction trigger and finishes instead of stopping just outside it")
 	var final_campaign_label := final_campaign_hud.get("end_label") as Label
 	var campaign_menu_button := final_campaign_hud.get_node_or_null("CampaignMenuButton") as Button
 	if not bool(final_campaign_test_game.get("game_finished")) or not is_instance_valid(final_campaign_label) or not final_campaign_label.text.contains("CAMPAIGN COMPLETE") or not is_instance_valid(campaign_menu_button) or not campaign_menu_button.visible:
-		push_error("CAMPAIGN_COMPLETE_SCREEN_TEST_FAILED: Chapter 2 victory must show the final campaign result and a campaign-menu action")
+		push_error("CAMPAIGN_COMPLETE_SCREEN_TEST_FAILED: Chapter 4 victory must show the final campaign result and a campaign-menu action")
 		quit(1)
 		return
 	campaign_menu_button.emit_signal("pressed")
 	var campaign_overlay := final_campaign_hud.get_node_or_null("PauseMenuOverlay") as ColorRect
 	var replay_chapter_one_button := final_campaign_hud.find_child("TitleRestartButton", true, false) as Button
 	var replay_chapter_two_button := final_campaign_hud.find_child("ChapterTwoButton", true, false) as Button
+	var replay_chapter_three_button := final_campaign_hud.find_child("ChapterThreeButton", true, false) as Button
+	var replay_chapter_four_button := final_campaign_hud.find_child("ChapterFourButton", true, false) as Button
 	var return_results_button := final_campaign_hud.find_child("TitleContinueButton", true, false) as Button
-	if not is_instance_valid(campaign_overlay) or not campaign_overlay.visible or not is_instance_valid(replay_chapter_one_button) or not replay_chapter_one_button.text.contains("重玩第一章") or not is_instance_valid(replay_chapter_two_button) or not replay_chapter_two_button.visible or not replay_chapter_two_button.text.contains("重玩第二章") or campaign_menu_button.visible:
-		push_error("CAMPAIGN_MENU_TEST_FAILED: postgame menu must expose both completed chapters, hide the result action, and prevent overlay overlap")
+	if not is_instance_valid(campaign_overlay) or not campaign_overlay.visible or not is_instance_valid(replay_chapter_one_button) or not replay_chapter_one_button.text.contains("重玩第一章") or not is_instance_valid(replay_chapter_two_button) or not replay_chapter_two_button.visible or not replay_chapter_two_button.text.contains("重玩第 2 章") or not is_instance_valid(replay_chapter_three_button) or not replay_chapter_three_button.visible or not replay_chapter_three_button.text.contains("重玩第 3 章") or not is_instance_valid(replay_chapter_four_button) or not replay_chapter_four_button.visible or not replay_chapter_four_button.text.contains("重玩第 4 章") or campaign_menu_button.visible:
+		push_error("CAMPAIGN_MENU_TEST_FAILED: postgame menu must expose all four chapters, hide the result action, and prevent overlay overlap")
 		quit(1)
 		return
 	return_results_button.emit_signal("pressed")
@@ -2362,7 +2419,7 @@ func _run_chapter_flow_test() -> void:
 
 	# The physics Area3D callback can finish extraction before the AUTO polling
 	# branch runs; it must emit the same explicit arrival event.
-	set_meta("quarantine_chapter", 2)
+	set_meta("quarantine_chapter", 4)
 	var callback_exit_test_game := packed_scene.instantiate()
 	root.add_child(callback_exit_test_game)
 	current_scene = callback_exit_test_game
@@ -2374,6 +2431,9 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 	callback_exit_player.global_position = callback_exit_area.global_position + Vector3(0.0, -0.95, 0.50)
+	callback_exit_test_game.set("chapter2_unlocked", true)
+	callback_exit_test_game.set("chapter3_unlocked", true)
+	callback_exit_test_game.set("chapter4_unlocked", true)
 	callback_exit_test_game.set("generator_active", true)
 	callback_exit_test_game.set("remaining_infected", 0)
 	callback_exit_test_game.set("autopilot_enabled", true)

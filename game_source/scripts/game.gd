@@ -13,7 +13,7 @@ const AUTOPILOT_WING_DIVIDER_Z := 1.35
 const AUTOPILOT_TARGET_LOS_GRACE := 0.65
 const AUTOPILOT_TARGET_MIN_LOCK := 1.35
 const AUTOPILOT_TRACE_LIMIT := 500
-const GAME_BUILD_ID := "qz-autopilot-campaign-finalization-v3"
+const GAME_BUILD_ID := "qz-four-chapter-campaign-v1"
 const TELEMETRY_ENDPOINT := "https://br-floral-sky-bi7zhi5x-qztelemetry.compute.c-5.ap-southeast-1.aws.neon.tech/ingest"
 const TELEMETRY_PUBLIC_KEY := "qz-telemetry-public-ingest-v1"
 const TELEMETRY_BATCH_SIZE := 80
@@ -50,6 +50,8 @@ var backpack_open: bool = false
 var chapter_id: int = 1
 var chapter_boss_title: String = "病房統領"
 var chapter2_unlocked: bool = false
+var chapter3_unlocked: bool = false
+var chapter4_unlocked: bool = false
 var chapter_boss_defeated: bool = false
 var boss_reward_available: bool = false
 var boss_reward_claimed: bool = false
@@ -201,9 +203,9 @@ func _update_browser_detail_visibility(delta: float, force: bool = false) -> int
 
 
 func _ready() -> void:
-	chapter_id = clampi(int(get_tree().get_meta("quarantine_chapter", 1)), 1, 2)
-	chapter_boss_title = "病房統領" if chapter_id == 1 else "實驗體 Ω"
-	chapter2_unlocked = _load_chapter2_unlocked()
+	chapter_id = clampi(int(get_tree().get_meta("quarantine_chapter", 1)), 1, 4)
+	chapter_boss_title = _get_chapter_boss_title()
+	_refresh_campaign_unlocks()
 	get_tree().set_meta("quarantine_chapter", chapter_id)
 	difficulty_id = clampi(int(get_tree().get_meta("quarantine_difficulty", 0)), 0, 2)
 	get_tree().set_meta("quarantine_difficulty", difficulty_id)
@@ -223,10 +225,15 @@ func _ready() -> void:
 	if _is_browser_runtime():
 		_apply_browser_render_profile()
 	_update_hud()
-	if chapter_id == 1:
-		_set_feedback("任務開始：先沿走廊前進；到入口時依導航提示按 A／D 側移進房間，靠近發光道具按 E", 6.5)
-	else:
-		_set_feedback("CHAPTER 02  /  UNDERGROUND LAB — 搜尋淨化控制權；保全室與低溫庫另有特殊裝備", 4.2)
+	match chapter_id:
+		1:
+			_set_feedback("任務開始：沿走廊前進，依導航進入 TRIAGE 與 RECORDS；靠近發光物件按 E", 6.5)
+		2:
+			_set_feedback("CHAPTER 02  /  UNDERGROUND LAB — 搜尋淨化控制權；保全室與低溫庫另有特殊裝備", 4.2)
+		3:
+			_set_feedback("CHAPTER 03  /  TRANSIT HUB — 取得站務鑰匙與軌道電源，解除列車月台封鎖", 4.8)
+		4:
+			_set_feedback("CHAPTER 04  /  SURFACE EVACUATION — 啟動地表撤離閘門，護送最後撤離程序", 4.8)
 	autopilot_enabled = bool(get_tree().get_meta("quarantine_autopilot", false))
 	if autopilot_enabled:
 		_start_autopilot_runtime()
@@ -516,21 +523,44 @@ func restart_chapter() -> void:
 	get_tree().reload_current_scene()
 
 func _load_chapter2_unlocked() -> bool:
+	return _load_chapter_unlocked(2)
+func _save_chapter2_unlocked() -> void:
+	_save_chapter_unlocked(2)
+
+func _load_chapter_unlocked(chapter: int) -> bool:
 	var progress := ConfigFile.new()
 	var load_error := progress.load("user://quarantine_progress.cfg")
 	if load_error != OK and load_error != ERR_FILE_NOT_FOUND:
 		return false
-	return bool(progress.get_value("campaign", "chapter_2_unlocked", false))
+	return bool(progress.get_value("campaign", "chapter_%d_unlocked" % chapter, false))
 
-func _save_chapter2_unlocked() -> void:
-	chapter2_unlocked = true
+func _refresh_campaign_unlocks() -> void:
+	chapter2_unlocked = _load_chapter_unlocked(2)
+	chapter3_unlocked = chapter2_unlocked and _load_chapter_unlocked(3)
+	chapter4_unlocked = chapter3_unlocked and _load_chapter_unlocked(4)
+
+func _save_chapter_unlocked(chapter: int) -> void:
+	if chapter < 2 or chapter > 4:
+		return
 	var progress := ConfigFile.new()
 	progress.load("user://quarantine_progress.cfg")
-	progress.set_value("campaign", "chapter_2_unlocked", true)
+	for unlocked_chapter in range(2, chapter + 1):
+		progress.set_value("campaign", "chapter_%d_unlocked" % unlocked_chapter, true)
 	var save_error := progress.save("user://quarantine_progress.cfg")
 	if save_error != OK:
 		push_warning("Unable to save chapter unlock progress: %s" % error_string(save_error))
+	_refresh_campaign_unlocks()
 
+func _get_chapter_boss_title() -> String:
+	match chapter_id:
+		1:
+			return "病房統領"
+		2:
+			return "實驗體 Ω"
+		3:
+			return "地鐵站暴君"
+		_:
+			return "地表變異體 Ω-Prime"
 func toggle_autopilot() -> void:
 	if autopilot_enabled:
 		_stop_autopilot_demo("自動演示已停止，可接手操作")
@@ -838,20 +868,20 @@ func _update_autopilot(delta: float) -> void:
 	_autopilot_log_motion_heartbeat(decision_delta)
 	if game_finished:
 		_autopilot_stop_movement()
-		if autopilot_chapter_one_won and chapter_id == 1:
+		if autopilot_chapter_one_won and chapter_id < 4:
 			autopilot_transition_timer += decision_delta
 			if autopilot_transition_timer >= 2.8:
 				autopilot_chapter_one_won = false
 				autopilot_transition_timer = 0.0
-				start_chapter_two()
-		elif autopilot_last_finish_victory and chapter_id == 2:
-			_autopilot_log("COMPLETE", "chapter 1 and chapter 2 cleared")
+				start_next_chapter()
+		elif autopilot_last_finish_victory and chapter_id == 4:
+			_autopilot_log("COMPLETE", "chapters 1 through 4 cleared")
 			autopilot_enabled = false
 			_telemetry_send_pending()
 			get_tree().set_meta("quarantine_autopilot", false)
 			autopilot_camera_aim_active = false
 			if is_instance_valid(hud):
-				hud.call("set_autopilot_state", false, "演示完成：第一章與第二章皆已通關")
+				hud.call("set_autopilot_state", false, "四個章節全部完成：CAMPAIGN COMPLETE")
 		elif not autopilot_last_finish_victory:
 			_stop_autopilot_demo("演示中止：生存者倒下")
 		return
@@ -920,12 +950,12 @@ func _update_autopilot(delta: float) -> void:
 	_autopilot_run_navigation(target_info, decision_delta)
 
 func _autopilot_pending_equipment_target() -> Dictionary:
-	if chapter_id != 2 or generator_active:
+	if generator_active or not is_instance_valid(player):
 		return {}
 	var wanted_equipment := ""
-	if has_access_card and not has_emergency_fuse and not bool(player.get("has_pulse_rifle")):
+	if has_access_card and not bool(player.get("has_pulse_rifle")) and (chapter_id == 2 or chapter_id == 3 or chapter_id == 4):
 		wanted_equipment = "pulse_rifle"
-	elif has_emergency_fuse and not bool(player.get("has_acid_suit")):
+	elif has_emergency_fuse and not bool(player.get("has_acid_suit")) and (chapter_id == 2 or chapter_id == 4):
 		wanted_equipment = "acid_suit"
 	if wanted_equipment.is_empty():
 		return {}
@@ -933,7 +963,6 @@ func _autopilot_pending_equipment_target() -> Dictionary:
 		if String(point.get("type", "")) == "special_equipment" and String(point.get("supply_type", "")) == wanted_equipment and not bool(point.get("used", false)):
 			return {"position": point["position"], "label": String(point.get("prompt", "特殊裝備"))}
 	return {}
-
 func _autopilot_run_navigation(target_info: Dictionary, delta: float) -> void:
 	# Stop following a previous combat target once the survivor resumes objectives.
 	autopilot_camera_aim_active = false
@@ -1059,7 +1088,7 @@ func _autopilot_attack_enemy(target: Node3D, delta: float) -> void:
 	var active_weapon := String(player.get("current_weapon"))
 	# Use the chapter's electromagnetic rifle against the Omega boss, and
 	# switch to a precision weapon for distant ordinary targets when available.
-	if is_boss and chapter_id == 2 and bool(player.get("has_pulse_rifle")) and active_weapon != "pulse_rifle":
+	if is_boss and (chapter_id == 2 or chapter_id == 4) and bool(player.get("has_pulse_rifle")) and active_weapon != "pulse_rifle":
 		request_weapon_switch("pulse_rifle")
 		return
 	if not is_boss and distance > 14.0 and bool(player.get("has_pulse_rifle")) and active_weapon != "pulse_rifle" and int(player.get("pulse_rifle_ammo")) + int(player.get("pulse_rifle_reserve_ammo")) > 0:
@@ -1827,27 +1856,36 @@ func start_chapter_one_from_campaign() -> void:
 
 
 func start_chapter_two() -> void:
-	# Re-read the saved campaign flag as well as the live in-memory flag. This
-	# keeps the title-menu entry available after returning to the game later.
-	chapter2_unlocked = chapter2_unlocked or _load_chapter2_unlocked()
-	if not chapter2_unlocked:
-		_set_feedback("第二章尚未解鎖 — 先完成第一章撤離任務", 2.2)
-		return
+	_start_unlocked_chapter(2)
 
+func start_chapter_three() -> void:
+	_start_unlocked_chapter(3)
+
+func start_chapter_four() -> void:
+	_start_unlocked_chapter(4)
+
+func start_next_chapter() -> void:
+	_start_unlocked_chapter(chapter_id + 1)
+
+func _start_unlocked_chapter(target_chapter: int) -> void:
+	_refresh_campaign_unlocks()
+	if target_chapter < 1 or target_chapter > 4:
+		return
+	var unlocked := target_chapter == 1 or (target_chapter == 2 and chapter2_unlocked) or (target_chapter == 3 and chapter3_unlocked) or (target_chapter == 4 and chapter4_unlocked)
+	if not unlocked:
+		_set_feedback("第 %d 章尚未解鎖 — 請先完成前一章撤離任務" % target_chapter, 2.6)
+		return
 	var scene_tree := get_tree()
 	scene_tree.set_meta("quarantine_difficulty", difficulty_id)
-	scene_tree.set_meta("quarantine_chapter", 2)
+	scene_tree.set_meta("quarantine_chapter", target_chapter)
 	game_paused = false
 	scene_tree.paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-
-	# Use the known main scene path rather than relying on reload_current_scene()
-	# to infer the current scene path in a browser export.
 	var change_error := scene_tree.change_scene_to_file("res://main.tscn")
 	if change_error != OK:
-		push_error("Unable to enter Chapter 2: %s" % error_string(change_error))
+		push_error("Unable to enter Chapter %d: %s" % [target_chapter, error_string(change_error)])
 		game_finished = false
-		_set_feedback("第二章載入失敗，請再按一次進入第二章", 3.0)
+		_set_feedback("第 %d 章載入失敗，請再試一次" % target_chapter, 3.0)
 
 func get_difficulty_name() -> String:
 	match difficulty_id:
@@ -1887,10 +1925,10 @@ func on_boss_phase_changed(boss_node: Node3D, phase: int) -> void:
 	on_boss_health_changed(boss_node)
 	match phase:
 		2:
-			var phase_two_message := "%s 進入第二階段：腐蝕液與高速突進！注意綠色警戒區" if chapter_id == 2 else "%s 進入第二階段：衝鋒！注意側向閃避"
+			var phase_two_message := "%s 進入第二階段：腐蝕液與高速突進！注意綠色警戒區" if (chapter_id == 2 or chapter_id == 4) else "%s 進入第二階段：衝鋒！注意側向閃避"
 			_set_feedback(phase_two_message % chapter_boss_title, 2.8)
 		3:
-			var phase_three_message := "%s 進入最終階段：連續噴射腐蝕液與突進！" if chapter_id == 2 else "%s 進入最終階段：狂暴震地與連續衝鋒！"
+			var phase_three_message := "%s 進入最終階段：連續噴射腐蝕液與突進！" if (chapter_id == 2 or chapter_id == 4) else "%s 進入最終階段：狂暴震地與連續衝鋒！"
 			_set_feedback(phase_three_message % chapter_boss_title, 3.0)
 
 func on_boss_defeated(boss_node: Node3D) -> void:
@@ -2050,19 +2088,46 @@ func request_interact() -> void:
 			interaction_points[nearest_index]["used"] = true
 			_remove_story_prop(point)
 			_open_gate(records_gate, 3.5)
-			var card_message := "取得安全門禁卡 — RECORDS 記錄室已解鎖" if chapter_id == 1 else "取得研究所通行晶片 — CRYO 樣本庫已解鎖"
+			var card_message := ""
+			match chapter_id:
+				1:
+					card_message = "取得安全門禁卡 — RECORDS 記錄室已解鎖"
+				2:
+					card_message = "取得研究所通行晶片 — CRYO 樣本庫已解鎖"
+				3:
+					card_message = "取得站務控制鑰匙 — PLATFORM 月台電源庫已解鎖"
+				4:
+					card_message = "取得撤離授權卡 — FUEL DEPOT 補給區已解鎖"
 			_set_feedback(card_message, 3.0)
 		"emergency_fuse":
 			has_emergency_fuse = true
 			interaction_points[nearest_index]["used"] = true
 			_remove_story_prop(point)
-			var fuse_message := "取得備用保險絲 — 前往 GENERATOR 發電機室" if chapter_id == 1 else "取得冷卻啟動模組 — 前往 PURGE 淨化控制室"
+			var fuse_message := ""
+			match chapter_id:
+				1:
+					fuse_message = "取得備用保險絲 — 前往 GENERATOR 發電機室"
+				2:
+					fuse_message = "取得冷卻啟動模組 — 前往 PURGE 淨化控制室"
+				3:
+					fuse_message = "取得列車牽引電源 — 前往 SIGNAL CONTROL 軌道訊號室"
+				4:
+					fuse_message = "取得裝甲撤離車電池 — 前往 EVAC GATE CONTROL"
 			_set_feedback(fuse_message, 3.0)
 		"generator":
 			if generator_active:
 				_set_feedback("緊急控制系統已啟動", 1.8)
 			elif not has_emergency_fuse:
-				var missing_module := "發電機缺少保險絲 — 先到 RECORDS 找備用品" if chapter_id == 1 else "淨化核心缺少冷卻模組 — 先到 CRYO 樣本庫尋找"
+				var missing_module := ""
+				match chapter_id:
+					1:
+						missing_module = "發電機缺少保險絲 — 先到 RECORDS 找備用品"
+					2:
+						missing_module = "淨化核心缺少冷卻模組 — 先到 CRYO 樣本庫尋找"
+					3:
+						missing_module = "訊號控制台缺少牽引電源 — 先到 PLATFORM 月台尋找"
+					4:
+						missing_module = "撤離閘門缺少電池 — 先到 FUEL DEPOT 補給區尋找"
 				_set_feedback(missing_module, 2.4)
 			else:
 				generator_active = true
@@ -2072,7 +2137,16 @@ func request_interact() -> void:
 				if is_instance_valid(chapter_boss) and chapter_boss.has_method("set_boss_unlocked"):
 					chapter_boss.call("set_boss_unlocked", true)
 				_restore_emergency_power()
-				var intro_message := "發電機啟動！病房統領甦醒 — Boss 戰開始！注意紅色警戒圈" if chapter_id == 1 else "淨化核心啟動！實驗體 Ω 甦醒 — Boss 戰開始！留意綠色腐蝕警戒區與胸前核心弱點"
+				var intro_message := ""
+				match chapter_id:
+					1:
+						intro_message = "發電機啟動！病房統領甦醒 — Boss 戰開始！注意紅色警戒圈"
+					2:
+						intro_message = "淨化核心啟動！實驗體 Ω 甦醒 — Boss 戰開始！留意綠色腐蝕警戒區與胸前核心弱點"
+					3:
+						intro_message = "軌道訊號解除！地鐵站暴君現身 — Boss 戰開始！注意重擊與衝鋒"
+					4:
+						intro_message = "地表撤離閘門啟動！變異體 Ω-Prime 甦醒 — 最終 Boss 戰開始！留意腐蝕警戒區"
 				_set_feedback(intro_message, 3.8)
 		"special_equipment":
 			var equipment_node := point.get("node") as Node3D
@@ -2164,38 +2238,42 @@ func _route_navigation_target(final_position: Vector3, final_label: String, rout
 	return {"position": final_position, "label": final_label}
 
 
+func _get_chapter_route_profile() -> Dictionary:
+	match chapter_id:
+		1:
+			return {"card_label": "安全卡", "card_entry": "TRIAGE 入口", "card_route": "TRIAGE走廊定位", "fuse_label": "備用保險絲", "fuse_entry": "RECORDS 入口", "core_label": "發電機", "room_exit": "RECORDS 出口", "core_entry": "GENERATOR 入口", "combat_label": "隔離病房", "exit_label": "撤離點"}
+		2:
+			return {"card_label": "研究所通行晶片", "card_entry": "SECURITY 入口", "card_route": "SECURITY走廊定位", "fuse_label": "冷卻模組", "fuse_entry": "CRYO 入口", "core_label": "淨化核心", "room_exit": "CRYO 出口", "core_entry": "PURGE 入口", "combat_label": "收容核心", "exit_label": "緊急出口"}
+		3:
+			return {"card_label": "站務控制鑰匙", "card_entry": "STAFF CONTROL 入口", "card_route": "站務大廳定位", "fuse_label": "列車牽引電源", "fuse_entry": "PLATFORM 入口", "core_label": "軌道訊號控制台", "room_exit": "PLATFORM 出口", "core_entry": "SIGNAL CONTROL 入口", "combat_label": "第四月台", "exit_label": "通往地表的出口"}
+		_:
+			return {"card_label": "撤離授權卡", "card_entry": "COMMAND 入口", "card_route": "指揮區定位", "fuse_label": "裝甲撤離車電池", "fuse_entry": "FUEL DEPOT 入口", "core_label": "地表撤離閘門", "room_exit": "FUEL DEPOT 出口", "core_entry": "EVAC GATE CONTROL 入口", "combat_label": "最終封鎖線", "exit_label": "最終撤離點"}
+
 func _get_navigation_target() -> Dictionary:
 	if not is_instance_valid(player) or game_finished:
 		return {}
-
 	if boss_reward_available and not boss_reward_claimed:
 		return {"position": boss_reward_position, "label": "Boss 戰利品"}
+	var profile := _get_chapter_route_profile()
 	if not has_access_card:
-		var card_label := "研究所通行晶片" if chapter_id == 2 else "安全卡"
-		var card_entry := "SECURITY 入口" if chapter_id == 2 else "TRIAGE 入口"
 		var card_route: Array[Dictionary] = [
-			{"position": Vector3(0.0, 0.0, 7.5), "label": "TRIAGE走廊定位" if chapter_id == 1 else "SECURITY走廊定位"},
-			{"position": Vector3(-5.4, 0.0, 7.5), "label": card_entry}
+			{"position": Vector3(0.0, 0.0, 7.5), "label": String(profile.get("card_route", "走廊定位"))},
+			{"position": Vector3(-5.4, 0.0, 7.5), "label": String(profile.get("card_entry", "入口"))}
 		]
-		return _route_navigation_target(Vector3(-9.4, 0.95, 6.7), card_label, card_route)
+		return _route_navigation_target(Vector3(-9.4, 0.95, 6.7), String(profile.get("card_label", "通行卡")), card_route)
 	if not has_emergency_fuse and not generator_active:
-		var fuse_label := "冷卻模組" if chapter_id == 2 else "備用保險絲"
-		var fuse_entry := "CRYO 入口" if chapter_id == 2 else "RECORDS 入口"
 		var fuse_route: Array[Dictionary] = [
 			{"position": Vector3(0.0, 0.0, 7.5), "label": "走廊定位"},
-			{"position": Vector3(5.4, 0.0, 7.5), "label": fuse_entry}
+			{"position": Vector3(5.4, 0.0, 7.5), "label": String(profile.get("fuse_entry", "補給區入口"))}
 		]
-		return _route_navigation_target(Vector3(9.6, 0.88, 6.4), fuse_label, fuse_route)
+		return _route_navigation_target(Vector3(9.6, 0.88, 6.4), String(profile.get("fuse_label", "電源模組")), fuse_route)
 	if has_emergency_fuse:
-		var core_label := "淨化核心" if chapter_id == 2 else "發電機"
-		var room_exit := "CRYO 出口" if chapter_id == 2 else "RECORDS 出口"
-		var core_entry := "PURGE 入口" if chapter_id == 2 else "GENERATOR 入口"
 		var core_route: Array[Dictionary] = [
-			{"position": Vector3(0.0, 0.0, 7.5), "label": room_exit},
-			{"position": Vector3(0.0, 0.0, -8.0), "label": "中央走廊"},
-			{"position": Vector3(-5.4, 0.0, -8.0), "label": core_entry}
+			{"position": Vector3(0.0, 0.0, 7.5), "label": String(profile.get("room_exit", "補給區出口"))},
+			{"position": Vector3(0.0, 0.0, -8.0), "label": "中央通道"},
+			{"position": Vector3(-5.4, 0.0, -8.0), "label": String(profile.get("core_entry", "控制室入口"))}
 		]
-		return _route_navigation_target(Vector3(-8.4, 0.82, -7.7), core_label, core_route)
+		return _route_navigation_target(Vector3(-8.4, 0.82, -7.7), String(profile.get("core_label", "控制台")), core_route)
 	if generator_active and remaining_infected > 0:
 		var nearest_infected: Node3D
 		var nearest_distance_squared := INF
@@ -2209,12 +2287,10 @@ func _get_navigation_target() -> Dictionary:
 				nearest_infected = infected_node
 		if is_instance_valid(nearest_infected):
 			return {"position": nearest_infected.global_position, "label": "最近感染者"}
-		return {"position": Vector3(0.0, 0.0, -15.8), "label": "隔離病房"}
+		return {"position": Vector3(0.0, 0.0, -15.8), "label": String(profile.get("combat_label", "封鎖區"))}
 	if generator_active and remaining_infected <= 0:
-		return {"position": Vector3(0.0, 1.0, -21.3), "label": "撤離點"}
+		return {"position": Vector3(0.0, 1.0, -21.3), "label": String(profile.get("exit_label", "撤離點"))}
 	return {}
-
-
 func _update_navigation_hint() -> void:
 	if not is_instance_valid(hud) or not is_instance_valid(player):
 		return
@@ -2321,16 +2397,34 @@ func _add_mouse_action(action: String, button: int) -> void:
 func _build_environment() -> void:
 	var world_environment := WorldEnvironment.new()
 	var environment := Environment.new()
-	var is_research_lab := chapter_id == 2
 	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color(0.014, 0.022, 0.034) if is_research_lab else Color(0.022, 0.030, 0.032)
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.52, 0.69, 0.78) if is_research_lab else Color(0.68, 0.74, 0.71)
-	environment.ambient_light_energy = 1.12 if is_research_lab else 1.22
+	match chapter_id:
+		2:
+			environment.background_color = Color(0.014, 0.022, 0.034)
+			environment.ambient_light_color = Color(0.52, 0.69, 0.78)
+			environment.ambient_light_energy = 1.12
+			environment.fog_light_color = Color(0.24, 0.40, 0.48)
+			environment.fog_density = 0.0032
+		3:
+			environment.background_color = Color(0.018, 0.030, 0.048)
+			environment.ambient_light_color = Color(0.48, 0.68, 0.78)
+			environment.ambient_light_energy = 1.16
+			environment.fog_light_color = Color(0.20, 0.42, 0.58)
+			environment.fog_density = 0.0030
+		4:
+			environment.background_color = Color(0.16, 0.11, 0.075)
+			environment.ambient_light_color = Color(0.78, 0.65, 0.48)
+			environment.ambient_light_energy = 1.18
+			environment.fog_light_color = Color(0.58, 0.39, 0.24)
+			environment.fog_density = 0.0018
+		_:
+			environment.background_color = Color(0.022, 0.030, 0.032)
+			environment.ambient_light_color = Color(0.68, 0.74, 0.71)
+			environment.ambient_light_energy = 1.22
+			environment.fog_light_color = Color(0.37, 0.45, 0.42)
+			environment.fog_density = 0.0026
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.fog_enabled = true
-	environment.fog_light_color = Color(0.24, 0.40, 0.48) if is_research_lab else Color(0.37, 0.45, 0.42)
-	environment.fog_density = 0.0032 if is_research_lab else 0.0026
 	environment.glow_enabled = true
 	environment.glow_intensity = 0.28
 	environment.glow_bloom = 0.06
@@ -2340,20 +2434,35 @@ func _build_environment() -> void:
 	environment.adjustment_saturation = 1.03
 	world_environment.environment = environment
 	add_child(world_environment)
-
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48.0, -25.0, 0.0)
-	sun.light_color = Color(0.56, 0.76, 0.90) if chapter_id == 2 else Color(0.78, 0.88, 0.84)
-	sun.light_energy = 0.62 if chapter_id == 2 else 0.68
+	match chapter_id:
+		2:
+			sun.light_color = Color(0.56, 0.76, 0.90)
+			sun.light_energy = 0.62
+		3:
+			sun.light_color = Color(0.42, 0.72, 0.94)
+			sun.light_energy = 0.58
+		4:
+			sun.light_color = Color(1.0, 0.72, 0.42)
+			sun.light_energy = 0.92
+		_:
+			sun.light_color = Color(0.78, 0.88, 0.84)
+			sun.light_energy = 0.68
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 42.0
 	add_child(sun)
-
-
 func _build_chapter_layout() -> void:
-	if chapter_id == 2:
-		_build_research_lab_layout()
-		return
+	match chapter_id:
+		2:
+			_build_research_lab_layout()
+			return
+		3:
+			_build_transit_station_layout()
+			return
+		4:
+			_build_surface_evacuation_layout()
+			return
 	var floor_material := Color(0.17, 0.19, 0.18)
 	var wall_material := Color(0.105, 0.13, 0.13)
 	var trim_material := Color(0.25, 0.28, 0.25)
@@ -2467,6 +2576,131 @@ func _build_chapter_layout() -> void:
 	_make_box("Blood smear B", Vector3(0.75, 0.012, 0.26), Vector3(0.95, 0.013, -12.2), Color(0.25, 0.04, 0.026), false)
 	_make_box("Hazard stripe", Vector3(5.8, 0.018, 0.14), Vector3(0.0, 0.016, -18.0), Color(0.62, 0.38, 0.10), false)
 	_decorate_hospital_environment()
+
+func _build_extended_chapter_shell(prefix: String, floor_color: Color, wall_color: Color, trim_color: Color, gate_color: Color, include_roof: bool) -> void:
+	_make_box("%s floor" % prefix, Vector3(31.0, 0.5, 46.0), Vector3(0.0, -0.25, -0.75), floor_color)
+	_make_box("%s west wall" % prefix, Vector3(0.55, 4.2, 46.0), Vector3(-15.5, 2.1, -0.75), wall_color)
+	_make_box("%s east wall" % prefix, Vector3(0.55, 4.2, 46.0), Vector3(15.5, 2.1, -0.75), wall_color)
+	_make_box("%s entrance wall" % prefix, Vector3(31.0, 4.2, 0.55), Vector3(0.0, 2.1, 22.25), wall_color)
+	_make_box("%s far wall" % prefix, Vector3(31.0, 4.2, 0.55), Vector3(0.0, 2.1, -23.75), wall_color)
+	if include_roof:
+		_make_box("%s overhead roof" % prefix, Vector3(31.0, 0.30, 46.0), Vector3(0.0, 4.32, -0.75), wall_color.darkened(0.30), false)
+	for side_x in [-3.4, 3.4]:
+		_make_box("%s north partition" % prefix, Vector3(0.38, 3.8, 10.6), Vector3(side_x, 1.9, 15.0), wall_color)
+		_make_box("%s middle partition" % prefix, Vector3(0.38, 3.8, 11.6), Vector3(side_x, 1.9, -0.2), wall_color)
+		_make_box("%s south partition" % prefix, Vector3(0.38, 3.8, 10.8), Vector3(side_x, 1.9, -15.2), wall_color)
+		_make_box("%s partition cap" % prefix, Vector3(0.46, 0.12, 32.0), Vector3(side_x, 3.76, -0.8), trim_color, false)
+		_make_box("%s room divider" % prefix, Vector3(11.4, 3.5, 0.38), Vector3(side_x * 2.78, 1.75, 1.35), wall_color)
+	_create_arch(-3.4, 7.5, trim_color)
+	_create_arch(-3.4, -8.0, trim_color)
+	_create_arch(3.4, -8.0, trim_color)
+	records_gate = _create_gate("%s AccessGate" % prefix, Vector3(3.4, 1.55, 7.5), Vector3(0.34, 3.1, 3.55), gate_color)
+	exit_gate = _create_gate("%s ExtractionGate" % prefix, Vector3(0.0, 1.6, -19.0), Vector3(6.75, 3.2, 0.35), gate_color)
+
+func _build_transit_station_layout() -> void:
+	var floor_color := Color(0.12, 0.16, 0.18)
+	var wall_color := Color(0.055, 0.09, 0.12)
+	var trim_color := Color(0.20, 0.42, 0.48)
+	var amber := Color(1.0, 0.58, 0.20)
+	var cyan := Color(0.22, 0.84, 0.96)
+	_build_extended_chapter_shell("Transit station", floor_color, wall_color, trim_color, Color(0.12, 0.38, 0.48), true)
+	_make_room_sign("CENTRAL CONCOURSE  /  中央轉運大廳", Vector3(0.0, 3.2, 19.3), Color(0.66, 0.88, 0.96))
+	_make_box("Ticket service counter", Vector3(5.0, 1.1, 0.82), Vector3(-8.8, 0.58, 16.6), Color(0.12, 0.22, 0.27), false)
+	_make_box("Ticket service display", Vector3(2.2, 0.72, 0.08), Vector3(-8.8, 1.58, 16.12), Color(0.03, 0.28, 0.36), false)
+	_make_emissive_box("Ticket display glow", Vector3(1.45, 0.06, 0.025), Vector3(-8.8, 1.48, 16.05), cyan, 1.8)
+	_make_room_sign("STAFF CONTROL  /  站務控制室", Vector3(-9.0, 3.0, 11.7), cyan)
+	_make_box("Station master desk", Vector3(3.0, 0.82, 0.9), Vector3(-9.0, 0.45, 10.0), Color(0.10, 0.19, 0.24), false)
+	_add_wall_monitor(Vector3(-13.9, 2.05, 11.1), cyan)
+	for index in range(3):
+		_make_box("Station data console", Vector3(0.62, 1.65, 0.58), Vector3(-13.7 + float(index) * 1.0, 0.82, 6.2), Color(0.07, 0.14, 0.18), false)
+		_make_emissive_box("Station console indicator", Vector3(0.26, 0.045, 0.025), Vector3(-13.7 + float(index) * 1.0, 1.38, 5.88), cyan, 1.5)
+	_make_room_sign("PLATFORM  /  月台與電源庫", Vector3(9.0, 3.0, 11.7), Color(0.96, 0.72, 0.40))
+	_make_box("Platform luggage stack A", Vector3(1.25, 0.9, 1.0), Vector3(8.4, 0.45, 10.0), Color(0.26, 0.22, 0.16), false)
+	_make_box("Platform luggage stack B", Vector3(1.1, 0.75, 0.9), Vector3(11.2, 0.38, 7.0), Color(0.20, 0.25, 0.27), false)
+	_add_sample_tank(Vector3(13.2, 0.0, 14.0), amber)
+	_add_point_light(Vector3(9.0, 3.3, 8.0), Color(1.0, 0.60, 0.28), 1.25, 7.0)
+	_make_room_sign("SIGNAL CONTROL  /  軌道訊號室", Vector3(-9.0, 3.0, -3.7), amber)
+	_make_box("Rail signal relay cabinet", Vector3(2.5, 1.8, 0.75), Vector3(-10.8, 0.9, -9.4), Color(0.09, 0.16, 0.19), false)
+	_make_box("Rail signal relay panel", Vector3(0.84, 1.0, 0.08), Vector3(-8.8, 1.10, -9.02), Color(0.23, 0.12, 0.06), false)
+	_make_emissive_box("Rail signal warning", Vector3(0.58, 0.05, 0.03), Vector3(-8.8, 1.62, -8.96), amber, 1.8)
+	_add_point_light(Vector3(-9.0, 3.3, -8.0), Color(1.0, 0.48, 0.18), 1.15, 7.0)
+	_make_room_sign("MAINTENANCE  /  維修倉", Vector3(9.0, 3.0, -3.7), Color(0.70, 0.84, 0.88))
+	for index in range(3):
+		_make_box("Maintenance tool chest", Vector3(0.95, 0.75, 0.72), Vector3(8.0 + float(index) * 1.6, 0.38, -9.4), Color(0.16, 0.25, 0.29), false)
+	_add_medical_cart(Vector3(13.1, 0.0, -12.0), Color(0.20, 0.52, 0.66))
+	_make_room_sign("PLATFORM  /  TRACK 04", Vector3(0.0, 3.35, -13.1), Color(0.98, 0.48, 0.23))
+	_make_box("Platform safety stripe", Vector3(7.0, 0.02, 0.18), Vector3(0.0, 0.02, -17.6), amber, false)
+	for rail_x in [-2.45, 2.45]:
+		_make_box("Track rail", Vector3(0.12, 0.20, 42.0), Vector3(rail_x, 0.08, -0.75), Color(0.34, 0.42, 0.46), false)
+	for z_pos in [17.0, 10.0, 2.0, -6.0, -13.0]:
+		_make_emissive_box("Transit ceiling light", Vector3(1.85, 0.035, 0.42), Vector3(0.0, 4.08, z_pos), cyan, 1.7)
+		_add_point_light(Vector3(0.0, 3.45, z_pos), Color(0.25, 0.72, 0.94), 1.05, 8.0)
+	_make_room_sign("01 / STAFF", Vector3(-3.0, 2.55, 8.7), cyan)
+	_make_room_sign("02 / PLATFORM", Vector3(3.0, 2.55, 8.7), amber)
+	_make_room_sign("03 / SIGNAL", Vector3(-3.0, 2.55, -4.2), amber)
+	_make_room_sign("04 / MAINTENANCE", Vector3(3.0, 2.55, -4.2), Color(0.70, 0.84, 0.88))
+	_make_room_sign("EXIT  →  SURFACE", Vector3(0.0, 3.20, -17.8), Color(0.98, 0.44, 0.22))
+	_decorate_transit_station_environment()
+
+func _decorate_transit_station_environment() -> void:
+	_add_ceiling_pipe_bundle(Vector3(0.0, 3.64, -0.75), 42.0, Color(0.18, 0.56, 0.72))
+	_add_caution_light(Vector3(-3.1, 2.35, 16.8), Color(0.20, 0.78, 0.96))
+	_add_caution_light(Vector3(3.1, 2.35, -10.5), Color(0.98, 0.46, 0.15))
+	_add_wall_monitor(Vector3(-14.45, 2.05, 12.1), Color(0.18, 0.78, 0.96))
+	_add_wall_monitor(Vector3(14.45, 2.05, -4.2), Color(1.0, 0.55, 0.18))
+	for index in range(4):
+		var signal_root := _detail_root("Transit signal cabinet detail", Vector3(-14.4 + float(index) * 0.72, 0.0, -13.8))
+		_detail_box(signal_root, "Signal relay housing", Vector3(0.52, 1.65, 0.55), Vector3.ZERO, Color(0.07, 0.15, 0.20), 0.58)
+		_detail_box(signal_root, "Signal relay status", Vector3(0.22, 0.06, 0.025), Vector3(0.0, 0.43, -0.29), Color(0.98, 0.44, 0.16), 0.0, 1.7)
+
+func _build_surface_evacuation_layout() -> void:
+	var floor_color := Color(0.22, 0.22, 0.19)
+	var wall_color := Color(0.16, 0.17, 0.15)
+	var trim_color := Color(0.46, 0.36, 0.22)
+	var orange := Color(1.0, 0.48, 0.16)
+	var green := Color(0.46, 0.80, 0.48)
+	_build_extended_chapter_shell("Surface evacuation", floor_color, wall_color, trim_color, Color(0.48, 0.30, 0.16), false)
+	_make_room_sign("EVACUATION ASSEMBLY  /  地表撤離集合區", Vector3(0.0, 3.2, 19.3), Color(1.0, 0.76, 0.48))
+	_make_box("Command tent body", Vector3(5.2, 2.0, 2.0), Vector3(-8.8, 1.0, 16.0), Color(0.20, 0.28, 0.21), false)
+	_make_box("Command tent roof", Vector3(5.6, 0.22, 2.4), Vector3(-8.8, 2.08, 16.0), Color(0.36, 0.42, 0.26), false)
+	_make_box("Command terminal", Vector3(2.4, 0.9, 0.65), Vector3(-8.8, 0.48, 10.0), Color(0.09, 0.15, 0.13), false)
+	_add_wall_monitor(Vector3(-13.8, 2.0, 11.4), green)
+	_make_room_sign("COMMAND  /  撤離指揮所", Vector3(-9.0, 3.0, 11.7), green)
+	_make_box("Command map table", Vector3(2.8, 0.85, 1.05), Vector3(-9.5, 0.46, 6.0), Color(0.18, 0.22, 0.16), false)
+	_make_room_sign("FUEL DEPOT  /  裝甲撤離車補給區", Vector3(9.0, 3.0, 11.7), orange)
+	_make_box("Armored shuttle silhouette", Vector3(3.8, 1.35, 1.8), Vector3(9.0, 0.72, 8.5), Color(0.17, 0.22, 0.20), false)
+	_make_box("Armored shuttle cabin", Vector3(1.8, 0.8, 1.45), Vector3(9.0, 1.72, 8.5), Color(0.29, 0.34, 0.29), false)
+	_make_emissive_box("Shuttle status light", Vector3(0.32, 0.06, 0.04), Vector3(9.0, 2.15, 7.72), green, 1.8)
+	_make_room_sign("EVAC GATE CONTROL  /  閘門控制站", Vector3(-9.0, 3.0, -3.7), orange)
+	_make_box("Evac control generator", Vector3(2.7, 1.55, 1.4), Vector3(-10.7, 0.78, -9.4), Color(0.18, 0.19, 0.16), false)
+	_make_box("Evac control panel", Vector3(0.85, 1.2, 0.20), Vector3(-8.5, 0.92, -9.35), Color(0.24, 0.12, 0.06), false)
+	_make_emissive_box("Evac control status", Vector3(0.58, 0.06, 0.03), Vector3(-8.5, 1.55, -9.22), orange, 1.8)
+	_make_room_sign("SUPPLY POINT  /  野戰補給站", Vector3(9.0, 3.0, -3.7), Color(0.80, 0.78, 0.54))
+	for index in range(3):
+		_make_box("Field supply crate", Vector3(1.0, 0.82, 0.82), Vector3(8.0 + float(index) * 1.7, 0.42, -9.2), Color(0.25, 0.28, 0.20), false)
+	_make_room_sign("LAST CHECKPOINT  /  最終封鎖線", Vector3(0.0, 3.35, -13.1), Color(1.0, 0.40, 0.22))
+	_make_box("Checkpoint concrete barrier left", Vector3(1.25, 0.92, 0.55), Vector3(-2.7, 0.46, -15.2), Color(0.35, 0.34, 0.28), false)
+	_make_box("Checkpoint concrete barrier right", Vector3(1.25, 0.92, 0.55), Vector3(2.7, 0.46, -15.2), Color(0.35, 0.34, 0.28), false)
+	_make_emissive_box("Checkpoint hazard stripe", Vector3(5.8, 0.025, 0.16), Vector3(0.0, 0.02, -18.0), orange, 1.5)
+	for z_pos in [17.0, 10.0, 2.0, -6.0, -13.0]:
+		_add_caution_light(Vector3(-3.08, 2.35, z_pos), orange if int(z_pos) < 0 else green)
+		_add_caution_light(Vector3(3.08, 2.35, z_pos), orange if int(z_pos) < 0 else green)
+	_make_room_sign("01 / COMMAND", Vector3(-3.0, 2.55, 8.7), green)
+	_make_room_sign("02 / FUEL", Vector3(3.0, 2.55, 8.7), orange)
+	_make_room_sign("03 / EVAC GATE", Vector3(-3.0, 2.55, -4.2), orange)
+	_make_room_sign("04 / FIELD SUPPLY", Vector3(3.0, 2.55, -4.2), Color(0.80, 0.78, 0.54))
+	_make_room_sign("FINAL EVAC  →", Vector3(0.0, 3.20, -17.8), Color(1.0, 0.45, 0.18))
+	_decorate_surface_evacuation_environment()
+
+func _decorate_surface_evacuation_environment() -> void:
+	_add_caution_light(Vector3(-3.1, 2.35, 16.8), Color(0.48, 0.86, 0.50))
+	_add_caution_light(Vector3(3.1, 2.35, -10.5), Color(1.0, 0.42, 0.14))
+	_add_wall_monitor(Vector3(-14.35, 2.0, 12.0), Color(0.48, 0.86, 0.50))
+	_add_wall_monitor(Vector3(-14.35, 2.0, -4.6), Color(1.0, 0.42, 0.14))
+	for index in range(5):
+		var barrier_root := _detail_root("Surface checkpoint sandbag detail", Vector3(5.2 + float(index) * 1.25, 0.0, -15.8))
+		_detail_box(barrier_root, "Sandbag stack", Vector3(0.84, 0.48, 0.46), Vector3.ZERO, Color(0.36, 0.34, 0.25))
+		_detail_box(barrier_root, "Sandbag top layer", Vector3(0.72, 0.24, 0.42), Vector3(0.0, 0.34, 0.0), Color(0.42, 0.39, 0.29))
 
 func _build_research_lab_layout() -> void:
 	var floor_material := Color(0.105, 0.15, 0.17)
@@ -2976,14 +3210,16 @@ func _get_architecture_material(material_kind: String) -> StandardMaterial3D:
 
 func _get_box_material_kind(object_name: String) -> String:
 	var lower_name := object_name.to_lower()
+	if chapter_id == 4:
+		return ""
+	var use_laboratory_palette := chapter_id == 2 or chapter_id == 3
 	if lower_name.contains("floor") or lower_name.contains("expansion joint") or lower_name.contains("floor guide"):
-		return "laboratory_floor" if chapter_id == 2 else "hospital_floor"
+		return "laboratory_floor" if use_laboratory_palette else "hospital_floor"
 	if lower_name.contains("ceiling") or lower_name.contains("service spine") or lower_name.contains("light housing"):
 		return "ceiling"
 	if lower_name.contains("wall") or lower_name.contains("bulkhead") or lower_name.contains("partition"):
-		return "laboratory_wall" if chapter_id == 2 else "hospital_wall"
+		return "laboratory_wall" if use_laboratory_palette else "hospital_wall"
 	return ""
-
 func _make_box(object_name: String, size: Vector3, position: Vector3, color: Color, solid: bool = true) -> Node3D:
 	var holder: Node3D = StaticBody3D.new() if solid else Node3D.new()
 	holder.name = object_name
@@ -3068,24 +3304,46 @@ func _spawn_camera() -> void:
 
 func _spawn_infected() -> void:
 	var enemy_specs: Array[Dictionary]
-	if chapter_id == 1:
-		enemy_specs = [
-			{"name": "TriageShambler", "position": Vector3(-9.2, 0.05, 8.8), "variant": "shambler"},
-			{"name": "RecordsRunner", "position": Vector3(9.5, 0.05, 9.0), "variant": "runner"},
-			{"name": "SupplyWalker", "position": Vector3(9.3, 0.05, -8.0), "variant": "shambler"},
-			{"name": "GeneratorBrute", "position": Vector3(-9.0, 0.05, -8.7), "variant": "brute"},
-			{"name": "IsolationPatient", "position": Vector3(-1.8, 0.05, -15.3), "variant": "runner"},
-			{"name": "WardBrute", "position": Vector3(1.7, 0.05, -16.5), "variant": "brute", "elite": true, "boss": true}
-		]
-	else:
-		enemy_specs = [
-			{"name": "LabSpecimenA", "position": Vector3(-9.2, 0.05, 8.8), "variant": "shambler"},
-			{"name": "CryoRunner", "position": Vector3(9.5, 0.05, 9.0), "variant": "runner"},
-			{"name": "ArchiveSpecimen", "position": Vector3(9.3, 0.05, -8.0), "variant": "shambler"},
-			{"name": "PurgeBrute", "position": Vector3(-9.0, 0.05, -8.7), "variant": "brute"},
-			{"name": "CoreRunner", "position": Vector3(-1.8, 0.05, -15.3), "variant": "runner"},
-			{"name": "PrototypeOmega", "position": Vector3(1.7, 0.05, -16.5), "variant": "brute", "elite": true, "boss": true, "boss_archetype": "omega"}
-		]
+	match chapter_id:
+		1:
+			enemy_specs = [
+				{"name": "TriageShambler", "position": Vector3(-9.2, 0.05, 8.8), "variant": "shambler"},
+				{"name": "RecordsRunner", "position": Vector3(9.5, 0.05, 9.0), "variant": "runner"},
+				{"name": "SupplyWalker", "position": Vector3(9.3, 0.05, -8.0), "variant": "shambler"},
+				{"name": "GeneratorBrute", "position": Vector3(-9.0, 0.05, -8.7), "variant": "brute"},
+				{"name": "IsolationPatient", "position": Vector3(-1.8, 0.05, -15.3), "variant": "runner"},
+				{"name": "WardBrute", "position": Vector3(1.7, 0.05, -16.5), "variant": "brute", "elite": true, "boss": true}
+			]
+		2:
+			enemy_specs = [
+				{"name": "LabSpecimenA", "position": Vector3(-9.2, 0.05, 8.8), "variant": "shambler"},
+				{"name": "CryoRunner", "position": Vector3(9.5, 0.05, 9.0), "variant": "runner"},
+				{"name": "ArchiveSpecimen", "position": Vector3(9.3, 0.05, -8.0), "variant": "shambler"},
+				{"name": "PurgeBrute", "position": Vector3(-9.0, 0.05, -8.7), "variant": "brute"},
+				{"name": "CoreRunner", "position": Vector3(-1.8, 0.05, -15.3), "variant": "runner"},
+				{"name": "PrototypeOmega", "position": Vector3(1.7, 0.05, -16.5), "variant": "brute", "elite": true, "boss": true, "boss_archetype": "omega"}
+			]
+		3:
+			enemy_specs = [
+				{"name": "PlatformDrifter", "position": Vector3(-9.2, 0.05, 8.8), "variant": "shambler"},
+				{"name": "TicketRunner", "position": Vector3(9.5, 0.05, 9.0), "variant": "runner"},
+				{"name": "MaintenanceWalker", "position": Vector3(9.3, 0.05, -8.0), "variant": "shambler"},
+				{"name": "SignalBrute", "position": Vector3(-9.0, 0.05, -8.7), "variant": "brute"},
+				{"name": "TunnelRunner", "position": Vector3(-1.8, 0.05, -15.3), "variant": "runner"},
+				{"name": "TrackCrawler", "position": Vector3(1.7, 0.05, -16.5), "variant": "shambler"},
+				{"name": "TransitOverseer", "position": Vector3(0.0, 0.05, -12.8), "variant": "brute", "elite": true, "boss": true}
+			]
+		_:
+			enemy_specs = [
+				{"name": "CommandShambler", "position": Vector3(-9.2, 0.05, 8.8), "variant": "shambler"},
+				{"name": "FuelRunner", "position": Vector3(9.5, 0.05, 9.0), "variant": "runner"},
+				{"name": "SupplyWalker", "position": Vector3(9.3, 0.05, -8.0), "variant": "shambler"},
+				{"name": "EvacBrute", "position": Vector3(-9.0, 0.05, -8.7), "variant": "brute"},
+				{"name": "CheckpointRunnerA", "position": Vector3(-1.8, 0.05, -15.3), "variant": "runner"},
+				{"name": "CheckpointRunnerB", "position": Vector3(1.7, 0.05, -16.5), "variant": "runner"},
+				{"name": "SurfaceBrute", "position": Vector3(-5.0, 0.05, -13.0), "variant": "brute"},
+				{"name": "SurfaceOmegaPrime", "position": Vector3(5.0, 0.05, -13.0), "variant": "brute", "elite": true, "boss": true, "boss_archetype": "omega"}
+			]
 	remaining_infected = enemy_specs.size()
 	for spec in enemy_specs:
 		var infected := CharacterBody3D.new()
@@ -3102,7 +3360,6 @@ func _spawn_infected() -> void:
 		add_child(infected)
 		if bool(spec.get("boss", false)):
 			chapter_boss = infected
-
 func _spawn_pickups() -> void:
 	_create_pickup("TriageMedicalKit", "medkit", 35, Vector3(-11.4, 0.0, 6.0))
 	_create_pickup("StorageShellCache", "ammo", 24, Vector3(11.3, 0.0, -6.8))
@@ -3110,7 +3367,15 @@ func _spawn_pickups() -> void:
 	if chapter_id == 2:
 		chapter_pulse_rifle_pickup = _create_special_equipment_prop("ResearchPulseRifle", "pulse_rifle", "領取電磁步槍", Vector3(-13.4, 0.05, 5.1))
 		chapter_acid_guard_pickup = _create_special_equipment_prop("CryoAcidGuard", "acid_suit", "裝備防腐蝕模組", Vector3(13.5, 0.05, 5.1))
-
+	elif chapter_id == 3:
+		_create_pickup("PlatformMedicalCache", "medkit", 30, Vector3(12.0, 0.0, 13.0))
+		_create_pickup("SignalShellCache", "ammo", 28, Vector3(-12.0, 0.0, -12.0))
+		chapter_pulse_rifle_pickup = _create_special_equipment_prop("TransitPulseRifle", "pulse_rifle", "領取電磁步槍", Vector3(-13.4, 0.05, 5.1))
+	elif chapter_id == 4:
+		_create_pickup("CommandMedicalCache", "medkit", 35, Vector3(-12.0, 0.0, 13.0))
+		_create_pickup("FieldAmmoCache", "ammo", 32, Vector3(12.0, 0.0, -12.0))
+		chapter_pulse_rifle_pickup = _create_special_equipment_prop("SurfacePulseRifle", "pulse_rifle", "領取電磁步槍", Vector3(-13.4, 0.05, 5.1))
+		chapter_acid_guard_pickup = _create_special_equipment_prop("SurfaceAcidGuard", "acid_suit", "裝備防腐蝕模組", Vector3(13.5, 0.05, 5.1))
 func _create_pickup(item_name: String, supply_type: String, amount: int, spawn_position: Vector3, auto_collect: bool = true) -> Area3D:
 	var pickup := Area3D.new()
 	pickup.name = item_name
@@ -3203,15 +3468,23 @@ func _create_special_equipment_prop(item_name: String, equipment_type: String, p
 	return prop
 
 func _spawn_story_items() -> void:
-	if chapter_id == 1:
-		_spawn_story_prop("security_card", "SECURITY CARD", "取得安全門禁卡", Vector3(-9.4, 0.95, 6.7), Color(0.18, 0.58, 0.46))
-		_spawn_story_prop("emergency_fuse", "EMERGENCY FUSE", "拿取備用保險絲", Vector3(9.6, 0.88, 6.4), Color(0.78, 0.60, 0.22))
-		_spawn_story_prop("generator", "GENERATOR CONTROL", "安裝保險絲並啟動發電機", Vector3(-8.4, 0.82, -7.7), Color(0.75, 0.22, 0.12))
-	else:
-		_spawn_story_prop("security_card", "LAB ACCESS KEY", "取得研究所通行晶片", Vector3(-9.4, 0.95, 6.7), Color(0.12, 0.68, 0.88))
-		_spawn_story_prop("emergency_fuse", "CRYO CANISTER", "取回冷卻啟動模組", Vector3(9.6, 0.88, 6.4), Color(0.34, 0.78, 0.92))
-		_spawn_story_prop("generator", "PURGE CONTROL", "安裝冷卻模組並啟動淨化核心", Vector3(-8.4, 0.82, -7.7), Color(0.95, 0.42, 0.20))
-
+	match chapter_id:
+		1:
+			_spawn_story_prop("security_card", "SECURITY CARD", "取得安全門禁卡", Vector3(-9.4, 0.95, 6.7), Color(0.18, 0.58, 0.46))
+			_spawn_story_prop("emergency_fuse", "EMERGENCY FUSE", "拿取備用保險絲", Vector3(9.6, 0.88, 6.4), Color(0.78, 0.60, 0.22))
+			_spawn_story_prop("generator", "GENERATOR CONTROL", "安裝保險絲並啟動發電機", Vector3(-8.4, 0.82, -7.7), Color(0.75, 0.22, 0.12))
+		2:
+			_spawn_story_prop("security_card", "LAB ACCESS KEY", "取得研究所通行晶片", Vector3(-9.4, 0.95, 6.7), Color(0.12, 0.68, 0.88))
+			_spawn_story_prop("emergency_fuse", "CRYO CANISTER", "取回冷卻啟動模組", Vector3(9.6, 0.88, 6.4), Color(0.34, 0.78, 0.92))
+			_spawn_story_prop("generator", "PURGE CONTROL", "安裝冷卻模組並啟動淨化核心", Vector3(-8.4, 0.82, -7.7), Color(0.95, 0.42, 0.20))
+		3:
+			_spawn_story_prop("security_card", "STATION MASTER KEY", "取得站務控制鑰匙", Vector3(-9.4, 0.95, 6.7), Color(0.12, 0.68, 0.88))
+			_spawn_story_prop("emergency_fuse", "TRACTION POWER CELL", "取回列車牽引電源", Vector3(9.6, 0.88, 6.4), Color(0.95, 0.60, 0.20))
+			_spawn_story_prop("generator", "SIGNAL OVERRIDE", "插入電源並解除軌道封鎖", Vector3(-8.4, 0.82, -7.7), Color(0.98, 0.42, 0.18))
+		4:
+			_spawn_story_prop("security_card", "EVAC AUTHORIZATION", "取得地表撤離授權卡", Vector3(-9.4, 0.95, 6.7), Color(0.40, 0.78, 0.46))
+			_spawn_story_prop("emergency_fuse", "ARMORED SHUTTLE BATTERY", "取回裝甲撤離車電池", Vector3(9.6, 0.88, 6.4), Color(0.98, 0.58, 0.18))
+			_spawn_story_prop("generator", "EVAC GATE CONTROL", "安裝電池並啟動地表撤離閘門", Vector3(-8.4, 0.82, -7.7), Color(0.96, 0.34, 0.14))
 func _spawn_story_prop(item_type: String, title: String, prompt: String, position: Vector3, color: Color) -> void:
 	var prop := Node3D.new()
 	prop.name = title.replace(" ", "")
@@ -3333,8 +3606,17 @@ func on_infected_killed(infected: Node3D = null) -> void:
 func _open_exit_if_ready() -> void:
 	if generator_active and remaining_infected <= 0:
 		_open_gate(exit_gate, 3.6)
-		_set_feedback("所有條件完成 — 隔離閘門已開啟，前往撤離點！", 3.0)
-
+		var exit_message := ""
+		match chapter_id:
+			1:
+				exit_message = "所有條件完成 — 隔離閘門已開啟，前往撤離點！"
+			2:
+				exit_message = "淨化完成 — 地下研究所緊急出口已開啟！"
+			3:
+				exit_message = "軌道封鎖解除 — 通往地表的月台出口已開啟！"
+			4:
+				exit_message = "最終封鎖解除 — 裝甲撤離區已開啟！"
+		_set_feedback(exit_message, 3.0)
 func on_player_status_changed() -> void:
 	_update_hud()
 
@@ -3348,30 +3630,25 @@ func _finish_game(victory: bool, extraction_reached: bool = false) -> void:
 		set_game_paused(false)
 	game_finished = true
 	autopilot_last_finish_victory = victory
-	autopilot_chapter_one_won = autopilot_enabled and victory and chapter_id == 1
-	if victory and chapter_id == 1:
-		_save_chapter2_unlocked()
-
-	# Finalize AUTO in the same frame as the second-chapter extraction. Do not
-	# rely on another decision tick to clear the held movement after the result.
+	autopilot_chapter_one_won = autopilot_enabled and victory and chapter_id < 4
+	if victory and chapter_id < 4:
+		_save_chapter_unlocked(chapter_id + 1)
 	if autopilot_enabled and victory and extraction_reached:
 		_autopilot_stop_movement()
 		_autopilot_log("EXIT_ZONE_REACHED", "chapter %d extraction trigger accepted" % chapter_id)
-	if autopilot_enabled and victory and chapter_id == 2:
-		_autopilot_log("COMPLETE", "chapter 1 and chapter 2 cleared")
+	if autopilot_enabled and victory and chapter_id == 4:
+		_autopilot_log("COMPLETE", "chapters 1 through 4 cleared")
 		autopilot_enabled = false
 		get_tree().set_meta("quarantine_autopilot", false)
 		autopilot_camera_aim_active = false
 		_telemetry_send_pending()
 		if is_instance_valid(hud):
-			hud.call("set_autopilot_state", false, "演示完成：第一章與第二章皆已通關")
-
+			hud.call("set_autopilot_state", false, "四個章節全部完成：CAMPAIGN COMPLETE")
 	if is_instance_valid(player):
 		player.set_physics_process(false)
 		player.set_process(false)
 	if is_instance_valid(hud):
-		hud.call("show_end_screen", victory, chapter_id, chapter2_unlocked)
-
+		hud.call("show_end_screen", victory, chapter_id, chapter2_unlocked, chapter3_unlocked, chapter4_unlocked)
 func _set_feedback(message: String, duration: float = 2.0) -> void:
 	if is_instance_valid(hud):
 		hud.call("set_reload_feedback", message)
@@ -3385,33 +3662,70 @@ func _update_hud() -> void:
 		var active_reserve := int(player.call("get_active_reserve_ammo"))
 		var active_name := String(player.call("get_active_weapon_name"))
 		hud.call("set_status", int(player.get("health")), active_ammo, active_reserve, remaining_infected, active_name)
-	var chapter_title := "CHAPTER 01  /  ZERO WARD" if chapter_id == 1 else "CHAPTER 02  /  UNDERGROUND LAB"
+	var chapter_title := ""
+	match chapter_id:
+		1:
+			chapter_title = "CHAPTER 01  /  ZERO WARD"
+		2:
+			chapter_title = "CHAPTER 02  /  UNDERGROUND LAB"
+		3:
+			chapter_title = "CHAPTER 03  /  TRANSIT HUB"
+		4:
+			chapter_title = "CHAPTER 04  /  SURFACE EVACUATION"
 	hud.call("set_chapter", chapter_title + "  ·  " + get_difficulty_name())
 	var objective := ""
 	if boss_reward_available and not boss_reward_claimed:
 		objective = "可選補給：開啟 Boss 戰利品箱，取得額外醫療包與彈藥"
-	elif chapter_id == 1:
-		if not has_access_card:
-			objective = "任務 1：進入 TRIAGE 護理站，尋找安全門禁卡"
-		elif not has_emergency_fuse and not generator_active:
-			objective = "任務 2：進入 RECORDS 記錄室，取回備用保險絲"
-		elif has_emergency_fuse:
-			objective = "任務 3：前往 GENERATOR 發電機室，安裝保險絲"
-		elif generator_active and remaining_infected > 0:
-			objective = "任務 4：擊敗病房統領並清除隔離病房感染者（剩餘 %d）" % remaining_infected
-		elif generator_active and remaining_infected <= 0:
-			objective = "任務 5：撤離閘門已開啟，前往出口"
-	else:
-		if not has_access_card:
-			objective = "任務 1：進入 SECURITY 保全控制室，尋找通行晶片"
-		elif not has_emergency_fuse and not generator_active:
-			objective = "任務 2：進入 CRYO 低溫樣本庫，取回冷卻啟動模組"
-		elif has_emergency_fuse:
-			objective = "任務 3：前往 PURGE 淨化控制室，啟動淨化核心"
-		elif generator_active and remaining_infected > 0:
-			objective = "任務 4：擊敗實驗體 Ω 並清除研究所感染者（剩餘 %d）" % remaining_infected
-		elif generator_active and remaining_infected <= 0:
-			objective = "任務 5：前往緊急出口，離開地下研究所"
+	elif not has_access_card:
+		match chapter_id:
+			1:
+				objective = "任務 1：進入 TRIAGE 護理站，尋找安全門禁卡"
+			2:
+				objective = "任務 1：進入 SECURITY 保全控制室，尋找通行晶片"
+			3:
+				objective = "任務 1：進入 STAFF CONTROL 站務室，尋找站務控制鑰匙"
+			4:
+				objective = "任務 1：進入 COMMAND 撤離指揮所，取得撤離授權卡"
+	elif not has_emergency_fuse and not generator_active:
+		match chapter_id:
+			1:
+				objective = "任務 2：進入 RECORDS 記錄室，取回備用保險絲"
+			2:
+				objective = "任務 2：進入 CRYO 低溫樣本庫，取回冷卻啟動模組"
+			3:
+				objective = "任務 2：進入 PLATFORM 月台電源庫，取回列車牽引電源"
+			4:
+				objective = "任務 2：進入 FUEL DEPOT 補給區，取回裝甲撤離車電池"
+	elif has_emergency_fuse:
+		match chapter_id:
+			1:
+				objective = "任務 3：前往 GENERATOR 發電機室，安裝保險絲"
+			2:
+				objective = "任務 3：前往 PURGE 淨化控制室，啟動淨化核心"
+			3:
+				objective = "任務 3：前往 SIGNAL CONTROL 軌道訊號室，解除封鎖"
+			4:
+				objective = "任務 3：前往 EVAC GATE CONTROL，啟動地表撤離閘門"
+	elif generator_active and remaining_infected > 0:
+		match chapter_id:
+			1:
+				objective = "任務 4：擊敗病房統領並清除隔離病房感染者（剩餘 %d）" % remaining_infected
+			2:
+				objective = "任務 4：擊敗實驗體 Ω 並清除研究所感染者（剩餘 %d）" % remaining_infected
+			3:
+				objective = "任務 4：擊敗地鐵站暴君並清除月台感染者（剩餘 %d）" % remaining_infected
+			4:
+				objective = "任務 4：擊敗地表變異體 Ω-Prime 並清除封鎖線感染者（剩餘 %d）" % remaining_infected
+	elif generator_active and remaining_infected <= 0:
+		match chapter_id:
+			1:
+				objective = "任務 5：撤離閘門已開啟，前往零號病房出口"
+			2:
+				objective = "任務 5：前往緊急出口，離開地下研究所"
+			3:
+				objective = "任務 5：軌道封鎖已解除，前往地表出口"
+			4:
+				objective = "任務 5：最終撤離閘門已開啟，進入裝甲撤離區"
 	hud.call("set_objective", objective)
 	hud.call("set_mission_progress", chapter_id, has_access_card, has_emergency_fuse, generator_active, remaining_infected, game_finished)
 	_update_backpack_hud()
