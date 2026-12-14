@@ -232,7 +232,7 @@ func _build_infected_model() -> void:
 		runner_pack_top.name = "RunnerPackFrame"
 		variant_mark = runner_mark
 	elif variant == "brute":
-		var brute_armor := _make_material(Color(0.13, 0.17, 0.16), 0.52, 0.20)
+		var brute_armor := _make_material(Color(0.13, 0.17, 0.16), 0.52)
 		var brute_left_pad := _add_sphere(visual_root, Vector3(-0.40, 1.38, 0.0), Vector3(0.31, 0.22, 0.30), brute_armor)
 		brute_left_pad.name = "BruteShoulderLeft"
 		_add_sphere(visual_root, Vector3(0.40, 1.38, 0.0), Vector3(0.31, 0.22, 0.30), brute_armor)
@@ -288,7 +288,7 @@ func _build_infected_model() -> void:
 		var runner_armband_material := _make_material(Color(0.56, 0.25, 0.12), 0.90)
 		_add_box(left_arm, Vector3(0.21, 0.085, 0.19), Vector3(0.0, -0.47, -0.015), runner_armband_material)
 	elif variant == "brute":
-		var brute_forearm_guard := _make_material(Color(0.12, 0.16, 0.15), 0.48, 0.12)
+		var brute_forearm_guard := _make_material(Color(0.12, 0.16, 0.15), 0.48)
 		_add_box(left_arm, Vector3(0.24, 0.16, 0.18), Vector3(0.0, -0.62, -0.025), brute_forearm_guard)
 	else:
 		_add_box(right_arm, Vector3(0.18, 0.085, 0.14), Vector3(0.0, -0.50, -0.015), torn_fabric)
