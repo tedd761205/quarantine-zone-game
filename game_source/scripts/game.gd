@@ -6,32 +6,28 @@ const HUD_SCRIPT = preload("res://scripts/mobile_hud.gd")
 const PICKUP_SCRIPT = preload("res://scripts/pickup.gd")
 const PAUSE_INPUT_SCRIPT = preload("res://scripts/pause_input.gd")
 const AUTOPILOT_DECISION_INTERVAL := 0.10
-const AUTOPILOT_NAV_CAMERA_TURN_RATE := 0.58
-const AUTOPILOT_COMBAT_CAMERA_TURN_RATE := 0.92
-const CINEMATIC_CAMERA_FOLLOW_RESPONSE := 7.0
-const CINEMATIC_CAMERA_LOOK_RESPONSE := 5.0
-const CINEMATIC_CAMERA_MANUAL_LOOK_RESPONSE := 9.0
+const AUTOPILOT_NAV_CAMERA_TURN_RATE := 0.36
+const AUTOPILOT_COMBAT_CAMERA_TURN_RATE := 0.50
+const STABLE_CAMERA_LOOK_RESPONSE := 18.0
+const STABLE_CAMERA_MANUAL_LOOK_RESPONSE := 22.0
 const AUTOPILOT_NAV_CONTINUITY_WEIGHT := 0.75
 const AUTOPILOT_WING_DIVIDER_Z := 1.35
 const AUTOPILOT_TARGET_LOS_GRACE := 0.65
 const AUTOPILOT_TARGET_MIN_LOCK := 1.35
 const AUTOPILOT_TRACE_LIMIT := 500
-const GAME_BUILD_ID := "qz-four-chapter-campaign-cinematic-stable-v1"
+const GAME_BUILD_ID := "qz-four-chapter-campaign-comfort-stable-v2"
 const TELEMETRY_ENDPOINT := "https://br-floral-sky-bi7zhi5x-qztelemetry.compute.c-5.ap-southeast-1.aws.neon.tech/ingest"
 const TELEMETRY_PUBLIC_KEY := "qz-telemetry-public-ingest-v1"
 const TELEMETRY_BATCH_SIZE := 80
 const TELEMETRY_QUEUE_LIMIT := 400
-const BROWSER_DETAIL_REFRESH_INTERVAL := 0.40
+const BROWSER_DETAIL_REFRESH_INTERVAL := 0.18
 const BROWSER_DETAIL_VISIBLE_RADIUS := 14.0
-const BROWSER_LIGHT_REFRESH_INTERVAL := 0.70
+const BROWSER_LIGHT_REFRESH_INTERVAL := 0.35
 const BROWSER_MAX_ACTIVE_POINT_LIGHTS := 2
 const BROWSER_IMPORTED_ENVIRONMENT_MODELS := [
 	"AbandonedHospitalGurney",
 	"DetailedMedicalCart",
-	"DetailedIVStand",
-	"MedicineCabinetModel",
-	"SFWallPanelEquipmentKitLeft",
-	"SFWallPanelEquipmentKitRight"
+	"MedicineCabinetModel"
 ]
 
 var player: CharacterBody3D
@@ -159,8 +155,10 @@ func _apply_browser_render_profile() -> void:
 		environment.fog_enabled = true
 		environment.ambient_light_energy = minf(environment.ambient_light_energy, 1.12)
 	if is_instance_valid(sun_light):
-		sun_light.shadow_enabled = true
-		sun_light.directional_shadow_max_distance = 30.0
+		# On browser hardware, real-time directional shadows can halve the
+		# frame rate during scene startup and movement. Keep local contrast,
+		# textured surfaces and fog; use a stable shadow-free Web profile.
+		sun_light.shadow_enabled = false
 	Engine.max_fps = 60
 	_cache_browser_detail_nodes()
 	var active_lights := _update_browser_light_budget(0.0, true)
@@ -404,8 +402,8 @@ func _normalize_camera_yaw() -> void:
 func _apply_camera_motion(relative_motion: Vector2) -> void:
 	# Dragging the mouse right turns the view and the character's forward
 	# movement basis to the right (positive yaw).
-	camera_yaw = wrapf(camera_yaw + relative_motion.x * 0.006, -PI, PI)
-	camera_pitch = clampf(camera_pitch - relative_motion.y * 0.003, -0.12, 0.22)
+	camera_yaw = wrapf(camera_yaw + relative_motion.x * 0.0035, -PI, PI)
+	camera_pitch = clampf(camera_pitch - relative_motion.y * 0.0016, -0.08, 0.14)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
@@ -3304,16 +3302,16 @@ func _open_gate(gate: StaticBody3D, lift_height: float) -> void:
 func _update_cinematic_camera(delta: float) -> void:
 	if not is_instance_valid(player) or not is_instance_valid(camera):
 		return
-	# Limit recovery after a dropped frame: the camera should ease back into
-	# place instead of snapping across the scene after a browser hitch.
+	# A third-person camera should not trail behind the survivor. Spring lag
+	# makes the world continue drifting after the player stops, which can cause
+	# motion sickness. Lock the camera to a fixed shoulder anchor every frame.
 	var camera_delta := clampf(delta, 0.0, 0.05)
-	var camera_offset := Vector3(0.48, 2.45, 5.85).rotated(Vector3.RIGHT, camera_pitch).rotated(Vector3.UP, camera_yaw)
+	var camera_offset := Vector3(0.42, 2.35, 5.60).rotated(Vector3.RIGHT, camera_pitch).rotated(Vector3.UP, camera_yaw)
 	var desired_camera_position := player.global_position + camera_offset
-	var follow_blend := 1.0 - exp(-CINEMATIC_CAMERA_FOLLOW_RESPONSE * camera_delta)
-	camera.global_position = camera.global_position.lerp(desired_camera_position, follow_blend)
+	camera.global_position = desired_camera_position
 
 	var camera_forward := Vector3(sin(camera_yaw), 0.0, -cos(camera_yaw))
-	var camera_look_target := player.global_position + Vector3(0.12, 1.28, 0.0) + camera_forward * 22.0
+	var camera_look_target := player.global_position + Vector3(0.10, 1.25, 0.0) + camera_forward * 22.0
 	if autopilot_enabled and autopilot_camera_aim_active:
 		camera_look_target = autopilot_camera_aim_point
 	var desired_forward := camera_look_target - camera.global_position
@@ -3321,10 +3319,11 @@ func _update_cinematic_camera(delta: float) -> void:
 		return
 	desired_forward = desired_forward.normalized()
 	var current_forward := -camera.global_basis.z.normalized()
-	var look_response := CINEMATIC_CAMERA_LOOK_RESPONSE if (autopilot_enabled or autopilot_camera_aim_active) else CINEMATIC_CAMERA_MANUAL_LOOK_RESPONSE
+	var look_response := STABLE_CAMERA_LOOK_RESPONSE if (autopilot_enabled or autopilot_camera_aim_active) else STABLE_CAMERA_MANUAL_LOOK_RESPONSE
 	var look_blend := 1.0 - exp(-look_response * camera_delta)
 	var smooth_forward := current_forward.slerp(desired_forward, look_blend).normalized()
-	# A fixed world-up vector prevents accidental camera roll during fast turns.
+	# World-up is fixed and the short view response removes lingering pan
+	# without adding camera roll or a delayed follow spring.
 	camera.look_at(camera.global_position + smooth_forward * 24.0, Vector3.UP)
 
 
@@ -3340,11 +3339,11 @@ func _spawn_camera() -> void:
 	camera = Camera3D.new()
 	camera.name = "FollowCamera"
 	camera.current = true
-	camera.fov = 66.0
+	camera.fov = 60.0
 	camera.near = 0.08
 	add_child(camera)
-	camera.global_position = player.global_position + Vector3(0.48, 2.45, 5.85)
-	camera.look_at(player.global_position + Vector3(0.12, 1.28, -22.0), Vector3.UP)
+	camera.global_position = player.global_position + Vector3(0.42, 2.35, 5.60)
+	camera.look_at(player.global_position + Vector3(0.10, 1.25, -22.0), Vector3.UP)
 
 func _spawn_infected() -> void:
 	var enemy_specs: Array[Dictionary]
