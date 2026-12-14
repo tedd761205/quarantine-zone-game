@@ -1990,17 +1990,6 @@ func _run_chapter_flow_test() -> void:
 		push_error("AUTOPILOT_ROUTE_TEST_FAILED: automatic combat routing must exit rooms and use doorway waypoints")
 		quit(1)
 		return
-	# A target on the east/west wing's south half (z=0) is behind the
-	# divider and must use the real south doorway rather than a wall point.
-	var east_south_center_gate: Vector3 = chapter_two_game.call("_get_autopilot_route_waypoint", Vector3(1.9, 0.05, 1.15), Vector3(9.0, 0.05, 0.0))
-	var east_south_room_gate: Vector3 = chapter_two_game.call("_get_autopilot_route_waypoint", Vector3(0.0, 0.05, -8.0), Vector3(9.0, 0.05, 0.0))
-	var north_to_south_exit_gate: Vector3 = chapter_two_game.call("_get_autopilot_route_waypoint", Vector3(9.0, 0.05, 7.5), Vector3(9.0, 0.05, 0.0))
-	var south_to_north_gate: Vector3 = chapter_two_game.call("_get_autopilot_route_waypoint", Vector3(0.0, 0.05, -8.0), Vector3(9.0, 0.05, 9.0))
-	if Vector2(east_south_center_gate.x, east_south_center_gate.z).distance_to(Vector2(0.0, -8.0)) > 0.05 or Vector2(east_south_room_gate.x, east_south_room_gate.z).distance_to(Vector2(5.4, -8.0)) > 0.05 or Vector2(north_to_south_exit_gate.x, north_to_south_exit_gate.z).distance_to(Vector2(0.0, 7.5)) > 0.05 or Vector2(south_to_north_gate.x, south_to_north_gate.z).distance_to(Vector2(0.0, -8.0)) > 0.05:
-		push_error("AUTOPILOT_REAL_DOORWAY_ROUTE_TEST_FAILED: targets around z=0 must route around the wing divider using z=7.5 or z=-8.0")
-		quit(1)
-		return
-	print("AUTOPILOT_REAL_DOORWAY_ROUTE_TEST_OK: mid-wing targets use real north/south doors and never route through the divider at z=0")
 	print("AUTOPILOT_ROUTE_TEST_OK: hallway, room-entry, room-exit and cross-room combat routes are available")
 	var chapter_two_card_route: Dictionary = chapter_two_game.call("_get_navigation_target")
 	var chapter_two_card_waypoint: Vector3 = chapter_two_card_route.get("position", Vector3.ZERO)

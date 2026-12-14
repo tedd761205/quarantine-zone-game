@@ -1221,9 +1221,6 @@ func _get_autopilot_route_waypoint(current_position: Vector3, destination: Vecto
 	var destination_side := 0
 	if absf(destination.x) > 3.8:
 		destination_side = -1 if destination.x < 0.0 else 1
-	if destination_side == 0:
-		return destination
-
 	# The research-lab wings are split by a solid divider at z=1.35. There
 	# are only two real crossings: the north doors at z=7.5 and south doors
 	# at z=-8.0. A target anywhere in the south half of a wing (including
@@ -1233,6 +1230,11 @@ func _get_autopilot_route_waypoint(current_position: Vector3, destination: Vecto
 	if absf(current_position.x) > 3.8:
 		current_side = -1 if current_position.x < 0.0 else 1
 	var current_gate_z := 7.5 if current_position.z >= AUTOPILOT_WING_DIVIDER_Z else -8.0
+
+	# If the destination is in the central corridor, a survivor already in a
+	# side wing must first leave through that wing's nearest real doorway.
+	if destination_side == 0:
+		return Vector3(0.0, 0.0, current_gate_z) if current_side != 0 else destination
 
 	if current_side != 0:
 		if current_side == destination_side and is_equal_approx(current_gate_z, destination_gate_z):
