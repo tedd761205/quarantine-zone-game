@@ -2281,16 +2281,16 @@ func _run_chapter_flow_test() -> void:
 		return
 	campaign_menu_button.emit_signal("pressed")
 	var campaign_overlay := final_campaign_hud.get_node_or_null("PauseMenuOverlay") as ColorRect
-	var replay_chapter_one_button := final_campaign_hud.get_node_or_null("TitleRestartButton") as Button
-	var replay_chapter_two_button := final_campaign_hud.get_node_or_null("ChapterTwoButton") as Button
-	var return_results_button := final_campaign_hud.get_node_or_null("TitleContinueButton") as Button
-	if not is_instance_valid(campaign_overlay) or not campaign_overlay.visible or not is_instance_valid(replay_chapter_one_button) or not replay_chapter_one_button.text.contains("重玩第一章") or not is_instance_valid(replay_chapter_two_button) or not replay_chapter_two_button.visible or not replay_chapter_two_button.text.contains("重玩第二章"):
-		push_error("CAMPAIGN_MENU_TEST_FAILED: postgame menu must expose both completed chapters for replay")
+	var replay_chapter_one_button := final_campaign_hud.find_child("TitleRestartButton", true, false) as Button
+	var replay_chapter_two_button := final_campaign_hud.find_child("ChapterTwoButton", true, false) as Button
+	var return_results_button := final_campaign_hud.find_child("TitleContinueButton", true, false) as Button
+	if not is_instance_valid(campaign_overlay) or not campaign_overlay.visible or not is_instance_valid(replay_chapter_one_button) or not replay_chapter_one_button.text.contains("重玩第一章") or not is_instance_valid(replay_chapter_two_button) or not replay_chapter_two_button.visible or not replay_chapter_two_button.text.contains("重玩第二章") or campaign_menu_button.visible:
+		push_error("CAMPAIGN_MENU_TEST_FAILED: postgame menu must expose both completed chapters, hide the result action, and prevent overlay overlap")
 		quit(1)
 		return
 	return_results_button.emit_signal("pressed")
-	if campaign_overlay.visible or not bool(final_campaign_test_game.get("game_finished")):
-		push_error("CAMPAIGN_RESULTS_RETURN_TEST_FAILED: returning from the replay menu must restore the final result without resuming gameplay")
+	if campaign_overlay.visible or not campaign_menu_button.visible or not bool(final_campaign_test_game.get("game_finished")):
+		push_error("CAMPAIGN_RESULTS_RETURN_TEST_FAILED: returning from the replay menu must restore the final result action without resuming gameplay")
 		quit(1)
 		return
 	campaign_menu_button.emit_signal("pressed")

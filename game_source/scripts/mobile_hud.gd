@@ -958,11 +958,15 @@ func _show_completed_campaign_menu() -> void:
 		chapter_two_button.text = "重玩第二章  /  REPLAY CHAPTER 2"
 	if is_instance_valid(title_back_button):
 		title_back_button.visible = false
+	if is_instance_valid(campaign_menu_button):
+		campaign_menu_button.visible = false
 
 func _on_title_continue_pressed() -> void:
 	if campaign_menu_is_postgame:
 		if is_instance_valid(pause_overlay):
 			pause_overlay.visible = false
+		if is_instance_valid(campaign_menu_button):
+			campaign_menu_button.visible = true
 		campaign_menu_is_postgame = false
 		return
 	_resume_game()
