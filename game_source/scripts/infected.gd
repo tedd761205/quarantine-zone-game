@@ -188,7 +188,7 @@ func _build_infected_model() -> void:
 	var torn_fabric := _make_material(shirt_color.lightened(0.16), 0.98)
 	var pants := _make_material(pants_color, 0.97)
 	var shoe := _make_material(shoe_color, 0.82)
-	var hardware := _make_material(Color(0.28, 0.31, 0.29), 0.42, 0.48)
+	var hardware := _make_material(Color(0.28, 0.31, 0.29), 0.42)
 	var eye_socket := _make_material(Color(0.055, 0.070, 0.060), 0.99)
 	var dead_eye := _make_material(Color(0.30, 0.22, 0.12), 0.48)
 	var mouth := _make_material(Color(0.045, 0.035, 0.032), 0.99)
@@ -252,7 +252,7 @@ func _build_infected_model() -> void:
 
 	# Boss mutation is restrained to a contained bio-organic core, not a toy suit.
 	if boss_archetype == "omega":
-		var omega_shell := _make_material(Color(0.055, 0.15, 0.18), 0.36, 0.10)
+		var omega_shell := _make_material(Color(0.055, 0.15, 0.18), 0.36)
 		var omega_glow := _make_material(Color(0.10, 0.58, 0.48), 0.28, Color(0.06, 0.68, 0.50))
 		var omega_violet := _make_material(Color(0.17, 0.22, 0.31), 0.42)
 		var chest_core := _add_sphere(visual_root, Vector3(0.0, 1.12, -0.405), Vector3(0.24, 0.29, 0.065), omega_glow)
