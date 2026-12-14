@@ -154,151 +154,160 @@ func _build_infected_model() -> void:
 	visual_root.name = "InfectedVisual"
 	add_child(visual_root)
 
-	# A friendly toy-like chibi art direction: huge rounded heads, tiny bodies,
-	# soft pastel skin, bright uniforms and readable expressions.
-	var skin_color := Color(0.67, 0.82, 0.61)
-	var shirt_color := base_body_color
-	var accent_color := Color(0.96, 0.72, 0.42)
-	var shoe_color := Color(0.30, 0.48, 0.43)
+	# Grounded survival-horror proportions: adult-sized bodies, smaller heads,
+	# worn clothing, desaturated skin and restrained facial details.
+	var skin_color := Color(0.34, 0.40, 0.34)
+	var shirt_color := base_body_color.darkened(0.30)
+	var pants_color := Color(0.16, 0.19, 0.18)
+	var shoe_color := Color(0.10, 0.12, 0.12)
+	var accent_color := Color(0.43, 0.28, 0.16)
 	if variant == "runner":
-		skin_color = Color(0.76, 0.86, 0.68)
-		accent_color = Color(0.98, 0.62, 0.55)
-		shoe_color = Color(0.34, 0.52, 0.72)
+		skin_color = Color(0.38, 0.39, 0.31)
+		shirt_color = Color(0.34, 0.29, 0.21)
+		pants_color = Color(0.18, 0.17, 0.14)
+		shoe_color = Color(0.11, 0.12, 0.11)
+		accent_color = Color(0.62, 0.29, 0.13)
 	elif variant == "brute":
-		skin_color = Color(0.63, 0.82, 0.74)
-		accent_color = Color(0.98, 0.78, 0.43)
-		shoe_color = Color(0.47, 0.43, 0.68)
+		skin_color = Color(0.30, 0.38, 0.34)
+		shirt_color = Color(0.27, 0.34, 0.30)
+		pants_color = Color(0.13, 0.17, 0.16)
+		shoe_color = Color(0.08, 0.10, 0.10)
+		accent_color = Color(0.36, 0.27, 0.17)
 	if boss_archetype == "omega":
-		skin_color = Color(0.48, 0.82, 0.84)
-		shirt_color = Color(0.12, 0.25, 0.32)
-		accent_color = Color(0.26, 0.96, 0.72)
-		shoe_color = Color(0.12, 0.27, 0.34)
+		skin_color = Color(0.20, 0.34, 0.36)
+		shirt_color = Color(0.08, 0.17, 0.20)
+		pants_color = Color(0.07, 0.12, 0.14)
+		shoe_color = Color(0.06, 0.10, 0.11)
+		accent_color = Color(0.12, 0.40, 0.37)
 
-	var skin := _make_material(skin_color, 0.9)
-	var shirt := _make_material(shirt_color.lightened(0.22), 0.94)
+	var skin := _make_material(skin_color, 0.96)
+	var skin_shadow := _make_material(skin_color.darkened(0.38), 0.98)
+	var shirt := _make_material(shirt_color, 0.94)
 	body_material = shirt
-	var pants := _make_material(Color(0.31, 0.39, 0.39), 0.96)
-	var accent := _make_material(accent_color, 0.85)
-	var shoe := _make_material(shoe_color, 0.78)
-	var eye_white := _make_material(Color(1.0, 0.97, 0.86), 0.35)
-	var eye := _make_material(Color(0.12, 0.18, 0.18), 0.24)
-	var eye_glint := _make_material(Color(1.0, 1.0, 0.96), 0.18)
-	var blush := _make_material(Color(1.0, 0.57, 0.60), 0.92)
-	var mouth := _make_material(Color(0.31, 0.18, 0.19), 0.94)
-	var patch := _make_material(Color(0.96, 0.88, 0.63), 0.92)
+	var shirt_shadow := _make_material(shirt_color.darkened(0.42), 0.98)
+	var torn_fabric := _make_material(shirt_color.lightened(0.16), 0.98)
+	var pants := _make_material(pants_color, 0.97)
+	var shoe := _make_material(shoe_color, 0.82)
+	var hardware := _make_material(Color(0.28, 0.31, 0.29), 0.42, 0.48)
+	var eye_socket := _make_material(Color(0.055, 0.070, 0.060), 0.99)
+	var dead_eye := _make_material(Color(0.30, 0.22, 0.12), 0.48)
+	var mouth := _make_material(Color(0.045, 0.035, 0.032), 0.99)
+	var wound := _make_material(Color(0.19, 0.085, 0.065), 0.99)
+	var warning_accent := _make_material(accent_color, 0.86)
 
-	# Stubby rounded body. The brute is a soft, extra-chubby walking bean.
-	var torso_radius := 0.36 if variant != "brute" else 0.46
-	var torso_height := 0.86 if variant != "brute" else 0.92
-	_add_capsule(visual_root, torso_radius, torso_height, Vector3(0.0, 1.03, 0.0), shirt)
-	_add_sphere(visual_root, Vector3(0.0, 0.92, -0.035), Vector3(0.57 if variant != "brute" else 0.72, 0.48, 0.37), shirt)
-	_add_capsule(visual_root, 0.13, 0.22, Vector3(0.0, 1.48, 0.0), skin)
+	var torso_radius := 0.39 if variant == "brute" else (0.27 if variant == "runner" else 0.31)
+	var torso_height := 1.08 if variant == "brute" else 1.00
+	_add_capsule(visual_root, torso_radius, torso_height, Vector3(0.0, 1.10, 0.0), shirt)
+	_add_sphere(visual_root, Vector3(0.0, 0.79, 0.025), Vector3(torso_radius * 1.72, 0.31, 0.31), shirt)
+	_add_capsule(visual_root, 0.105, 0.28, Vector3(0.0, 1.57, 0.0), skin)
 
-	# Big, soft-edged head and a deliberately sweet expression.
+	# Small skull and sunken eyes replace the oversized friendly cartoon face.
 	head_pivot = Node3D.new()
-	head_pivot.name = "CuteChibiHead"
-	head_pivot.position = Vector3(0.0, 1.72, -0.01)
+	head_pivot.name = "UndeadHead"
+	head_pivot.position = Vector3(0.0, 1.72, -0.015)
 	visual_root.add_child(head_pivot)
-	_add_sphere(head_pivot, Vector3.ZERO, Vector3(0.68, 0.72, 0.62), skin)
-	_add_sphere(head_pivot, Vector3(-0.205, -0.035, -0.268), Vector3(0.13, 0.075, 0.035), blush)
-	_add_sphere(head_pivot, Vector3(0.205, -0.035, -0.268), Vector3(0.13, 0.075, 0.035), blush)
+	_add_sphere(head_pivot, Vector3.ZERO, Vector3(0.38, 0.43, 0.35), skin)
+	_add_sphere(head_pivot, Vector3(0.0, 0.31, 0.045), Vector3(0.37, 0.15, 0.31), shirt_shadow)
 	for eye_x in [-0.125, 0.125]:
-		_add_sphere(head_pivot, Vector3(eye_x, 0.105, -0.285), Vector3(0.125, 0.15, 0.052), eye_white)
-		_add_sphere(head_pivot, Vector3(eye_x, 0.105, -0.328), Vector3(0.075, 0.105, 0.035), eye)
-		_add_sphere(head_pivot, Vector3(eye_x - 0.018, 0.145, -0.354), Vector3(0.028, 0.035, 0.014), eye_glint)
-	# Tiny open smile and two rounded teeth, never a gore detail.
-	_add_sphere(head_pivot, Vector3(0.0, -0.145, -0.297), Vector3(0.105, 0.052, 0.022), mouth)
-	_add_box(head_pivot, Vector3(0.075, 0.018, 0.012), Vector3(0.0, -0.124, -0.321), patch)
+		_add_sphere(head_pivot, Vector3(eye_x, 0.075, -0.296), Vector3(0.112, 0.105, 0.065), eye_socket)
+		_add_sphere(head_pivot, Vector3(eye_x, 0.068, -0.337), Vector3(0.043, 0.042, 0.020), dead_eye)
+		_add_box(head_pivot, Vector3(0.17, 0.038, 0.055), Vector3(eye_x, 0.168, -0.298), skin_shadow)
+	_add_sphere(head_pivot, Vector3(0.0, -0.025, -0.326), Vector3(0.085, 0.12, 0.085), skin)
+	_add_box(head_pivot, Vector3(0.18, 0.045, 0.028), Vector3(0.0, -0.175, -0.321), mouth)
+	_add_sphere(head_pivot, Vector3(0.0, -0.245, -0.205), Vector3(0.24, 0.105, 0.19), skin_shadow)
+	_add_box(head_pivot, Vector3(0.105, 0.025, 0.018), Vector3(-0.205, -0.005, -0.285), wound)
+	_add_box(head_pivot, Vector3(0.075, 0.020, 0.018), Vector3(0.205, -0.045, -0.292), wound)
 
-	# Large, readable silhouettes and chest marks distinguish the three roles.
+	# Clothing is intentionally muted. Variant markings stay functional but
+	# read as worn armbands, damaged protection and patient identifiers.
+	variant_mark = null
 	if variant == "runner":
-		_add_box(head_pivot, Vector3(0.58, 0.075, 0.075), Vector3(0.0, 0.205, -0.258), accent)
-		_add_sphere(head_pivot, Vector3(0.0, 0.31, -0.06), Vector3(0.105, 0.12, 0.10), accent)
-		var runner_stripe := _add_box(visual_root, Vector3(0.12, 0.56, 0.045), Vector3(0.0, 1.02, -0.395), accent)
+		var runner_stripe := _add_box(visual_root, Vector3(0.075, 0.42, 0.035), Vector3(0.0, 1.12, -torso_radius - 0.025), warning_accent)
 		runner_stripe.name = "RunnerIdentityStripe"
-		var runner_mark := _add_box(visual_root, Vector3(0.28, 0.10, 0.045), Vector3(0.0, 1.36, -0.37), accent)
+		var runner_mark := _add_box(visual_root, Vector3(0.21, 0.09, 0.035), Vector3(0.0, 1.38, -torso_radius - 0.03), shirt_shadow)
 		runner_mark.name = "VariantIdentity"
-		var runner_pack := _add_box(visual_root, Vector3(0.38, 0.34, 0.20), Vector3(0.0, 1.18, 0.27), shoe)
+		var runner_pack := _add_box(visual_root, Vector3(0.40, 0.46, 0.23), Vector3(0.0, 1.13, 0.25), shoe)
 		runner_pack.name = "RunnerBackPack"
+		var runner_pack_top := _add_box(visual_root, Vector3(0.30, 0.12, 0.22), Vector3(0.0, 1.39, 0.24), hardware)
+		runner_pack_top.name = "RunnerPackFrame"
 		variant_mark = runner_mark
 	elif variant == "brute":
-		_add_sphere(head_pivot, Vector3(0.0, 0.34, 0.02), Vector3(0.26, 0.17, 0.25), accent)
-		_add_sphere(head_pivot, Vector3(-0.29, 0.02, 0.0), Vector3(0.16, 0.19, 0.16), skin)
-		_add_sphere(head_pivot, Vector3(0.29, 0.02, 0.0), Vector3(0.16, 0.19, 0.16), skin)
-		var brute_armor := _make_material(Color(0.95, 0.67, 0.22), 0.78)
-		var brute_left_pad := _add_sphere(visual_root, Vector3(-0.43, 1.34, 0.0), Vector3(0.34, 0.25, 0.36), brute_armor)
+		var brute_armor := _make_material(Color(0.13, 0.17, 0.16), 0.52, 0.20)
+		var brute_left_pad := _add_sphere(visual_root, Vector3(-0.40, 1.38, 0.0), Vector3(0.31, 0.22, 0.30), brute_armor)
 		brute_left_pad.name = "BruteShoulderLeft"
-		_add_sphere(visual_root, Vector3(0.43, 1.34, 0.0), Vector3(0.34, 0.25, 0.36), brute_armor)
-		var brute_plate := _add_box(visual_root, Vector3(0.56, 0.34, 0.075), Vector3(0.0, 1.00, -0.405), accent)
+		_add_sphere(visual_root, Vector3(0.40, 1.38, 0.0), Vector3(0.31, 0.22, 0.30), brute_armor)
+		var brute_plate := _add_box(visual_root, Vector3(0.58, 0.39, 0.075), Vector3(0.0, 1.13, -0.385), brute_armor)
 		brute_plate.name = "VariantIdentity"
-		var brute_belt := _add_box(visual_root, Vector3(0.68, 0.12, 0.12), Vector3(0.0, 0.70, -0.30), brute_armor)
+		_add_box(visual_root, Vector3(0.48, 0.045, 0.025), Vector3(0.0, 1.17, -0.429), warning_accent)
+		var brute_belt := _add_box(visual_root, Vector3(0.66, 0.105, 0.10), Vector3(0.0, 0.74, -0.30), shirt_shadow)
 		brute_belt.name = "BruteBelt"
 		variant_mark = brute_plate
 	else:
-		# The shambler keeps its little leaf sprout and gains a clear green chest patch.
-		_add_sphere(head_pivot, Vector3(-0.075, 0.39, 0.02), Vector3(0.13, 0.22, 0.08), _make_material(Color(0.45, 0.78, 0.48), 0.9))
-		_add_sphere(head_pivot, Vector3(0.075, 0.40, 0.02), Vector3(0.13, 0.22, 0.08), _make_material(Color(0.60, 0.86, 0.48), 0.9))
-		var shambler_patch := _add_sphere(visual_root, Vector3(0.0, 1.13, -0.405), Vector3(0.28, 0.30, 0.055), _make_material(Color(0.44, 0.82, 0.38), 0.92))
-		shambler_patch.name = "VariantIdentity"
-		var leaf_pin := _add_sphere(visual_root, Vector3(0.0, 1.13, -0.452), Vector3(0.09, 0.12, 0.025), patch)
-		leaf_pin.name = "ShamblerLeafPin"
-		variant_mark = shambler_patch
+		var patient_id := _add_box(visual_root, Vector3(0.14, 0.18, 0.035), Vector3(-0.13, 1.20, -0.325), torn_fabric)
+		patient_id.name = "PatientIdentityTag"
+		var torn_panel := _add_box(visual_root, Vector3(0.20, 0.30, 0.035), Vector3(0.17, 0.91, -0.31), shirt_shadow)
+		torn_panel.name = "TornUniformPanel"
+		_add_box(visual_root, Vector3(0.11, 0.07, 0.025), Vector3(0.17, 0.77, -0.335), torn_fabric)
+		variant_mark = patient_id
 
+	# Boss mutation is restrained to a contained bio-organic core, not a toy suit.
 	if boss_archetype == "omega":
-		var omega_shell := _make_material(Color(0.07, 0.20, 0.26), 0.34)
-		var omega_glow := _make_material(Color(0.20, 0.98, 0.72), 0.28, Color(0.08, 0.95, 0.66))
-		var omega_violet := _make_material(Color(0.28, 0.36, 0.62), 0.42, Color(0.16, 0.28, 0.82))
-		var chest_core := _add_sphere(visual_root, Vector3(0.0, 1.12, -0.438), Vector3(0.34, 0.38, 0.09), omega_glow)
+		var omega_shell := _make_material(Color(0.055, 0.15, 0.18), 0.36, 0.10)
+		var omega_glow := _make_material(Color(0.10, 0.58, 0.48), 0.28, Color(0.06, 0.68, 0.50))
+		var omega_violet := _make_material(Color(0.17, 0.22, 0.31), 0.42)
+		var chest_core := _add_sphere(visual_root, Vector3(0.0, 1.12, -0.405), Vector3(0.24, 0.29, 0.065), omega_glow)
 		chest_core.name = "OmegaCore"
-		var core_ring := _add_sphere(visual_root, Vector3(0.0, 1.12, -0.405), Vector3(0.47, 0.50, 0.055), omega_shell)
+		var core_ring := _add_sphere(visual_root, Vector3(0.0, 1.12, -0.382), Vector3(0.34, 0.39, 0.045), omega_shell)
 		core_ring.name = "OmegaContainmentRing"
 		for side in [-1.0, 1.0]:
-			var shoulder_pod := _add_capsule(visual_root, 0.16, 0.62, Vector3(side * 0.56, 1.42, 0.12), omega_shell)
+			var shoulder_pod := _add_capsule(visual_root, 0.12, 0.48, Vector3(side * 0.55, 1.40, 0.12), omega_shell)
 			shoulder_pod.rotation.z = side * -0.22
-			var shoulder_light := _add_sphere(visual_root, Vector3(side * 0.56, 1.48, -0.055), Vector3(0.13, 0.18, 0.13), omega_glow)
+			var shoulder_light := _add_sphere(visual_root, Vector3(side * 0.55, 1.44, -0.045), Vector3(0.095, 0.14, 0.09), omega_glow)
 			shoulder_light.name = "OmegaShoulderVial"
-			var back_spine := _add_capsule(visual_root, 0.105, 0.78, Vector3(side * 0.33, 1.70, 0.34), omega_violet)
+			var back_spine := _add_capsule(visual_root, 0.075, 0.70, Vector3(side * 0.30, 1.68, 0.34), omega_violet)
 			back_spine.rotation.z = side * -0.40
-		var crown_spike := _add_capsule(head_pivot, 0.10, 0.62, Vector3(0.0, 0.53, 0.06), omega_violet)
+		var crown_spike := _add_capsule(head_pivot, 0.075, 0.50, Vector3(0.0, 0.46, 0.05), omega_violet)
 		crown_spike.rotation.z = -0.18
 		for eye_x in [-0.125, 0.125]:
-			_add_sphere(head_pivot, Vector3(eye_x, 0.105, -0.375), Vector3(0.052, 0.064, 0.025), omega_glow)
-		var rear_vial := _add_capsule(visual_root, 0.13, 0.56, Vector3(0.0, 1.25, 0.45), omega_glow)
+			_add_sphere(head_pivot, Vector3(eye_x, 0.068, -0.362), Vector3(0.040, 0.042, 0.020), omega_glow)
+		var rear_vial := _add_capsule(visual_root, 0.095, 0.48, Vector3(0.0, 1.22, 0.42), omega_glow)
 		rear_vial.name = "OmegaBackVial"
 
-	# Short plush arms with mitten-like hands, replacing the old skeletal claws.
-	left_arm = _make_limb_pivot(Vector3(-torso_radius - 0.015, 1.25, 0.0))
-	right_arm = _make_limb_pivot(Vector3(torso_radius + 0.015, 1.25, 0.0))
+	# Long, jointed limbs preserve the existing walk and attack animation hooks.
+	var arm_radius := 0.135 if variant == "brute" else 0.105
+	left_arm = _make_limb_pivot(Vector3(-torso_radius - 0.035, 1.39, 0.0))
+	right_arm = _make_limb_pivot(Vector3(torso_radius + 0.035, 1.39, 0.0))
 	visual_root.add_child(left_arm)
 	visual_root.add_child(right_arm)
 	for arm in [left_arm, right_arm]:
-		_add_sphere(arm, Vector3(0.0, -0.045, 0.0), Vector3(0.22, 0.22, 0.22), shirt)
-		_add_capsule(arm, 0.125, 0.38, Vector3(0.0, -0.20, -0.015), skin)
-		_add_sphere(arm, Vector3(0.0, -0.39, -0.035), Vector3(0.17, 0.16, 0.16), skin)
-		_add_sphere(arm, Vector3(0.0, -0.47, -0.105), Vector3(0.075, 0.065, 0.045), patch)
+		_add_sphere(arm, Vector3(0.0, -0.045, 0.0), Vector3(arm_radius * 2.2, 0.28, arm_radius * 2.1), shirt)
+		_add_capsule(arm, arm_radius, 0.54, Vector3(0.0, -0.245, 0.0), shirt)
+		_add_capsule(arm, arm_radius * 0.82, 0.46, Vector3(0.0, -0.62, -0.025), skin)
+		_add_sphere(arm, Vector3(0.0, -0.875, -0.075), Vector3(0.145, 0.16, 0.14), skin)
 	if variant == "runner":
-		var runner_armband_material := _make_material(Color(1.0, 0.38, 0.20), 0.72)
-		_add_box(left_arm, Vector3(0.24, 0.12, 0.24), Vector3(0.0, -0.23, -0.01), runner_armband_material)
-		_add_box(right_arm, Vector3(0.24, 0.12, 0.24), Vector3(0.0, -0.23, -0.01), runner_armband_material)
+		var runner_armband_material := _make_material(Color(0.56, 0.25, 0.12), 0.90)
+		_add_box(left_arm, Vector3(0.21, 0.085, 0.19), Vector3(0.0, -0.47, -0.015), runner_armband_material)
+	elif variant == "brute":
+		var brute_forearm_guard := _make_material(Color(0.12, 0.16, 0.15), 0.48, 0.12)
+		_add_box(left_arm, Vector3(0.24, 0.16, 0.18), Vector3(0.0, -0.62, -0.025), brute_forearm_guard)
+	else:
+		_add_box(right_arm, Vector3(0.18, 0.085, 0.14), Vector3(0.0, -0.50, -0.015), torn_fabric)
 
-	# Tiny legs and oversized soft boots complete the toy proportions.
-	left_leg = _make_limb_pivot(Vector3(-0.17, 0.62, 0.0))
-	right_leg = _make_limb_pivot(Vector3(0.17, 0.62, 0.0))
+	left_leg = _make_limb_pivot(Vector3(-0.15, 0.80, 0.0))
+	right_leg = _make_limb_pivot(Vector3(0.15, 0.80, 0.0))
 	visual_root.add_child(left_leg)
 	visual_root.add_child(right_leg)
+	var leg_radius := 0.145 if variant == "brute" else 0.115
 	for leg in [left_leg, right_leg]:
-		_add_capsule(leg, 0.145, 0.50, Vector3(0.0, -0.15, 0.0), pants)
-		_add_sphere(leg, Vector3(0.0, -0.39, -0.085), Vector3(0.24, 0.16, 0.34), shoe)
-		_add_sphere(leg, Vector3(0.0, -0.39, -0.23), Vector3(0.16, 0.065, 0.08), accent)
+		_add_capsule(leg, leg_radius, 0.52, Vector3(0.0, -0.12, 0.0), pants)
+		_add_capsule(leg, leg_radius * 0.76, 0.42, Vector3(0.0, -0.50, 0.025), pants)
+		_add_sphere(leg, Vector3(0.0, -0.70, -0.075), Vector3(0.16, 0.085, 0.27), shoe)
+		_add_box(leg, Vector3(0.12, 0.025, 0.025), Vector3(0.0, -0.74, -0.20), hardware)
 
-	# A small chest badge and contrasting buttons add personality without clutter.
-	_add_box(visual_root, Vector3(0.20, 0.15, 0.035), Vector3(0.0, 1.16, -0.355), accent)
-	_add_sphere(visual_root, Vector3(0.0, 1.16, -0.382), Vector3(0.055, 0.055, 0.025), patch)
-	_add_sphere(visual_root, Vector3(-0.10, 0.91, -0.365), Vector3(0.045, 0.045, 0.025), patch)
-	_add_sphere(visual_root, Vector3(0.10, 0.91, -0.365), Vector3(0.045, 0.045, 0.025), patch)
+	# A small, worn chest marking keeps enemy classes identifiable at gameplay distance.
+	var chest_mark := _add_box(visual_root, Vector3(0.12, 0.10, 0.025), Vector3(0.0, 1.28, -torso_radius - 0.035), warning_accent)
+	chest_mark.name = "InfectedClassMark"
 
-	# A large, high-contrast symbol gives the player a readable attack tell.
-	# The brute uses two marks so its slower, heavier strike is recognizable.
 	attack_warning_label = Label3D.new()
 	attack_warning_label.name = "AttackWarning"
 	attack_warning_label.text = "!!" if variant == "brute" else "!"
@@ -312,9 +321,9 @@ func _build_infected_model() -> void:
 	visual_root.add_child(attack_warning_label)
 
 	if is_elite_commander:
-		var elite_material := _make_material(Color(1.0, 0.78, 0.28), 0.55, Color(1.0, 0.48, 0.08))
-		_add_box(head_pivot, Vector3(0.60, 0.11, 0.11), Vector3(0.0, 0.46, -0.02), elite_material)
-		var badge := _add_box(visual_root, Vector3(0.34, 0.25, 0.075), Vector3(0.0, 1.40, -0.40), elite_material)
+		var elite_material := _make_material(Color(0.43, 0.29, 0.13), 0.72, Color(0.30, 0.12, 0.025))
+		_add_box(head_pivot, Vector3(0.34, 0.055, 0.045), Vector3(0.0, 0.29, -0.15), elite_material)
+		var badge := _add_box(visual_root, Vector3(0.20, 0.22, 0.05), Vector3(0.0, 1.20, -torso_radius - 0.055), elite_material)
 		badge.name = "EliteBadge"
 		elite_badge_label = Label3D.new()
 		elite_badge_label.name = "EliteBadgeLabel"
@@ -322,7 +331,7 @@ func _build_infected_model() -> void:
 		elite_badge_label.font_size = 58 if boss_archetype == "omega" else (46 if is_boss else 42)
 		elite_badge_label.pixel_size = 0.0045
 		elite_badge_label.outline_size = 8
-		elite_badge_label.modulate = Color(1.0, 0.84, 0.40, 1.0)
+		elite_badge_label.modulate = Color(0.88, 0.67, 0.32, 1.0)
 		elite_badge_label.position = Vector3(0.0, 3.08, 0.0)
 		elite_badge_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		visual_root.add_child(elite_badge_label)
@@ -364,6 +373,7 @@ func _build_infected_model() -> void:
 			boss_acid_pool = _create_ground_hazard_disc("OmegaAcidPool", 2.20, Color(0.10, 0.84, 0.42, 0.45), Color(0.08, 0.95, 0.38) * 0.72)
 			boss_acid_warning.visible = false
 			boss_acid_pool.visible = false
+
 
 func _create_ground_hazard_disc(node_name: String, radius: float, tint: Color, glow: Color) -> MeshInstance3D:
 	var disc := MeshInstance3D.new()
