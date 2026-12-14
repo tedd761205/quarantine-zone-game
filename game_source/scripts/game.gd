@@ -13,7 +13,7 @@ const AUTOPILOT_WING_DIVIDER_Z := 1.35
 const AUTOPILOT_TARGET_LOS_GRACE := 0.65
 const AUTOPILOT_TARGET_MIN_LOCK := 1.35
 const AUTOPILOT_TRACE_LIMIT := 500
-const GAME_BUILD_ID := "qz-autopilot-extraction-entry-v1"
+const GAME_BUILD_ID := "qz-autopilot-extraction-entry-v2"
 const TELEMETRY_ENDPOINT := "https://br-floral-sky-bi7zhi5x-qztelemetry.compute.c-5.ap-southeast-1.aws.neon.tech/ingest"
 const TELEMETRY_PUBLIC_KEY := "qz-telemetry-public-ingest-v1"
 const TELEMETRY_BATCH_SIZE := 80
@@ -3304,6 +3304,9 @@ func _on_exit_body_entered(body: Node3D) -> void:
 	elif remaining_infected > 0:
 		_set_feedback("隔離病房仍有感染者 — 清除剩餘威脅", 2.3)
 	else:
+		if autopilot_enabled:
+			_autopilot_stop_movement()
+			_autopilot_log("EXIT_ZONE_REACHED", "AUTO entered extraction Area3D body_entered")
 		_finish_game(true)
 
 func on_infected_killed(infected: Node3D = null) -> void:

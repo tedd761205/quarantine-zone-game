@@ -2346,4 +2346,32 @@ func _run_chapter_flow_test() -> void:
 	print("CAMPAIGN_COMPLETE_SCREEN_TEST_OK: Chapter 2 victory displays a final campaign-complete result and clear next action")
 	print("CAMPAIGN_MENU_TEST_OK: replay menu exposes both chapters and can return to the result screen")
 	print("CAMPAIGN_REPLAY_CHAPTER_ONE_TEST_OK: replaying Chapter 1 loads the actual Chapter 1 scene")
+
+	# The physics Area3D callback can finish extraction before the AUTO polling
+	# branch runs; it must emit the same explicit arrival event.
+	set_meta("quarantine_chapter", 2)
+	var callback_exit_test_game := packed_scene.instantiate()
+	root.add_child(callback_exit_test_game)
+	current_scene = callback_exit_test_game
+	await process_frame
+	var callback_exit_player := callback_exit_test_game.get("player") as CharacterBody3D
+	var callback_exit_area := callback_exit_test_game.get("exit_area") as Area3D
+	if not is_instance_valid(callback_exit_player) or not is_instance_valid(callback_exit_area):
+		push_error("EXIT_CALLBACK_TRACE_TEST_FAILED: callback fixture is missing its player or extraction Area3D")
+		quit(1)
+		return
+	callback_exit_player.global_position = callback_exit_area.global_position + Vector3(0.0, -0.95, 0.50)
+	callback_exit_test_game.set("generator_active", true)
+	callback_exit_test_game.set("remaining_infected", 0)
+	callback_exit_test_game.set("autopilot_enabled", true)
+	callback_exit_test_game.set("autopilot_trace_start_msec", Time.get_ticks_msec())
+	callback_exit_test_game.call("_on_exit_body_entered", callback_exit_player)
+	var callback_exit_trace := String(callback_exit_test_game.call("get_autopilot_log_text"))
+	if not bool(callback_exit_test_game.get("game_finished")) or not callback_exit_trace.contains("EXIT_ZONE_REACHED"):
+		push_error("EXIT_CALLBACK_TRACE_TEST_FAILED: physics extraction callback must record arrival before completing AUTO")
+		quit(1)
+		return
+	callback_exit_test_game.queue_free()
+	await process_frame
+	print("EXIT_CALLBACK_TRACE_TEST_OK: physics Area3D extraction callback records EXIT_ZONE_REACHED")
 	quit(0)
