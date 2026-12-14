@@ -13,7 +13,7 @@ const AUTOPILOT_WING_DIVIDER_Z := 1.35
 const AUTOPILOT_TARGET_LOS_GRACE := 0.65
 const AUTOPILOT_TARGET_MIN_LOCK := 1.35
 const AUTOPILOT_TRACE_LIMIT := 500
-const GAME_BUILD_ID := "qz-autopilot-extraction-entry-v2"
+const GAME_BUILD_ID := "qz-autopilot-campaign-finalization-v3"
 const TELEMETRY_ENDPOINT := "https://br-floral-sky-bi7zhi5x-qztelemetry.compute.c-5.ap-southeast-1.aws.neon.tech/ingest"
 const TELEMETRY_PUBLIC_KEY := "qz-telemetry-public-ingest-v1"
 const TELEMETRY_BATCH_SIZE := 80
@@ -286,7 +286,7 @@ func _process(_delta: float) -> void:
 	# Do not rely only on Area3D.body_entered: the player may already be standing
 	# in the extraction zone when the final objective is completed.
 	if not game_finished and generator_active and remaining_infected <= 0 and _player_inside_extraction_zone():
-		_finish_game(true)
+		_finish_game(true, true)
 		return
 
 func _input(event: InputEvent) -> void:
@@ -695,11 +695,18 @@ func _telemetry_browser_session_id() -> String:
 	return ""
 
 
+func _telemetry_build_session_id(browser_session_id: String) -> String:
+	var scene_nonce := "%d_%08x" % [Time.get_ticks_usec(), randi()]
+	if not browser_session_id.is_empty():
+		return "%s_c%d_%s" % [browser_session_id, chapter_id, scene_nonce]
+	return "qz_c%d_%s" % [chapter_id, scene_nonce]
+
+
 func _telemetry_start_session() -> void:
 	if not telemetry_enabled:
 		return
 	var browser_session_id := _telemetry_browser_session_id()
-	telemetry_session_id = browser_session_id if not browser_session_id.is_empty() else "qz_%d_%08x" % [Time.get_ticks_usec(), randi()]
+	telemetry_session_id = _telemetry_build_session_id(browser_session_id)
 	telemetry_session_start_msec = Time.get_ticks_msec()
 	telemetry_sequence_no = 0
 	telemetry_pending_events.clear()
@@ -712,9 +719,10 @@ func _telemetry_start_session() -> void:
 	telemetry_last_error = ""
 	_telemetry_enqueue_event("SESSION_START", 0, {
 		"chapter": chapter_id,
+		"browser_session_id": browser_session_id,
 		"fps": Engine.get_frames_per_second(),
 		"build_id": GAME_BUILD_ID,
-		"line": "Remote telemetry session started | build=" + GAME_BUILD_ID
+		"line": "Remote telemetry session started | build=" + GAME_BUILD_ID + " | chapter=" + str(chapter_id)
 	})
 
 
@@ -902,9 +910,7 @@ func _update_autopilot(delta: float) -> void:
 		return
 	if generator_active and remaining_infected <= 0:
 		if _player_inside_extraction_zone():
-			_autopilot_stop_movement()
-			_autopilot_log("EXIT_ZONE_REACHED", "AUTO entered the extraction trigger volume")
-			_finish_game(true)
+			_finish_game(true, true)
 			return
 		var exit_position: Vector3 = target_info.get("position", Vector3(0.0, 1.0, -21.3))
 		var exit_waypoint := _get_autopilot_route_waypoint(player.global_position, exit_position)
@@ -3304,10 +3310,7 @@ func _on_exit_body_entered(body: Node3D) -> void:
 	elif remaining_infected > 0:
 		_set_feedback("隔離病房仍有感染者 — 清除剩餘威脅", 2.3)
 	else:
-		if autopilot_enabled:
-			_autopilot_stop_movement()
-			_autopilot_log("EXIT_ZONE_REACHED", "AUTO entered extraction Area3D body_entered")
-		_finish_game(true)
+		_finish_game(true, true)
 
 func on_infected_killed(infected: Node3D = null) -> void:
 	# Release a dying AUTO target before its node enters deferred deletion.
@@ -3338,7 +3341,7 @@ func on_player_status_changed() -> void:
 func on_player_died() -> void:
 	_finish_game(false)
 
-func _finish_game(victory: bool) -> void:
+func _finish_game(victory: bool, extraction_reached: bool = false) -> void:
 	if game_finished:
 		return
 	if game_paused:
@@ -3348,6 +3351,21 @@ func _finish_game(victory: bool) -> void:
 	autopilot_chapter_one_won = autopilot_enabled and victory and chapter_id == 1
 	if victory and chapter_id == 1:
 		_save_chapter2_unlocked()
+
+	# Finalize AUTO in the same frame as the second-chapter extraction. Do not
+	# rely on another decision tick to clear the held movement after the result.
+	if autopilot_enabled and victory and extraction_reached:
+		_autopilot_stop_movement()
+		_autopilot_log("EXIT_ZONE_REACHED", "chapter %d extraction trigger accepted" % chapter_id)
+	if autopilot_enabled and victory and chapter_id == 2:
+		_autopilot_log("COMPLETE", "chapter 1 and chapter 2 cleared")
+		autopilot_enabled = false
+		get_tree().set_meta("quarantine_autopilot", false)
+		autopilot_camera_aim_active = false
+		_telemetry_send_pending()
+		if is_instance_valid(hud):
+			hud.call("set_autopilot_state", false, "演示完成：第一章與第二章皆已通關")
+
 	if is_instance_valid(player):
 		player.set_physics_process(false)
 		player.set_process(false)

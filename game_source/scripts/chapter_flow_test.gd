@@ -2292,6 +2292,18 @@ func _run_chapter_flow_test() -> void:
 	final_campaign_test_game.set("chapter2_unlocked", true)
 	final_campaign_test_game.set("generator_active", true)
 	final_campaign_test_game.set("remaining_infected", 0)
+	var telemetry_previous_chapter := int(final_campaign_test_game.get("chapter_id"))
+	final_campaign_test_game.set("chapter_id", 1)
+	var telemetry_chapter_one_id := String(final_campaign_test_game.call("_telemetry_build_session_id", "qzweb_regression"))
+	final_campaign_test_game.set("chapter_id", 2)
+	var telemetry_chapter_two_id := String(final_campaign_test_game.call("_telemetry_build_session_id", "qzweb_regression"))
+	var telemetry_chapter_two_reload_id := String(final_campaign_test_game.call("_telemetry_build_session_id", "qzweb_regression"))
+	final_campaign_test_game.set("chapter_id", telemetry_previous_chapter)
+	if telemetry_chapter_one_id == telemetry_chapter_two_id or telemetry_chapter_two_id == telemetry_chapter_two_reload_id or not telemetry_chapter_one_id.contains("_c1_") or not telemetry_chapter_two_id.contains("_c2_"):
+		push_error("TELEMETRY_SCENE_SESSION_TEST_FAILED: each chapter scene and reload must receive a unique telemetry session ID")
+		quit(1)
+		return
+	print("TELEMETRY_SCENE_SESSION_TEST_OK: chapter transitions and scene reloads no longer reuse sequence numbers")
 	var final_exit_area := final_campaign_test_game.get("exit_area") as Area3D
 	final_campaign_player.global_position = final_exit_area.global_position + Vector3(0.0, -0.95, 0.50)
 	var auto_exit_inside_zone := bool(final_campaign_test_game.call("_player_inside_extraction_zone"))
@@ -2304,12 +2316,13 @@ func _run_chapter_flow_test() -> void:
 		if is_instance_valid(infected_candidate):
 			infected_candidate.set("is_dying", true)
 	final_campaign_test_game.set("autopilot_enabled", true)
+	final_campaign_test_game.get_tree().set_meta("quarantine_autopilot", true)
 	final_campaign_test_game.set("autopilot_trace_start_msec", Time.get_ticks_msec())
 	final_campaign_test_game.set("autopilot_decision_accumulator", 0.0)
 	final_campaign_test_game.call("_update_autopilot", 0.20)
 	var extraction_trace := String(final_campaign_test_game.call("get_autopilot_log_text"))
-	if not bool(final_campaign_test_game.get("game_finished")) or not extraction_trace.contains("EXIT_ZONE_REACHED"):
-		push_error("AUTOPILOT_EXTRACTION_TEST_FAILED: AUTO entered the exit volume but did not record and finish the campaign")
+	if not bool(final_campaign_test_game.get("game_finished")) or bool(final_campaign_test_game.get("autopilot_enabled")) or not extraction_trace.contains("EXIT_ZONE_REACHED") or not extraction_trace.contains("COMPLETE") or bool(final_campaign_test_game.get_tree().get_meta("quarantine_autopilot", false)) or (final_campaign_test_game.get("keyboard_move_vector") as Vector2).length() > 0.01:
+		push_error("AUTOPILOT_EXTRACTION_TEST_FAILED: Chapter 2 exit must record arrival, stop AUTO immediately, clear its global flag, and log campaign completion")
 		quit(1)
 		return
 	print("AUTOPILOT_EXTRACTION_TEST_OK: AUTO enters the extraction trigger and finishes instead of stopping just outside it")
@@ -2364,11 +2377,12 @@ func _run_chapter_flow_test() -> void:
 	callback_exit_test_game.set("generator_active", true)
 	callback_exit_test_game.set("remaining_infected", 0)
 	callback_exit_test_game.set("autopilot_enabled", true)
+	callback_exit_test_game.get_tree().set_meta("quarantine_autopilot", true)
 	callback_exit_test_game.set("autopilot_trace_start_msec", Time.get_ticks_msec())
 	callback_exit_test_game.call("_on_exit_body_entered", callback_exit_player)
 	var callback_exit_trace := String(callback_exit_test_game.call("get_autopilot_log_text"))
-	if not bool(callback_exit_test_game.get("game_finished")) or not callback_exit_trace.contains("EXIT_ZONE_REACHED"):
-		push_error("EXIT_CALLBACK_TRACE_TEST_FAILED: physics extraction callback must record arrival before completing AUTO")
+	if not bool(callback_exit_test_game.get("game_finished")) or bool(callback_exit_test_game.get("autopilot_enabled")) or not callback_exit_trace.contains("EXIT_ZONE_REACHED") or not callback_exit_trace.contains("COMPLETE") or bool(callback_exit_test_game.get_tree().get_meta("quarantine_autopilot", false)):
+		push_error("EXIT_CALLBACK_TRACE_TEST_FAILED: physics extraction callback must record arrival, complete campaign, and stop AUTO in the same frame")
 		quit(1)
 		return
 	callback_exit_test_game.queue_free()
