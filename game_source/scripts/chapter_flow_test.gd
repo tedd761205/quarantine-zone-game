@@ -303,20 +303,21 @@ func _run_chapter_flow_test() -> void:
 	for detail_node in browser_detail_nodes:
 		if (detail_node as Node3D).visible:
 			visible_browser_details += 1
-	var browser_sun_shadows_off := true
+	var browser_sun_shadows_on := not browser_sun_nodes.is_empty()
 	for sun_node in browser_sun_nodes:
-		browser_sun_shadows_off = browser_sun_shadows_off and not sun_node.shadow_enabled
-	var browser_profile_valid := is_instance_valid(browser_environment) and not browser_environment.glow_enabled and not browser_environment.fog_enabled and Engine.max_fps == 60 and visible_browser_lights == 0 and browser_sun_shadows_off and visible_browser_details > 0 and visible_browser_details < browser_detail_nodes.size()
+		browser_sun_shadows_on = browser_sun_shadows_on and sun_node.shadow_enabled
+	var expected_browser_lights := mini(2, browser_light_nodes.size())
+	var browser_profile_valid := is_instance_valid(browser_environment) and browser_environment.glow_enabled and browser_environment.fog_enabled and Engine.max_fps == 60 and visible_browser_lights == expected_browser_lights and browser_sun_shadows_on and visible_browser_details > 0 and visible_browser_details < browser_detail_nodes.size()
 	if not browser_profile_valid:
-		push_error("BROWSER_RENDER_PROFILE_TEST_FAILED: env=%s glow_off=%s fog_off=%s max_fps=%d point_lights=%d/%d details=%d/%d suns=%d shadows_off=%s" % [
+		push_error("BROWSER_RENDER_PROFILE_TEST_FAILED: env=%s glow_on=%s fog_on=%s max_fps=%d point_lights=%d/%d expected=%d details=%d/%d suns=%d shadows_on=%s" % [
 			str(is_instance_valid(browser_environment)),
-			str(is_instance_valid(browser_environment) and not browser_environment.glow_enabled),
-			str(is_instance_valid(browser_environment) and not browser_environment.fog_enabled),
-			Engine.max_fps, visible_browser_lights, browser_light_nodes.size(), visible_browser_details, browser_detail_nodes.size(), browser_sun_nodes.size(), str(browser_sun_shadows_off)
+			str(is_instance_valid(browser_environment) and browser_environment.glow_enabled),
+			str(is_instance_valid(browser_environment) and browser_environment.fog_enabled),
+			Engine.max_fps, visible_browser_lights, browser_light_nodes.size(), expected_browser_lights, visible_browser_details, browser_detail_nodes.size(), browser_sun_nodes.size(), str(browser_sun_shadows_on)
 		])
 		quit(1)
 		return
-	print("BROWSER_RENDER_PROFILE_TEST_OK: glow/fog/sun shadows/point lights disabled; nearby props visible=%d/%d; 60 FPS cap" % [visible_browser_details, browser_detail_nodes.size()])
+	print("BROWSER_RENDER_PROFILE_TEST_OK: fog/glow/directional shadows enabled; nearest local lights=%d; nearby props visible=%d/%d; 60 FPS cap" % [visible_browser_lights, visible_browser_details, browser_detail_nodes.size()])
 
 	var browser_player := game.get("player") as Node
 	if not bool(browser_player.call("_is_browser_runtime")):
