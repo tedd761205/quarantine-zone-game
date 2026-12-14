@@ -13,7 +13,7 @@ const AUTOPILOT_WING_DIVIDER_Z := 1.35
 const AUTOPILOT_TARGET_LOS_GRACE := 0.65
 const AUTOPILOT_TARGET_MIN_LOCK := 1.35
 const AUTOPILOT_TRACE_LIMIT := 500
-const GAME_BUILD_ID := "qz-four-chapter-campaign-v1"
+const GAME_BUILD_ID := "qz-four-chapter-campaign-exit-hardening-v2"
 const TELEMETRY_ENDPOINT := "https://br-floral-sky-bi7zhi5x-qztelemetry.compute.c-5.ap-southeast-1.aws.neon.tech/ingest"
 const TELEMETRY_PUBLIC_KEY := "qz-telemetry-public-ingest-v1"
 const TELEMETRY_BATCH_SIZE := 80
@@ -3540,7 +3540,7 @@ func _spawn_exit() -> void:
 	exit_area.collision_mask = 1
 	var shape_node := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(6.2, 2.6, 1.5)
+	shape.size = Vector3(6.2, 2.6, 2.6)
 	shape_node.shape = shape
 	exit_area.add_child(shape_node)
 	add_child(exit_area)
@@ -3566,13 +3566,13 @@ func _player_inside_extraction_zone() -> bool:
 	if not is_instance_valid(player) or not is_instance_valid(exit_area):
 		return false
 	var local_position := exit_area.to_local(player.global_position)
-	return absf(local_position.x) <= 3.1 and absf(local_position.y) <= 1.3 and absf(local_position.z) <= 0.75
+	return absf(local_position.x) <= 3.1 and absf(local_position.y) <= 1.3 and absf(local_position.z) <= 1.3
 
 
 func _autopilot_extraction_stop_distance() -> float:
-	# The trigger volume is only 0.75 m deep along the approach axis.
-	# Stop well inside it rather than hovering just outside the extraction zone.
-	return 0.25
+	# Aim for the center while the wider extraction volume provides a margin
+	# for Web frame timing and character collision movement.
+	return 0.45
 
 
 func _on_exit_body_entered(body: Node3D) -> void:
@@ -3633,8 +3633,17 @@ func _finish_game(victory: bool, extraction_reached: bool = false) -> void:
 	autopilot_chapter_one_won = autopilot_enabled and victory and chapter_id < 4
 	if victory and chapter_id < 4:
 		_save_chapter_unlocked(chapter_id + 1)
-	if autopilot_enabled and victory and extraction_reached:
+	if victory:
+		# Clear every movement source at the extraction boundary. This is
+		# deliberately unconditional so keyboard/touch and AUTO cannot leave a
+		# stale velocity or held direction behind on the result screen.
 		_autopilot_stop_movement()
+		keyboard_move_vector = Vector2.ZERO
+		pressed_move_keys.clear()
+		sprint_pressed = false
+		if is_instance_valid(player):
+			player.velocity = Vector3.ZERO
+	if autopilot_enabled and victory and extraction_reached:
 		_autopilot_log("EXIT_ZONE_REACHED", "chapter %d extraction trigger accepted" % chapter_id)
 	if autopilot_enabled and victory and chapter_id == 4:
 		_autopilot_log("COMPLETE", "chapters 1 through 4 cleared")

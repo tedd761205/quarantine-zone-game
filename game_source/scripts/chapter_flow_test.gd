@@ -2413,7 +2413,7 @@ func _run_chapter_flow_test() -> void:
 		push_error("CAMPAIGN_REPLAY_CHAPTER_ONE_TEST_FAILED: selecting Replay Chapter 1 did not load Chapter 1")
 		quit(1)
 		return
-	print("CAMPAIGN_COMPLETE_SCREEN_TEST_OK: Chapter 2 victory displays a final campaign-complete result and clear next action")
+	print("CAMPAIGN_COMPLETE_SCREEN_TEST_OK: Chapter 4 victory displays the final campaign result and clear next action")
 	print("CAMPAIGN_MENU_TEST_OK: replay menu exposes both chapters and can return to the result screen")
 	print("CAMPAIGN_REPLAY_CHAPTER_ONE_TEST_OK: replaying Chapter 1 loads the actual Chapter 1 scene")
 
@@ -2448,4 +2448,56 @@ func _run_chapter_flow_test() -> void:
 	callback_exit_test_game.queue_free()
 	await process_frame
 	print("EXIT_CALLBACK_TRACE_TEST_OK: physics Area3D extraction callback records EXIT_ZONE_REACHED")
+
+	# Reproduce the real-world final-exit approach from the latest browser
+	# telemetry (player at x=-0.46, z=-12.70, with 9.1 m still to the exit).
+	# Unlike the earlier test that placed the player inside the trigger, this
+	# runs real player physics and AUTO steering all the way into extraction.
+	set_meta("quarantine_chapter", 4)
+	var final_approach_test_game := packed_scene.instantiate()
+	root.add_child(final_approach_test_game)
+	current_scene = final_approach_test_game
+	await process_frame
+	var final_approach_player := final_approach_test_game.get("player") as CharacterBody3D
+	var final_approach_hud := final_approach_test_game.get("hud") as Control
+	if not is_instance_valid(final_approach_player):
+		push_error("FINAL_EXIT_APPROACH_TEST_FAILED: player was not created")
+		quit(1)
+		return
+	for final_approach_enemy in final_approach_test_game.get_tree().get_nodes_in_group("infected"):
+		if is_instance_valid(final_approach_enemy):
+			final_approach_enemy.set("is_dying", true)
+	final_approach_test_game.set("has_access_card", true)
+	final_approach_test_game.set("has_emergency_fuse", false)
+	final_approach_test_game.set("generator_active", true)
+	final_approach_test_game.set("remaining_infected", 0)
+	final_approach_test_game.set("boss_reward_available", false)
+	final_approach_test_game.set("boss_reward_claimed", true)
+	final_approach_test_game.call("_open_exit_if_ready")
+	final_approach_player.global_position = Vector3(-0.46, final_approach_player.global_position.y, -12.70)
+	final_approach_player.velocity = Vector3.ZERO
+	final_approach_test_game.set("autopilot_enabled", true)
+	final_approach_test_game.get_tree().set_meta("quarantine_autopilot", true)
+	final_approach_test_game.set("autopilot_trace_start_msec", Time.get_ticks_msec())
+	final_approach_test_game.set("autopilot_decision_accumulator", 0.0)
+	for frame_index in range(360):
+		await process_frame
+		if bool(final_approach_test_game.get("game_finished")):
+			break
+	var final_approach_trace := String(final_approach_test_game.call("get_autopilot_log_text"))
+	var final_approach_end_label := final_approach_hud.get("end_label") as Label if is_instance_valid(final_approach_hud) else null
+	var final_approach_vector: Vector2 = final_approach_test_game.get("keyboard_move_vector")
+	if not bool(final_approach_test_game.get("game_finished")) or bool(final_approach_test_game.get("autopilot_enabled")) or not final_approach_trace.contains("EXIT_ZONE_REACHED") or not final_approach_trace.contains("COMPLETE") or final_approach_vector.length() > 0.01 or final_approach_player.velocity.length() > 0.01 or not is_instance_valid(final_approach_end_label) or not final_approach_end_label.text.contains("CAMPAIGN COMPLETE"):
+		push_error("FINAL_EXIT_APPROACH_TEST_FAILED: AUTO did not complete from the observed approach position; position=%s distance=%.2f move=%s velocity=%s trace=%s" % [
+			str(final_approach_player.global_position),
+			final_approach_player.global_position.distance_to(final_approach_test_game.get("exit_area").global_position),
+			str(final_approach_vector),
+			str(final_approach_player.velocity),
+			final_approach_trace.substr(maxi(0, final_approach_trace.length() - 1400))
+		])
+		quit(1)
+		return
+	print("FINAL_EXIT_APPROACH_TEST_OK: AUTO travels from the reported 9.1 m approach point into the enlarged trigger, clears movement and velocity, and displays CAMPAIGN COMPLETE")
+	final_approach_test_game.queue_free()
+	await process_frame
 	quit(0)
