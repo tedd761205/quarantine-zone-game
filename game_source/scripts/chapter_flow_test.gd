@@ -1439,6 +1439,14 @@ func _run_chapter_flow_test() -> void:
 
 	# Use a dedicated temporary target so this regression test cannot change
 	# the order or health of the six real chapter enemies used by range tests.
+	# Capture one stable camera ray and pause only the scene camera update while
+	# arranging the obstruction geometry; cinematic follow intentionally moves
+	# each frame, so a ray captured several frames earlier is no longer current.
+	var aim_test_view_center := get_root().get_viewport().get_visible_rect().size * 0.5
+	var aim_test_camera_origin := camera.project_ray_origin(aim_test_view_center)
+	var aim_test_camera_direction := camera.project_ray_normal(aim_test_view_center).normalized()
+	var aim_test_camera_right := camera.global_basis.x.normalized()
+	game.set_process(false)
 	var aim_assist_test_enemy := CharacterBody3D.new()
 	aim_assist_test_enemy.name = "AimAssistOcclusionTestEnemy"
 	aim_assist_test_enemy.set_script(load("res://scripts/infected.gd"))
@@ -1450,7 +1458,7 @@ func _run_chapter_flow_test() -> void:
 	aim_assist_test_enemy.set("health", 4)
 	# The center ray can clip a small prop while this enemy remains visible
 	# just beside it. Aim assist must still hit the visible target.
-	aim_assist_test_enemy.global_position = pistol_origin + pistol_direction * 8.0 + camera.global_basis.x * 0.9 - Vector3.UP * 0.91
+	aim_assist_test_enemy.global_position = aim_test_camera_origin + aim_test_camera_direction * 8.0 + aim_test_camera_right * 0.9 - Vector3.UP * 0.91
 	var aim_test_obstruction := StaticBody3D.new()
 	aim_test_obstruction.name = "AimAssistTestObstruction"
 	var obstruction_shape := CollisionShape3D.new()
@@ -1459,7 +1467,7 @@ func _run_chapter_flow_test() -> void:
 	obstruction_shape.shape = obstruction_sphere
 	aim_test_obstruction.add_child(obstruction_shape)
 	game.add_child(aim_test_obstruction)
-	aim_test_obstruction.global_position = pistol_origin + pistol_direction * 2.0
+	aim_test_obstruction.global_position = aim_test_camera_origin + aim_test_camera_direction * 2.0
 	await physics_frame
 	player.set("fire_cooldown", 0.0)
 	player.call("request_fire")
@@ -1469,6 +1477,7 @@ func _run_chapter_flow_test() -> void:
 		return
 	aim_test_obstruction.queue_free()
 	aim_assist_test_enemy.queue_free()
+	game.set_process(true)
 	print("AIM_ASSIST_OCCLUSION_TEST_OK: precision shot hits a visible enemy when the center ray clips a nearby prop")
 
 	player.call("switch_weapon", "shotgun")
