@@ -498,6 +498,50 @@ func _run_chapter_flow_test() -> void:
 	game.set("camera_yaw", 0.0)
 	print("CAMERA_TURN_DIRECTION_TEST_OK: right drag turns right; left drag turns left; movement follows view")
 
+	# Cinematic follow must ease both camera position and its view direction.
+	var cinematic_test_player := game.get("player") as CharacterBody3D
+	var cinematic_test_camera := game.get("camera") as Camera3D
+	var cinematic_saved_player_position := cinematic_test_player.global_position
+	var cinematic_saved_camera_position := cinematic_test_camera.global_position
+	var cinematic_saved_camera_basis := cinematic_test_camera.global_basis
+	var cinematic_saved_camera_yaw := float(game.get("camera_yaw"))
+	var cinematic_saved_camera_pitch := float(game.get("camera_pitch"))
+	var cinematic_saved_aim_active := bool(game.get("autopilot_camera_aim_active"))
+	var cinematic_saved_auto := bool(game.get("autopilot_enabled"))
+	game.set("autopilot_enabled", true)
+	game.set("autopilot_camera_aim_active", false)
+	game.set("camera_yaw", PI * 0.5)
+	game.set("camera_pitch", 0.0)
+	cinematic_test_camera.global_position = cinematic_test_player.global_position + Vector3(0.0, 3.0, 6.0)
+	cinematic_test_camera.look_at(cinematic_test_player.global_position + Vector3(0.0, 1.0, 12.0), Vector3.UP)
+	var cinematic_before_position := cinematic_test_camera.global_position
+	var cinematic_before_forward := -cinematic_test_camera.global_basis.z.normalized()
+	cinematic_test_player.global_position += Vector3(4.0, 0.0, 0.0)
+	var cinematic_expected_position := cinematic_test_player.global_position + Vector3(0.48, 2.45, 5.85).rotated(Vector3.UP, PI * 0.5)
+	var cinematic_expected_look := cinematic_test_player.global_position + Vector3(0.12, 1.28, 0.0) + Vector3.RIGHT * 22.0
+	var cinematic_expected_forward := (cinematic_expected_look - cinematic_expected_position).normalized()
+	var cinematic_distance_before := cinematic_before_position.distance_to(cinematic_expected_position)
+	game.call("_update_cinematic_camera", 1.0 / 60.0)
+	var cinematic_after_position := cinematic_test_camera.global_position
+	var cinematic_after_forward := -cinematic_test_camera.global_basis.z.normalized()
+	var cinematic_distance_after := cinematic_after_position.distance_to(cinematic_expected_position)
+	var cinematic_angle_before := cinematic_before_forward.angle_to(cinematic_expected_forward)
+	var cinematic_angle_after := cinematic_after_forward.angle_to(cinematic_expected_forward)
+	if cinematic_after_position.distance_to(cinematic_before_position) <= 0.01 or cinematic_distance_after >= cinematic_distance_before or cinematic_distance_after <= 0.05 or cinematic_angle_after >= cinematic_angle_before or cinematic_angle_after <= 0.002 or absf(cinematic_test_camera.fov - 66.0) > 0.01:
+		push_error("CINEMATIC_CAMERA_STABILITY_TEST_FAILED: camera must ease toward the follow point and look direction without snapping; pos_before=%.3f pos_after=%.3f angle_before=%.3f angle_after=%.3f fov=%.1f" % [
+			cinematic_distance_before, cinematic_distance_after, cinematic_angle_before, cinematic_angle_after, cinematic_test_camera.fov
+		])
+		quit(1)
+		return
+	cinematic_test_player.global_position = cinematic_saved_player_position
+	cinematic_test_camera.global_position = cinematic_saved_camera_position
+	cinematic_test_camera.global_basis = cinematic_saved_camera_basis
+	game.set("camera_yaw", cinematic_saved_camera_yaw)
+	game.set("camera_pitch", cinematic_saved_camera_pitch)
+	game.set("autopilot_camera_aim_active", cinematic_saved_aim_active)
+	game.set("autopilot_enabled", cinematic_saved_auto)
+	print("CINEMATIC_CAMERA_STABILITY_TEST_OK: follow position and camera look ease smoothly; horizon stays level and FOV is reduced for a calmer frame")
+
 	# Verify the bundled Taiwan Traditional Chinese glyph subset and HUD theme.
 	var ui_font_file := load("res://assets/fonts/NotoSansTC-Regular.ttf") as FontFile
 	if ui_font_file == null or not is_instance_valid(hud_control):
