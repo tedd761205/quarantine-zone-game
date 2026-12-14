@@ -6,11 +6,13 @@ const HUD_SCRIPT = preload("res://scripts/mobile_hud.gd")
 const PICKUP_SCRIPT = preload("res://scripts/pickup.gd")
 const PAUSE_INPUT_SCRIPT = preload("res://scripts/pause_input.gd")
 const AUTOPILOT_DECISION_INTERVAL := 0.10
-const AUTOPILOT_NAV_CAMERA_TURN_RATE := 1.55
+const AUTOPILOT_NAV_CAMERA_TURN_RATE := 0.85
+const AUTOPILOT_COMBAT_CAMERA_TURN_RATE := 1.45
+const AUTOPILOT_NAV_CONTINUITY_WEIGHT := 0.75
 const AUTOPILOT_TARGET_LOS_GRACE := 0.65
 const AUTOPILOT_TARGET_MIN_LOCK := 1.35
 const AUTOPILOT_TRACE_LIMIT := 500
-const GAME_BUILD_ID := "qz-autopilot-aim-assist-fire-v2"
+const GAME_BUILD_ID := "qz-autopilot-calm-navigation-v1"
 const TELEMETRY_ENDPOINT := "https://br-floral-sky-bi7zhi5x-qztelemetry.compute.c-5.ap-southeast-1.aws.neon.tech/ingest"
 const TELEMETRY_PUBLIC_KEY := "qz-telemetry-public-ingest-v1"
 const TELEMETRY_BATCH_SIZE := 80
@@ -67,6 +69,7 @@ var autopilot_camera_aim_point: Vector3 = Vector3.ZERO
 var autopilot_path: Array[Vector3] = []
 var autopilot_path_index: int = 0
 var autopilot_path_goal: Vector3 = Vector3.ZERO
+var autopilot_last_steering_direction: Vector3 = Vector3.ZERO
 var autopilot_force_repath: bool = false
 var autopilot_wall_recovery_active: bool = false
 var autopilot_wall_contact_position: Vector3 = Vector3.ZERO
@@ -256,7 +259,7 @@ func _process(_delta: float) -> void:
 			# Slew the view instead of snapping the head to every new waypoint or target.
 			var current_forward := -camera.global_basis.z.normalized()
 			var desired_forward := (camera_look_target - camera.global_position).normalized()
-			var view_blend := clampf(_delta * 3.8, 0.0, 1.0)
+			var view_blend := clampf(_delta * 2.6, 0.0, 1.0)
 			var smooth_forward := current_forward.slerp(desired_forward, view_blend).normalized()
 			camera.look_at(camera.global_position + smooth_forward * 24.0, Vector3.UP)
 		else:
@@ -555,6 +558,7 @@ func _start_autopilot_runtime() -> void:
 	autopilot_navigation_shape.height = 1.72
 	autopilot_path.clear()
 	autopilot_path_index = 0
+	autopilot_last_steering_direction = Vector3.ZERO
 	autopilot_force_repath = false
 	autopilot_wall_recovery_active = false
 	autopilot_wall_contact_position = Vector3.ZERO
@@ -1317,6 +1321,7 @@ func _autopilot_move_toward(target_position: Vector3, stop_distance: float, delt
 		_autopilot_stop_movement()
 		return false
 	var world_direction := steering_direction.normalized()
+	autopilot_last_steering_direction = world_direction
 	var desired_yaw := atan2(world_direction.x, -world_direction.z)
 	# Ease navigation turns so frequent path corrections do not whip the camera.
 	_autopilot_turn_camera_toward(desired_yaw, AUTOPILOT_NAV_CAMERA_TURN_RATE * delta)
@@ -1585,7 +1590,7 @@ func _autopilot_build_browser_path(from_position: Vector3, to_position: Vector3)
 		if _autopilot_segment_is_blocked(from_position, candidate):
 			continue
 		var remaining := Vector2(to_position.x - candidate.x, to_position.z - candidate.z).length()
-		var score := candidate_direction.dot(desired_direction) * 4.0 - remaining * 0.04
+		var score := _autopilot_browser_direction_score(candidate_direction, desired_direction) - remaining * 0.04
 		if score > best_score:
 			best_score = score
 			best_position = candidate
@@ -1593,6 +1598,16 @@ func _autopilot_build_browser_path(from_position: Vector3, to_position: Vector3)
 		best_position.y = player.global_position.y
 		result.append(best_position)
 	return result
+
+
+func _autopilot_browser_direction_score(candidate_direction: Vector3, desired_direction: Vector3) -> float:
+	var alignment_score := candidate_direction.dot(desired_direction) * 4.0
+	var continuity_score := 0.0
+	if autopilot_last_steering_direction.length_squared() > 0.01:
+		continuity_score = candidate_direction.dot(autopilot_last_steering_direction.normalized()) * AUTOPILOT_NAV_CONTINUITY_WEIGHT
+	return alignment_score + continuity_score
+
+
 func _autopilot_find_escape_step(target_position: Vector3) -> Vector3:
 	if not is_instance_valid(player):
 		return Vector3.ZERO
@@ -1609,7 +1624,7 @@ func _autopilot_find_escape_step(target_position: Vector3) -> Vector3:
 			var candidate := player.global_position + candidate_direction * 1.35
 			if _autopilot_segment_is_blocked(player.global_position, candidate):
 				continue
-			var score := candidate_direction.dot(desired_direction)
+			var score := _autopilot_browser_direction_score(candidate_direction, desired_direction)
 			if score > best_score:
 				best_score = score
 				best_position = candidate
@@ -1671,7 +1686,7 @@ func _autopilot_set_aim(enemy: Node3D, delta: float = 0.016) -> void:
 	direction.y = 0.0
 	if direction.length_squared() > 0.001:
 		var desired_yaw := atan2(direction.x, -direction.z)
-		_autopilot_turn_camera_toward(desired_yaw, 2.8 * maxf(delta, 0.001))
+		_autopilot_turn_camera_toward(desired_yaw, AUTOPILOT_COMBAT_CAMERA_TURN_RATE * maxf(delta, 0.001))
 
 
 func _autopilot_get_center_ray_aim_assist_target() -> Node3D:

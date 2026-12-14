@@ -20,7 +20,11 @@ func _initialize() -> void:
 		"AUTO no longer blocks shots with the old dual strict camera gate": not 'if not _autopilot_camera_aim_aligned() or not _autopilot_camera_ray_tracks_target(target):' in game_source,
 		"manual input remains blocked while AUTO owns controls": 'elif autopilot_enabled and not autopilot_authorized:' in game_source,
 		"AUTO combat explicitly authorizes its own firing request": 'request_player_fire("autopilot_combat", true)' in game_source,
-		"navigation camera uses a capped smooth turn rate": 'const AUTOPILOT_NAV_CAMERA_TURN_RATE := 1.55' in game_source and '_autopilot_turn_camera_toward(desired_yaw, AUTOPILOT_NAV_CAMERA_TURN_RATE * delta)' in game_source,
+		"navigation camera uses a calmer capped turn rate": 'const AUTOPILOT_NAV_CAMERA_TURN_RATE := 0.85' in game_source and '_autopilot_turn_camera_toward(desired_yaw, AUTOPILOT_NAV_CAMERA_TURN_RATE * delta)' in game_source,
+		"combat camera aim also uses a capped comfort turn rate": 'const AUTOPILOT_COMBAT_CAMERA_TURN_RATE := 1.45' in game_source and '_autopilot_turn_camera_toward(desired_yaw, AUTOPILOT_COMBAT_CAMERA_TURN_RATE * maxf(delta, 0.001))' in game_source,
+		"browser navigation favors the previous steering direction": 'func _autopilot_browser_direction_score' in game_source and game_source.count('_autopilot_browser_direction_score(candidate_direction, desired_direction)') >= 2,
+		"AUTO camera view interpolation is more gradual": 'var view_blend := clampf(_delta * 2.6, 0.0, 1.0)' in game_source,
+		"AUTO character turn rate is calmer while manual turn rate remains unchanged": 'turn_rate = 4.4 if is_sprinting else 5.2' in player_source and 'turn_rate = 6.0 if autopilot_active else 11.0' in player_source,
 		"telemetry session starts in normal play": game_source.find("_setup_remote_telemetry()\n\t_telemetry_start_session()") >= 0,
 		"AUTO does not replace the existing telemetry session": 'if telemetry_session_id.is_empty():\n\t\t_telemetry_start_session()' in game_source,
 		"telemetry sends while AUTO is off": 'if not telemetry_enabled:\n\t\treturn\n\tvar now_usec' in game_source
