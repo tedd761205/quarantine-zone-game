@@ -152,12 +152,12 @@ func _physics_process(delta: float) -> void:
 		var current_yaw := rotation.y
 		if current_speed > 0.12:
 			current_yaw = atan2(-current_horizontal.x, -current_horizontal.y)
-		var autopilot_active := is_instance_valid(game_manager) and bool(game_manager.get("autopilot_enabled"))
+		var autopilot_turning_mode := is_instance_valid(game_manager) and bool(game_manager.get("autopilot_enabled"))
 		var turn_rate := 6.5 if is_sprinting else 9.0
-		if autopilot_active:
+		if autopilot_turning_mode:
 			turn_rate = 4.4 if is_sprinting else 5.2
 		if current_speed <= 0.12:
-			turn_rate = 6.0 if autopilot_active else 11.0
+			turn_rate = 6.0 if autopilot_turning_mode else 11.0
 		var steered_yaw := rotate_toward(current_yaw, target_yaw, turn_rate * delta)
 		rotation.y = steered_yaw
 		var steered_direction := Vector2(-sin(steered_yaw), -cos(steered_yaw))
