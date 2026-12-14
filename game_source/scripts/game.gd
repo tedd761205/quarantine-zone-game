@@ -23,6 +23,16 @@ const TELEMETRY_BATCH_SIZE := 80
 const TELEMETRY_QUEUE_LIMIT := 400
 const BROWSER_DETAIL_REFRESH_INTERVAL := 0.40
 const BROWSER_DETAIL_VISIBLE_RADIUS := 14.0
+const BROWSER_LIGHT_REFRESH_INTERVAL := 0.70
+const BROWSER_MAX_ACTIVE_POINT_LIGHTS := 2
+const BROWSER_IMPORTED_ENVIRONMENT_MODELS := [
+	"AbandonedHospitalGurney",
+	"DetailedMedicalCart",
+	"DetailedIVStand",
+	"MedicineCabinetModel",
+	"SFWallPanelEquipmentKitLeft",
+	"SFWallPanelEquipmentKitRight"
+]
 
 var player: CharacterBody3D
 var camera: Camera3D
@@ -65,6 +75,7 @@ var architecture_material_cache: Dictionary = {}
 var browser_detail_budget_timer: float = 0.0
 var browser_detail_nodes: Array[Node3D] = []
 var browser_detail_visible_count: int = 0
+var browser_light_budget_timer: float = 0.0
 var autopilot_enabled: bool = false
 var autopilot_action_timer: float = 0.0
 var autopilot_transition_timer: float = 0.0
@@ -131,8 +142,8 @@ func _is_browser_runtime() -> bool:
 func _apply_browser_render_profile() -> void:
 	if not _is_browser_runtime():
 		return
-	# WebGL gets a conservative profile: no post-processing, dynamic shadows,
-	# point lights, or expensive normal/roughness texture sampling on architecture.
+	# Keep the browser build lean, but restore the atmospheric layers that make
+	# an enclosed horror scene feel dimensional instead of flat and brightly lit.
 	var world_environment: WorldEnvironment
 	var sun_light: DirectionalLight3D
 	for child in get_children():
@@ -141,34 +152,52 @@ func _apply_browser_render_profile() -> void:
 		elif child is DirectionalLight3D:
 			sun_light = child as DirectionalLight3D
 	if is_instance_valid(world_environment) and is_instance_valid(world_environment.environment):
-		world_environment.environment.glow_enabled = false
-		world_environment.environment.fog_enabled = false
-		world_environment.environment.ambient_light_energy = maxf(world_environment.environment.ambient_light_energy, 1.32)
+		var environment := world_environment.environment
+		environment.glow_enabled = true
+		environment.glow_intensity = 0.24
+		environment.glow_bloom = 0.035
+		environment.fog_enabled = true
+		environment.ambient_light_energy = minf(environment.ambient_light_energy, 1.12)
 	if is_instance_valid(sun_light):
-		sun_light.shadow_enabled = false
-	for material_value in architecture_material_cache.values():
-		var architecture_material := material_value as StandardMaterial3D
-		if is_instance_valid(architecture_material):
-			architecture_material.normal_enabled = false
-			architecture_material.normal_texture = null
-			architecture_material.roughness_texture = null
+		sun_light.shadow_enabled = true
+		sun_light.directional_shadow_max_distance = 30.0
 	Engine.max_fps = 60
 	_cache_browser_detail_nodes()
 	var active_lights := _update_browser_light_budget(0.0, true)
 	var visible_details := _update_browser_detail_visibility(0.0, true)
-	print("[BROWSER_RENDER_PROFILE] glow=false fog=false directional_shadows=false point_lights=%d details_visible=%d/%d max_fps=60" % [
+	print("[BROWSER_RENDER_PROFILE] glow=true fog=true directional_shadows=true point_lights=%d details_visible=%d/%d max_fps=60" % [
 		active_lights, visible_details, get_tree().get_nodes_in_group("environment_detail").size()
 	])
 
 
 func _update_browser_light_budget(_delta: float, _force: bool = false) -> int:
-	# Dynamic point lights are disabled completely in Web builds. Emissive
-	# fixtures and ambient light retain room readability without per-pixel lights.
+	# Enable only the two nearest small-range lights; the player therefore moves
+	# through pools of local light without enabling every fixture at once.
+	if not is_instance_valid(player):
+		return 0
+	var selected_lights: Array[OmniLight3D] = []
 	for node in get_tree().get_nodes_in_group("emergency_lights"):
 		var point_light := node as OmniLight3D
-		if is_instance_valid(point_light):
-			point_light.visible = false
-	return 0
+		if not is_instance_valid(point_light):
+			continue
+		point_light.visible = false
+		point_light.shadow_enabled = false
+		var distance_squared := player.global_position.distance_squared_to(point_light.global_position)
+		if selected_lights.size() < BROWSER_MAX_ACTIVE_POINT_LIGHTS:
+			selected_lights.append(point_light)
+			continue
+		var farthest_index := 0
+		var farthest_distance := player.global_position.distance_squared_to(selected_lights[0].global_position)
+		for index in range(1, selected_lights.size()):
+			var candidate_distance := player.global_position.distance_squared_to(selected_lights[index].global_position)
+			if candidate_distance > farthest_distance:
+				farthest_distance = candidate_distance
+				farthest_index = index
+		if distance_squared < farthest_distance:
+			selected_lights[farthest_index] = point_light
+	for point_light in selected_lights:
+		point_light.visible = true
+	return selected_lights.size()
 
 
 func _cache_browser_detail_nodes() -> void:
@@ -260,6 +289,10 @@ func _process(_delta: float) -> void:
 
 	if _is_browser_runtime():
 		_update_browser_detail_visibility(_delta)
+		browser_light_budget_timer += _delta
+		if browser_light_budget_timer >= BROWSER_LIGHT_REFRESH_INTERVAL:
+			browser_light_budget_timer = 0.0
+			_update_browser_light_budget(_delta)
 	_update_autopilot(_delta)
 	autopilot_navigation_hint_accumulator += _delta
 	if autopilot_navigation_hint_accumulator >= 0.10:
@@ -3030,11 +3063,15 @@ func _make_browser_environment_placeholder(instance_name: String, position: Vect
 
 
 func _spawn_environment_model(asset_path: String, instance_name: String, position: Vector3, rotation_degrees: Vector3 = Vector3.ZERO, scale_value: Vector3 = Vector3.ONE) -> Node3D:
-	if _is_browser_runtime():
+	# Keep selected high-impact furniture as real imported GLBs in the browser.
+	# Other props retain lightweight proxies to protect mobile/WebGL frame time.
+	if _is_browser_runtime() and not BROWSER_IMPORTED_ENVIRONMENT_MODELS.has(instance_name):
 		return _make_browser_environment_placeholder(instance_name, position, rotation_degrees, scale_value)
 	var packed_scene := load(asset_path) as PackedScene
 	if packed_scene == null:
 		push_error("ENVIRONMENT_MODEL_LOAD_FAILED: %s" % asset_path)
+		if _is_browser_runtime():
+			return _make_browser_environment_placeholder(instance_name, position, rotation_degrees, scale_value)
 		return null
 	var instance := packed_scene.instantiate() as Node3D
 	if instance == null:
@@ -3183,10 +3220,6 @@ func _get_architecture_material(material_kind: String) -> StandardMaterial3D:
 	material.metallic = metallic_value
 	material.uv1_scale = uv_scale
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if _is_browser_runtime() else BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	if _is_browser_runtime():
-		material.normal_enabled = false
-		material.normal_texture = null
-		material.roughness_texture = null
 	if material.albedo_texture == null or material.normal_texture == null or material.roughness_texture == null:
 		push_error("ARCHITECTURE_TEXTURE_MISSING: %s" % material_kind)
 	architecture_material_cache[material_kind] = material
