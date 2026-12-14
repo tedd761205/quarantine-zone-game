@@ -9,10 +9,11 @@ const AUTOPILOT_DECISION_INTERVAL := 0.10
 const AUTOPILOT_NAV_CAMERA_TURN_RATE := 0.85
 const AUTOPILOT_COMBAT_CAMERA_TURN_RATE := 1.45
 const AUTOPILOT_NAV_CONTINUITY_WEIGHT := 0.75
+const AUTOPILOT_WING_DIVIDER_Z := 1.35
 const AUTOPILOT_TARGET_LOS_GRACE := 0.65
 const AUTOPILOT_TARGET_MIN_LOCK := 1.35
 const AUTOPILOT_TRACE_LIMIT := 500
-const GAME_BUILD_ID := "qz-autopilot-calm-navigation-v1"
+const GAME_BUILD_ID := "qz-autopilot-real-doorway-routing-v2"
 const TELEMETRY_ENDPOINT := "https://br-floral-sky-bi7zhi5x-qztelemetry.compute.c-5.ap-southeast-1.aws.neon.tech/ingest"
 const TELEMETRY_PUBLIC_KEY := "qz-telemetry-public-ingest-v1"
 const TELEMETRY_BATCH_SIZE := 80
@@ -1220,21 +1221,26 @@ func _get_autopilot_route_waypoint(current_position: Vector3, destination: Vecto
 	var destination_side := 0
 	if absf(destination.x) > 3.8:
 		destination_side = -1 if destination.x < 0.0 else 1
-	var destination_gate_z := 7.5 if destination.z > 5.5 else (-8.0 if destination.z < -6.0 else 0.0)
+	if destination_side == 0:
+		return destination
+
+	# The research-lab wings are split by a solid divider at z=1.35. There
+	# are only two real crossings: the north doors at z=7.5 and south doors
+	# at z=-8.0. A target anywhere in the south half of a wing (including
+	# z=0) must never create the old, impossible waypoint at z=0.
+	var destination_gate_z := 7.5 if destination.z >= AUTOPILOT_WING_DIVIDER_Z else -8.0
 	var current_side := 0
 	if absf(current_position.x) > 3.8:
 		current_side = -1 if current_position.x < 0.0 else 1
-	var current_gate_z := 7.5 if current_position.z > 5.5 else (-8.0 if current_position.z < -6.0 else (7.5 if current_position.z >= 0.0 else -8.0))
+	var current_gate_z := 7.5 if current_position.z >= AUTOPILOT_WING_DIVIDER_Z else -8.0
 
 	if current_side != 0:
 		if current_side == destination_side and is_equal_approx(current_gate_z, destination_gate_z):
 			return destination
 		return Vector3(0.0, 0.0, current_gate_z)
-	if destination_side != 0:
-		if absf(current_position.z - destination_gate_z) > 1.25:
-			return Vector3(0.0, 0.0, destination_gate_z)
-		return Vector3(float(destination_side) * 5.4, 0.0, destination_gate_z)
-	return destination
+	if absf(current_position.z - destination_gate_z) > 1.25:
+		return Vector3(0.0, 0.0, destination_gate_z)
+	return Vector3(float(destination_side) * 5.4, 0.0, destination_gate_z)
 
 func _autopilot_move_toward(target_position: Vector3, stop_distance: float, delta: float) -> bool:
 	var direction := target_position - player.global_position
