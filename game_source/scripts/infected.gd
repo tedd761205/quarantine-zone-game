@@ -244,7 +244,7 @@ func _build_infected_model() -> void:
 		variant_mark = brute_plate
 	else:
 		var patient_id := _add_box(visual_root, Vector3(0.14, 0.18, 0.035), Vector3(-0.13, 1.20, -0.325), torn_fabric)
-		patient_id.name = "PatientIdentityTag"
+		patient_id.name = "VariantIdentity"
 		var torn_panel := _add_box(visual_root, Vector3(0.20, 0.30, 0.035), Vector3(0.17, 0.91, -0.31), shirt_shadow)
 		torn_panel.name = "TornUniformPanel"
 		_add_box(visual_root, Vector3(0.11, 0.07, 0.025), Vector3(0.17, 0.77, -0.335), torn_fabric)
