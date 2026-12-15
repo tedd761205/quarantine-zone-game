@@ -454,7 +454,7 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 
-	var camera_settings_button := hud_control.get_node_or_null("CameraSettingsButton") as Button
+	var camera_settings_button := hud_control.find_child("CameraSettingsButton", true, false) as Button
 	var camera_settings_panel := hud_control.find_child("CameraComfortSettingsPanel", true, false) as VBoxContainer
 	var camera_distance_slider := hud_control.find_child("CameraDistanceSlider", true, false) as HSlider
 	var camera_sensitivity_slider := hud_control.find_child("CameraSensitivitySlider", true, false) as HSlider
