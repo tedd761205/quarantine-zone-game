@@ -479,7 +479,8 @@ func _run_chapter_flow_test() -> void:
 	camera_sensitivity_slider.value = 1.30
 	camera_auto_smoothness_slider.value = 0.35
 	var expected_camera_offset_length := Vector3(0.36, 2.42, 7.40).length()
-	if absf(float(game.get("camera_comfort_distance")) - 7.40) > 0.001 or absf(float(game.get("camera_turn_sensitivity")) - 1.30) > 0.001 or absf(float(game.get("camera_auto_turn_smoothness")) - 0.35) > 0.001 or absf(cinematic_test_camera.global_position.distance_to(pause_player.global_position) - expected_camera_offset_length) > 0.01:
+	var comfort_test_camera := game.get("camera") as Camera3D
+	if not is_instance_valid(comfort_test_camera) or absf(float(game.get("camera_comfort_distance")) - 7.40) > 0.001 or absf(float(game.get("camera_turn_sensitivity")) - 1.30) > 0.001 or absf(float(game.get("camera_auto_turn_smoothness")) - 0.35) > 0.001 or absf(comfort_test_camera.global_position.distance_to(pause_player.global_position) - expected_camera_offset_length) > 0.01:
 		push_error("CAMERA_COMFORT_SETTINGS_TEST_FAILED: sliders did not update the live camera settings")
 		quit(1)
 		return
