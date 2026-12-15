@@ -8,8 +8,11 @@ const PAUSE_INPUT_SCRIPT = preload("res://scripts/pause_input.gd")
 const AUTOPILOT_DECISION_INTERVAL := 0.10
 const AUTOPILOT_NAV_CAMERA_TURN_RATE := 0.36
 const AUTOPILOT_COMBAT_CAMERA_TURN_RATE := 0.50
-const STABLE_CAMERA_LOOK_RESPONSE := 18.0
-const STABLE_CAMERA_MANUAL_LOOK_RESPONSE := 22.0
+const STABLE_CAMERA_LOOK_RESPONSE := 8.5
+const COMFORT_CAMERA_OFFSET := Vector3(0.36, 2.42, 6.65)
+const COMFORT_CAMERA_LOOK_HEIGHT := 1.18
+const COMFORT_CAMERA_LOOK_DISTANCE := 22.0
+const COMFORT_CAMERA_FOV := 56.0
 const AUTOPILOT_NAV_CONTINUITY_WEIGHT := 0.75
 const AUTOPILOT_WING_DIVIDER_Z := 1.35
 const AUTOPILOT_TARGET_LOS_GRACE := 0.65
@@ -27,7 +30,10 @@ const BROWSER_MAX_ACTIVE_POINT_LIGHTS := 2
 const BROWSER_IMPORTED_ENVIRONMENT_MODELS := [
 	"AbandonedHospitalGurney",
 	"DetailedMedicalCart",
-	"MedicineCabinetModel"
+	"DetailedIVStand",
+	"MedicineCabinetModel",
+	"SFWallPanelEquipmentKitLeft",
+	"SFWallPanelEquipmentKitRight"
 ]
 
 var player: CharacterBody3D
@@ -150,10 +156,10 @@ func _apply_browser_render_profile() -> void:
 	if is_instance_valid(world_environment) and is_instance_valid(world_environment.environment):
 		var environment := world_environment.environment
 		environment.glow_enabled = true
-		environment.glow_intensity = 0.24
-		environment.glow_bloom = 0.035
+		environment.glow_intensity = 0.17
+		environment.glow_bloom = 0.020
 		environment.fog_enabled = true
-		environment.ambient_light_energy = minf(environment.ambient_light_energy, 1.12)
+		environment.ambient_light_energy = minf(environment.ambient_light_energy, 1.0)
 	if is_instance_valid(sun_light):
 		# On browser hardware, real-time directional shadows can halve the
 		# frame rate during scene startup and movement. Keep local contrast,
@@ -163,7 +169,7 @@ func _apply_browser_render_profile() -> void:
 	_cache_browser_detail_nodes()
 	var active_lights := _update_browser_light_budget(0.0, true)
 	var visible_details := _update_browser_detail_visibility(0.0, true)
-	print("[BROWSER_RENDER_PROFILE] glow=true fog=true directional_shadows=true point_lights=%d details_visible=%d/%d max_fps=60" % [
+	print("[BROWSER_RENDER_PROFILE] glow=true fog=true directional_shadows=false point_lights=%d details_visible=%d/%d max_fps=60" % [
 		active_lights, visible_details, get_tree().get_nodes_in_group("environment_detail").size()
 	])
 
@@ -402,8 +408,8 @@ func _normalize_camera_yaw() -> void:
 func _apply_camera_motion(relative_motion: Vector2) -> void:
 	# Dragging the mouse right turns the view and the character's forward
 	# movement basis to the right (positive yaw).
-	camera_yaw = wrapf(camera_yaw + relative_motion.x * 0.0035, -PI, PI)
-	camera_pitch = clampf(camera_pitch - relative_motion.y * 0.0016, -0.08, 0.14)
+	camera_yaw = wrapf(camera_yaw + relative_motion.x * 0.0026, -PI, PI)
+	camera_pitch = clampf(camera_pitch - relative_motion.y * 0.0011, -0.035, 0.08)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
@@ -2441,12 +2447,12 @@ func _build_environment() -> void:
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.fog_enabled = true
 	environment.glow_enabled = true
-	environment.glow_intensity = 0.28
-	environment.glow_bloom = 0.06
+	environment.glow_intensity = 0.18
+	environment.glow_bloom = 0.025
 	environment.adjustment_enabled = true
-	environment.adjustment_brightness = 1.18
-	environment.adjustment_contrast = 1.015
-	environment.adjustment_saturation = 1.03
+	environment.adjustment_brightness = 1.04
+	environment.adjustment_contrast = 1.08
+	environment.adjustment_saturation = 0.90
 	world_environment.environment = environment
 	add_child(world_environment)
 	var sun := DirectionalLight3D.new()
@@ -3302,29 +3308,27 @@ func _open_gate(gate: StaticBody3D, lift_height: float) -> void:
 func _update_cinematic_camera(delta: float) -> void:
 	if not is_instance_valid(player) or not is_instance_valid(camera):
 		return
-	# A third-person camera should not trail behind the survivor. Spring lag
-	# makes the world continue drifting after the player stops, which can cause
-	# motion sickness. Lock the camera to a fixed shoulder anchor every frame.
+	# Motion-comfort camera: no spring lag, bob, roll or FOV pulse.
+	# A farther shoulder anchor reduces screen-space parallax while moving.
 	var camera_delta := clampf(delta, 0.0, 0.05)
-	var camera_offset := Vector3(0.42, 2.35, 5.60).rotated(Vector3.RIGHT, camera_pitch).rotated(Vector3.UP, camera_yaw)
-	var desired_camera_position := player.global_position + camera_offset
-	camera.global_position = desired_camera_position
+	var camera_offset := COMFORT_CAMERA_OFFSET.rotated(Vector3.RIGHT, camera_pitch).rotated(Vector3.UP, camera_yaw)
+	camera.global_position = player.global_position + camera_offset
 
 	var camera_forward := Vector3(sin(camera_yaw), 0.0, -cos(camera_yaw))
-	var camera_look_target := player.global_position + Vector3(0.10, 1.25, 0.0) + camera_forward * 22.0
+	var camera_look_target := player.global_position + Vector3(0.10, COMFORT_CAMERA_LOOK_HEIGHT, 0.0) + camera_forward * COMFORT_CAMERA_LOOK_DISTANCE
 	if autopilot_enabled and autopilot_camera_aim_active:
 		camera_look_target = autopilot_camera_aim_point
 	var desired_forward := camera_look_target - camera.global_position
 	if desired_forward.length_squared() < 0.0001:
 		return
 	desired_forward = desired_forward.normalized()
-	var current_forward := -camera.global_basis.z.normalized()
-	var look_response := STABLE_CAMERA_LOOK_RESPONSE if (autopilot_enabled or autopilot_camera_aim_active) else STABLE_CAMERA_MANUAL_LOOK_RESPONSE
-	var look_blend := 1.0 - exp(-look_response * camera_delta)
-	var smooth_forward := current_forward.slerp(desired_forward, look_blend).normalized()
-	# World-up is fixed and the short view response removes lingering pan
-	# without adding camera roll or a delayed follow spring.
-	camera.look_at(camera.global_position + smooth_forward * 24.0, Vector3.UP)
+
+	# Manual aiming follows user input immediately; only AUTO target lock eases.
+	if autopilot_enabled and autopilot_camera_aim_active:
+		var current_forward := -camera.global_basis.z.normalized()
+		var look_blend := 1.0 - exp(-STABLE_CAMERA_LOOK_RESPONSE * camera_delta)
+		desired_forward = current_forward.slerp(desired_forward, look_blend).normalized()
+	camera.look_at(camera.global_position + desired_forward * 24.0, Vector3.UP)
 
 
 func _spawn_player() -> void:
@@ -3339,11 +3343,11 @@ func _spawn_camera() -> void:
 	camera = Camera3D.new()
 	camera.name = "FollowCamera"
 	camera.current = true
-	camera.fov = 60.0
+	camera.fov = COMFORT_CAMERA_FOV
 	camera.near = 0.08
 	add_child(camera)
-	camera.global_position = player.global_position + Vector3(0.42, 2.35, 5.60)
-	camera.look_at(player.global_position + Vector3(0.10, 1.25, -22.0), Vector3.UP)
+	camera.global_position = player.global_position + COMFORT_CAMERA_OFFSET
+	camera.look_at(player.global_position + Vector3(0.10, COMFORT_CAMERA_LOOK_HEIGHT, -COMFORT_CAMERA_LOOK_DISTANCE), Vector3.UP)
 
 func _spawn_infected() -> void:
 	var enemy_specs: Array[Dictionary]

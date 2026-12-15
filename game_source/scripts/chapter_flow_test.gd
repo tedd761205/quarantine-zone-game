@@ -519,8 +519,8 @@ func _run_chapter_flow_test() -> void:
 	var cinematic_before_position := cinematic_test_camera.global_position
 	var cinematic_before_forward := -cinematic_test_camera.global_basis.z.normalized()
 	cinematic_test_player.global_position += Vector3(4.0, 0.0, 0.0)
-	var cinematic_expected_position := cinematic_test_player.global_position + Vector3(0.42, 2.35, 5.60).rotated(Vector3.UP, PI * 0.5)
-	var cinematic_expected_look := cinematic_test_player.global_position + Vector3(0.10, 1.25, 0.0) + Vector3.RIGHT * 22.0
+	var cinematic_expected_position := cinematic_test_player.global_position + Vector3(0.36, 2.42, 6.65).rotated(Vector3.UP, PI * 0.5)
+	var cinematic_expected_look := cinematic_test_player.global_position + Vector3(0.10, 1.18, 0.0) + Vector3.RIGHT * 22.0
 	var cinematic_expected_forward := (cinematic_expected_look - cinematic_expected_position).normalized()
 	var cinematic_distance_before := cinematic_before_position.distance_to(cinematic_expected_position)
 	game.call("_update_cinematic_camera", 1.0 / 60.0)
@@ -529,8 +529,8 @@ func _run_chapter_flow_test() -> void:
 	var cinematic_distance_after := cinematic_after_position.distance_to(cinematic_expected_position)
 	var cinematic_angle_before := cinematic_before_forward.angle_to(cinematic_expected_forward)
 	var cinematic_angle_after := cinematic_after_forward.angle_to(cinematic_expected_forward)
-	if cinematic_after_position.distance_to(cinematic_before_position) <= 0.01 or cinematic_distance_after > 0.01 or cinematic_angle_after >= cinematic_angle_before or cinematic_angle_after <= 0.002 or absf(cinematic_test_camera.fov - 60.0) > 0.01:
-		push_error("STABLE_CAMERA_TEST_FAILED: follow position must have no spring lag and view direction must settle smoothly; pos_before=%.3f pos_after=%.3f angle_before=%.3f angle_after=%.3f fov=%.1f" % [
+	if cinematic_after_position.distance_to(cinematic_before_position) <= 0.01 or cinematic_distance_after > 0.01 or cinematic_angle_after > 0.002 or absf(cinematic_test_camera.fov - 56.0) > 0.01:
+		push_error("STABLE_CAMERA_TEST_FAILED: no spring lag, immediate manual view lock and 56-degree comfort FOV required; pos_before=%.3f pos_after=%.3f angle_before=%.3f angle_after=%.3f fov=%.1f" % [
 			cinematic_distance_before, cinematic_distance_after, cinematic_angle_before, cinematic_angle_after, cinematic_test_camera.fov
 		])
 		quit(1)
@@ -542,7 +542,7 @@ func _run_chapter_flow_test() -> void:
 	game.set("camera_pitch", cinematic_saved_camera_pitch)
 	game.set("autopilot_camera_aim_active", cinematic_saved_aim_active)
 	game.set("autopilot_enabled", cinematic_saved_auto)
-	print("STABLE_CAMERA_TEST_OK: zero spring follow lag, eased world-up rotation, slower pan sensitivity and 60-degree FOV")
+	print("STABLE_CAMERA_TEST_OK: zero spring follow lag, immediate manual view lock, slower pan sensitivity and 56-degree comfort FOV")
 
 	# Verify the bundled Taiwan Traditional Chinese glyph subset and HUD theme.
 	var ui_font_file := load("res://assets/fonts/NotoSansTC-Regular.ttf") as FontFile
@@ -662,6 +662,22 @@ func _run_chapter_flow_test() -> void:
 		push_error("INFECTED_VARIANT_TEST_FAILED: unique visual identity mark is missing")
 		quit(1)
 		return
+	if not bool(ai_test_enemy.get("rigged_model_active")):
+		push_error("INFECTED_RIGGED_MODEL_TEST_FAILED: runtime enemy did not use imported skinned zombie")
+		quit(1)
+		return
+	var rigged_skeleton := ai_test_enemy.find_child("Skeleton3D", true, false) as Skeleton3D
+	var rigged_animation := ai_test_enemy.get("rigged_animation_player") as AnimationPlayer
+	if not is_instance_valid(rigged_skeleton) or rigged_skeleton.get_bone_count() < 50 or not is_instance_valid(rigged_animation):
+		push_error("INFECTED_RIGGED_MODEL_TEST_FAILED: imported enemy skeleton or AnimationPlayer is missing")
+		quit(1)
+		return
+	for required_clip in ["Idle", "Walk", "Run", "Attack", "Bite", "Hit", "Death"]:
+		if not rigged_animation.has_animation(required_clip):
+			push_error("INFECTED_RIGGED_MODEL_TEST_FAILED: missing animation clip %s" % required_clip)
+			quit(1)
+			return
+	print("INFECTED_RIGGED_MODEL_TEST_OK: skinned zombie is active in gameplay with 50+ bones and authored movement/combat/death clips")
 	var runner_death_profile: Dictionary
 	var shambler_death_profile: Dictionary
 	var brute_death_profile: Dictionary
@@ -683,8 +699,12 @@ func _run_chapter_flow_test() -> void:
 	ai_test_enemy.set("health", maxi(20, ai_original_health))
 	ai_test_enemy.call("take_hit", 1, false)
 	var live_visual_root := ai_test_enemy.get("visual_root") as Node3D
-	if not is_instance_valid(live_visual_root) or live_visual_root.rotation.is_equal_approx(Vector3.ZERO) or not is_instance_valid(ai_test_enemy.get("hit_reaction_tween")):
-		push_error("INFECTED_HIT_REACTION_TEST_FAILED: hit did not trigger a visible body reaction")
+	var rigged_hit_animation := ai_test_enemy.get("rigged_animation_player") as AnimationPlayer
+	var rigged_hit_reaction_ok := not bool(ai_test_enemy.get("rigged_model_active")) or (
+		is_instance_valid(rigged_hit_animation) and String(ai_test_enemy.get("active_rigged_animation")) == "Hit"
+	)
+	if not is_instance_valid(live_visual_root) or live_visual_root.rotation.is_equal_approx(Vector3.ZERO) or not is_instance_valid(ai_test_enemy.get("hit_reaction_tween")) or not rigged_hit_reaction_ok:
+		push_error("INFECTED_HIT_REACTION_TEST_FAILED: hit did not trigger body recoil and rigged Hit animation")
 		quit(1)
 		return
 	ai_test_enemy.set("health", ai_original_health)
@@ -1388,8 +1408,8 @@ func _run_chapter_flow_test() -> void:
 	var camera := game.get("camera") as Camera3D
 	var infected_list := get_nodes_in_group("infected")
 	# Rebuild the standard third-person camera pose after the movement test.
-	camera.global_position = player.global_position + Vector3(0.58, 2.35, 5.45)
-	camera.look_at(player.global_position + Vector3(0.16, 1.20, -20.0), Vector3.UP)
+	camera.global_position = player.global_position + Vector3(0.36, 2.42, 6.65)
+	camera.look_at(player.global_position + Vector3(0.10, 1.18, -22.0), Vector3.UP)
 	camera.current = true
 	await process_frame
 	# Confirm a pistol shot consumes one round and deals one precise 6-point hit.

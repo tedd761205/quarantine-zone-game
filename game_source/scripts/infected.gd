@@ -19,6 +19,10 @@ var walk_phase: float = 0.0
 var is_dying: bool = false
 var body_material: StandardMaterial3D
 var visual_root: Node3D
+var rigged_model_instance: Node3D
+var rigged_animation_player: AnimationPlayer
+var rigged_model_active: bool = false
+var active_rigged_animation: String = ""
 var head_pivot: Node3D
 var left_arm: Node3D
 var right_arm: Node3D
@@ -67,6 +71,7 @@ var headshot_callout_timers: Array[float] = []
 var attack_animation_timer: float = 0.0
 var base_body_color: Color = Color(0.43, 0.58, 0.47)
 var attack_damage: int = 10
+const RIGGED_ZOMBIE_MODEL_PATH := "res://assets/enemies/zombie-walker.glb"
 
 func _ready() -> void:
 	add_to_group("infected")
@@ -154,6 +159,82 @@ func _build_infected_model() -> void:
 	visual_root.name = "InfectedVisual"
 	add_child(visual_root)
 
+	if not _try_build_rigged_infected_model():
+		_build_procedural_infected_model()
+	else:
+		_build_rigged_variant_identity()
+
+	attack_warning_label = Label3D.new()
+	attack_warning_label.name = "AttackWarning"
+	attack_warning_label.text = "!!" if variant == "brute" else "!"
+	attack_warning_label.font_size = 104
+	attack_warning_label.pixel_size = 0.005
+	attack_warning_label.outline_size = 10
+	attack_warning_label.modulate = Color(1.0, 0.30, 0.08, 0.0)
+	attack_warning_label.position = Vector3(0.0, 2.72, 0.0)
+	attack_warning_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	attack_warning_label.visible = false
+	visual_root.add_child(attack_warning_label)
+
+	if is_elite_commander:
+		var elite_material := _make_material(Color(0.43, 0.29, 0.13), 0.72, Color(0.30, 0.12, 0.025))
+		var elite_head_anchor: Node3D = head_pivot if is_instance_valid(head_pivot) else rigged_model_instance
+		if is_instance_valid(elite_head_anchor):
+			var elite_crown_position := Vector3(0.0, 0.29, -0.15) if is_instance_valid(head_pivot) else Vector3(0.0, 1.78, -0.12)
+			_add_box(elite_head_anchor, Vector3(0.34, 0.055, 0.045), elite_crown_position, elite_material)
+		var badge := _add_box(visual_root, Vector3(0.20, 0.22, 0.05), Vector3(0.0, 1.20, -torso_radius - 0.055), elite_material)
+		badge.name = "EliteBadge"
+		elite_badge_label = Label3D.new()
+		elite_badge_label.name = "EliteBadgeLabel"
+		elite_badge_label.text = "Ω" if boss_archetype == "omega" else ("BOSS" if is_boss else "ELITE")
+		elite_badge_label.font_size = 58 if boss_archetype == "omega" else (46 if is_boss else 42)
+		elite_badge_label.pixel_size = 0.0045
+		elite_badge_label.outline_size = 8
+		elite_badge_label.modulate = Color(0.88, 0.67, 0.32, 1.0)
+		elite_badge_label.position = Vector3(0.0, 3.08, 0.0)
+		elite_badge_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		visual_root.add_child(elite_badge_label)
+		if boss_archetype != "omega":
+			rally_warning_label = Label3D.new()
+			rally_warning_label.name = "RallyWarning"
+			rally_warning_label.text = "召集！"
+			rally_warning_label.font_size = 74
+			rally_warning_label.pixel_size = 0.005
+			rally_warning_label.outline_size = 10
+			rally_warning_label.modulate = Color(1.0, 0.38, 0.10, 0.0)
+			rally_warning_label.position = Vector3(0.0, 3.62, 0.0)
+			rally_warning_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			rally_warning_label.visible = false
+			visual_root.add_child(rally_warning_label)
+
+	if is_boss:
+		boss_slam_warning_ring = MeshInstance3D.new()
+		boss_slam_warning_ring.name = "BossSlamWarningRing"
+		var ring_mesh := CylinderMesh.new()
+		ring_mesh.top_radius = 3.55
+		ring_mesh.bottom_radius = 3.55
+		ring_mesh.height = 0.035
+		ring_mesh.radial_segments = 48
+		boss_slam_warning_ring.mesh = ring_mesh
+		var ring_material := StandardMaterial3D.new()
+		ring_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		ring_material.albedo_color = Color(1.0, 0.13, 0.035, 0.25)
+		ring_material.emission_enabled = true
+		ring_material.emission = Color(1.0, 0.10, 0.02) * 0.48
+		ring_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		boss_slam_warning_ring.material_override = ring_material
+		boss_slam_warning_ring.position = Vector3(0.0, 0.045, 0.0)
+		boss_slam_warning_ring.visible = false
+		add_child(boss_slam_warning_ring)
+
+		if boss_archetype == "omega":
+			boss_acid_warning = _create_ground_hazard_disc("OmegaAcidWarning", 2.35, Color(0.18, 1.0, 0.46, 0.34), Color(0.12, 1.0, 0.38) * 0.62)
+			boss_acid_pool = _create_ground_hazard_disc("OmegaAcidPool", 2.20, Color(0.10, 0.84, 0.42, 0.45), Color(0.08, 0.95, 0.38) * 0.72)
+			boss_acid_warning.visible = false
+			boss_acid_pool.visible = false
+
+
+func _build_procedural_infected_model() -> void:
 	# Grounded survival-horror proportions: adult-sized bodies, smaller heads,
 	# worn clothing, desaturated skin and restrained facial details.
 	var skin_color := Color(0.34, 0.40, 0.34)
@@ -308,71 +389,105 @@ func _build_infected_model() -> void:
 	var chest_mark := _add_box(visual_root, Vector3(0.12, 0.10, 0.025), Vector3(0.0, 1.28, -torso_radius - 0.035), warning_accent)
 	chest_mark.name = "InfectedClassMark"
 
-	attack_warning_label = Label3D.new()
-	attack_warning_label.name = "AttackWarning"
-	attack_warning_label.text = "!!" if variant == "brute" else "!"
-	attack_warning_label.font_size = 104
-	attack_warning_label.pixel_size = 0.005
-	attack_warning_label.outline_size = 10
-	attack_warning_label.modulate = Color(1.0, 0.30, 0.08, 0.0)
-	attack_warning_label.position = Vector3(0.0, 2.72, 0.0)
-	attack_warning_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	attack_warning_label.visible = false
-	visual_root.add_child(attack_warning_label)
 
-	if is_elite_commander:
-		var elite_material := _make_material(Color(0.43, 0.29, 0.13), 0.72, Color(0.30, 0.12, 0.025))
-		_add_box(head_pivot, Vector3(0.34, 0.055, 0.045), Vector3(0.0, 0.29, -0.15), elite_material)
-		var badge := _add_box(visual_root, Vector3(0.20, 0.22, 0.05), Vector3(0.0, 1.20, -torso_radius - 0.055), elite_material)
-		badge.name = "EliteBadge"
-		elite_badge_label = Label3D.new()
-		elite_badge_label.name = "EliteBadgeLabel"
-		elite_badge_label.text = "Ω" if boss_archetype == "omega" else ("BOSS" if is_boss else "ELITE")
-		elite_badge_label.font_size = 58 if boss_archetype == "omega" else (46 if is_boss else 42)
-		elite_badge_label.pixel_size = 0.0045
-		elite_badge_label.outline_size = 8
-		elite_badge_label.modulate = Color(0.88, 0.67, 0.32, 1.0)
-		elite_badge_label.position = Vector3(0.0, 3.08, 0.0)
-		elite_badge_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		visual_root.add_child(elite_badge_label)
-		if boss_archetype != "omega":
-			rally_warning_label = Label3D.new()
-			rally_warning_label.name = "RallyWarning"
-			rally_warning_label.text = "召集！"
-			rally_warning_label.font_size = 74
-			rally_warning_label.pixel_size = 0.005
-			rally_warning_label.outline_size = 10
-			rally_warning_label.modulate = Color(1.0, 0.38, 0.10, 0.0)
-			rally_warning_label.position = Vector3(0.0, 3.62, 0.0)
-			rally_warning_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			rally_warning_label.visible = false
-			visual_root.add_child(rally_warning_label)
+func _try_build_rigged_infected_model() -> bool:
+	if not ResourceLoader.exists(RIGGED_ZOMBIE_MODEL_PATH):
+		return false
+	var model_scene := load(RIGGED_ZOMBIE_MODEL_PATH) as PackedScene
+	if model_scene == null:
+		push_warning("RIGGED_INFECTED_MODEL_UNAVAILABLE: using the procedural fallback")
+		return false
+	var instance := model_scene.instantiate() as Node3D
+	if instance == null:
+		push_warning("RIGGED_INFECTED_MODEL_INVALID: using the procedural fallback")
+		return false
 
-	if is_boss:
-		boss_slam_warning_ring = MeshInstance3D.new()
-		boss_slam_warning_ring.name = "BossSlamWarningRing"
-		var ring_mesh := CylinderMesh.new()
-		ring_mesh.top_radius = 3.55
-		ring_mesh.bottom_radius = 3.55
-		ring_mesh.height = 0.035
-		ring_mesh.radial_segments = 48
-		boss_slam_warning_ring.mesh = ring_mesh
-		var ring_material := StandardMaterial3D.new()
-		ring_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		ring_material.albedo_color = Color(1.0, 0.13, 0.035, 0.25)
-		ring_material.emission_enabled = true
-		ring_material.emission = Color(1.0, 0.10, 0.02) * 0.48
-		ring_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		boss_slam_warning_ring.material_override = ring_material
-		boss_slam_warning_ring.position = Vector3(0.0, 0.045, 0.0)
-		boss_slam_warning_ring.visible = false
-		add_child(boss_slam_warning_ring)
+	instance.name = "RiggedZombieWalker"
+	instance.rotation.y = PI
+	var model_scale := 1.08 if variant == "brute" else (0.96 if variant == "runner" else 1.0)
+	instance.scale = Vector3.ONE * model_scale
+	visual_root.add_child(instance)
+	rigged_model_instance = instance
+	rigged_animation_player = instance.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if not is_instance_valid(rigged_animation_player):
+		instance.queue_free()
+		rigged_model_instance = null
+		return false
 
-		if boss_archetype == "omega":
-			boss_acid_warning = _create_ground_hazard_disc("OmegaAcidWarning", 2.35, Color(0.18, 1.0, 0.46, 0.34), Color(0.12, 1.0, 0.38) * 0.62)
-			boss_acid_pool = _create_ground_hazard_disc("OmegaAcidPool", 2.20, Color(0.10, 0.84, 0.42, 0.45), Color(0.08, 0.95, 0.38) * 0.72)
-			boss_acid_warning.visible = false
-			boss_acid_pool.visible = false
+	var model_tint := Color(0.82, 0.90, 0.82)
+	if variant == "runner":
+		model_tint = Color(0.92, 0.84, 0.72)
+	elif variant == "brute":
+		model_tint = Color(0.80, 0.86, 0.84)
+	if boss_archetype == "omega":
+		model_tint = Color(0.74, 0.90, 0.92)
+	var imported_meshes := instance.find_children("*", "MeshInstance3D", true, false)
+	for mesh_node in imported_meshes:
+		var mesh_instance := mesh_node as MeshInstance3D
+		if not is_instance_valid(mesh_instance) or mesh_instance.mesh == null:
+			continue
+		mesh_instance.lod_bias = 1000000.0
+		for surface_index in range(mesh_instance.mesh.get_surface_count()):
+			var source_material := mesh_instance.get_active_material(surface_index)
+			if source_material is StandardMaterial3D:
+				var tinted_material := (source_material as StandardMaterial3D).duplicate() as StandardMaterial3D
+				var original_color := tinted_material.albedo_color
+				tinted_material.albedo_color = Color(
+					original_color.r * model_tint.r,
+					original_color.g * model_tint.g,
+					original_color.b * model_tint.b,
+					original_color.a
+				)
+				mesh_instance.set_surface_override_material(surface_index, tinted_material)
+
+	for animation_name in ["Idle", "Walk", "Run"]:
+		if rigged_animation_player.has_animation(animation_name):
+			rigged_animation_player.get_animation(animation_name).loop_mode = Animation.LOOP_LINEAR
+	rigged_model_active = true
+	active_rigged_animation = ""
+	_play_rigged_animation("Idle")
+	return true
+
+
+func _build_rigged_variant_identity() -> void:
+	var class_color := Color(0.43, 0.28, 0.16)
+	if variant == "runner":
+		class_color = Color(0.58, 0.29, 0.14)
+	elif variant == "brute":
+		class_color = Color(0.18, 0.23, 0.21)
+	elif boss_archetype == "omega":
+		class_color = Color(0.12, 0.40, 0.36)
+	var patch_material := _make_material(class_color, 0.90)
+	var seam_material := _make_material(class_color.darkened(0.42), 0.96)
+	variant_mark = _add_box(visual_root, Vector3(0.16, 0.12, 0.035), Vector3(0.10, 1.22, -0.31), patch_material)
+	variant_mark.name = "VariantIdentity"
+
+	if variant == "runner":
+		var armband := _add_box(visual_root, Vector3(0.32, 0.095, 0.22), Vector3(-0.29, 1.40, 0.015), patch_material)
+		armband.name = "RunnerWornArmBand"
+	elif variant == "brute":
+		for side in [-1.0, 1.0]:
+			var guard := _add_sphere(visual_root, Vector3(side * 0.39, 1.43, 0.02), Vector3(0.25, 0.16, 0.27), seam_material)
+			guard.name = "BruteWornShoulderGuard"
+	else:
+		var torn_panel := _add_box(visual_root, Vector3(0.20, 0.27, 0.025), Vector3(0.22, 0.93, -0.29), seam_material)
+		torn_panel.name = "ShamblerTornUniform"
+
+	if boss_archetype == "omega":
+		var ring := _add_sphere(visual_root, Vector3(0.0, 1.14, -0.32), Vector3(0.30, 0.34, 0.045), seam_material)
+		ring.name = "OmegaContainmentRing"
+		var core_material := _make_material(Color(0.07, 0.34, 0.31), 0.38, Color(0.06, 0.34, 0.28))
+		var core := _add_sphere(visual_root, Vector3(0.0, 1.14, -0.36), Vector3(0.17, 0.22, 0.035), core_material)
+		core.name = "OmegaCore"
+
+
+func _play_rigged_animation(animation_name: String) -> void:
+	if not rigged_model_active or not is_instance_valid(rigged_animation_player):
+		return
+	if not rigged_animation_player.has_animation(animation_name) or active_rigged_animation == animation_name:
+		return
+	rigged_animation_player.play(animation_name, 0.12)
+	active_rigged_animation = animation_name
 
 
 func _create_ground_hazard_disc(node_name: String, radius: float, tint: Color, glow: Color) -> MeshInstance3D:
@@ -719,6 +834,9 @@ func _play_attack_animation() -> void:
 		attack_visual_tween.kill()
 	attack_animation_active = true
 	attack_animation_timer = 0.82 if variant == "brute" else (0.29 if variant == "runner" else 0.50)
+	if rigged_model_active:
+		_play_rigged_animation("Bite" if variant == "shambler" else "Attack")
+		return
 	attack_visual_tween = create_tween()
 	if variant == "brute":
 		attack_visual_tween.tween_property(right_arm, "rotation:x", -1.32, 0.38)
@@ -881,6 +999,18 @@ func _animate_infected(delta: float) -> void:
 	if not is_instance_valid(visual_root):
 		return
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
+	if rigged_model_active:
+		var desired_animation := "Idle"
+		if stagger_timer > 0.0:
+			desired_animation = "Hit"
+		elif attack_animation_active:
+			desired_animation = "Bite" if variant == "shambler" else "Attack"
+		elif horizontal_speed > 1.80:
+			desired_animation = "Run"
+		elif horizontal_speed > 0.12:
+			desired_animation = "Walk"
+		_play_rigged_animation(desired_animation)
+		return
 	if horizontal_speed > 0.12:
 		walk_phase += delta * (10.0 if variant == "runner" else 6.0)
 	var stride := sin(walk_phase) * minf(0.58, horizontal_speed * 0.32)
@@ -910,6 +1040,8 @@ func _get_hit_reaction_profile(headshot: bool = false) -> Dictionary:
 		_:
 			reaction_rotation = Vector3(0.02, 0.0, -0.19)
 			reaction_scale = Vector3(1.04, 0.94, 1.04)
+	if rigged_model_active:
+		reaction_scale = Vector3.ONE
 	if headshot:
 		reaction_rotation *= 1.45
 		reaction_scale *= Vector3(1.02, 0.96, 1.02)
@@ -919,6 +1051,8 @@ func _get_hit_reaction_profile(headshot: bool = false) -> Dictionary:
 func _play_hit_reaction(headshot: bool) -> void:
 	if not is_instance_valid(visual_root):
 		return
+	if rigged_model_active:
+		_play_rigged_animation("Hit")
 	if is_instance_valid(hit_reaction_tween):
 		hit_reaction_tween.kill()
 	var profile := _get_hit_reaction_profile(headshot)
@@ -1029,6 +1163,8 @@ func _die() -> void:
 		attack_visual_tween.kill()
 	attack_animation_active = false
 	attack_animation_timer = 0.0
+	if rigged_model_active:
+		_play_rigged_animation("Death")
 	_browser_diagnostic_checkpoint("infected.die:before_game_manager_callback")
 	if game_manager and game_manager.has_method("on_infected_killed"):
 		game_manager.call("on_infected_killed", self)
@@ -1045,12 +1181,13 @@ func _die() -> void:
 		death_tween.tween_property(visual_root, "rotation", profile["rotation"], fall_duration).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 		death_tween.tween_property(visual_root, "position", profile["position"], fall_duration)
 		death_tween.tween_property(visual_root, "scale", profile["scale"], fall_duration)
-		if variant == "brute":
-			death_tween.tween_property(left_arm, "rotation:z", 0.62, fall_duration * 0.72)
-			death_tween.tween_property(right_arm, "rotation:z", -0.62, fall_duration * 0.72)
-		else:
-			death_tween.tween_property(left_arm, "rotation:x", -1.0, fall_duration * 0.72)
-			death_tween.tween_property(right_arm, "rotation:x", -1.0, fall_duration * 0.72)
+		if is_instance_valid(left_arm) and is_instance_valid(right_arm):
+			if variant == "brute":
+				death_tween.tween_property(left_arm, "rotation:z", 0.62, fall_duration * 0.72)
+				death_tween.tween_property(right_arm, "rotation:z", -0.62, fall_duration * 0.72)
+			else:
+				death_tween.tween_property(left_arm, "rotation:x", -1.0, fall_duration * 0.72)
+				death_tween.tween_property(right_arm, "rotation:x", -1.0, fall_duration * 0.72)
 		death_cleanup_timer = fall_duration + 0.35
 		set_process(true)
 		_browser_diagnostic_checkpoint("infected.die:death_cleanup_timer_started")
