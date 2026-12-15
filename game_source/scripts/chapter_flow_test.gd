@@ -281,6 +281,9 @@ func _run_chapter_flow_test() -> void:
 	var saved_browser_glow := browser_environment.glow_enabled if is_instance_valid(browser_environment) else false
 	var saved_browser_fog := browser_environment.fog_enabled if is_instance_valid(browser_environment) else false
 	var saved_browser_ambient := browser_environment.ambient_light_energy if is_instance_valid(browser_environment) else 1.0
+	var browser_viewport := game.get_viewport()
+	var saved_browser_render_mode := browser_viewport.scaling_3d_mode
+	var saved_browser_render_scale := browser_viewport.scaling_3d_scale
 	var saved_browser_max_fps := Engine.max_fps
 	var saved_browser_sun_shadows: Array[bool] = []
 	for sun_node in browser_sun_nodes:
@@ -306,18 +309,18 @@ func _run_chapter_flow_test() -> void:
 	var browser_sun_shadows_off := not browser_sun_nodes.is_empty()
 	for sun_node in browser_sun_nodes:
 		browser_sun_shadows_off = browser_sun_shadows_off and not sun_node.shadow_enabled
-	var expected_browser_lights := mini(2, browser_light_nodes.size())
-	var browser_profile_valid := is_instance_valid(browser_environment) and browser_environment.glow_enabled and browser_environment.fog_enabled and Engine.max_fps == 60 and visible_browser_lights == expected_browser_lights and browser_sun_shadows_off and visible_browser_details > 0 and visible_browser_details < browser_detail_nodes.size()
+	var expected_browser_lights := mini(1, browser_light_nodes.size())
+	var browser_profile_valid := is_instance_valid(browser_environment) and not browser_environment.glow_enabled and browser_environment.fog_enabled and Engine.max_fps == 60 and visible_browser_lights == expected_browser_lights and is_equal_approx(browser_viewport.scaling_3d_scale, 0.88) and browser_sun_shadows_off and visible_browser_details > 0 and visible_browser_details < browser_detail_nodes.size()
 	if not browser_profile_valid:
-		push_error("BROWSER_RENDER_PROFILE_TEST_FAILED: env=%s glow_on=%s fog_on=%s max_fps=%d point_lights=%d/%d expected=%d details=%d/%d suns=%d shadows_off=%s" % [
+		push_error("BROWSER_RENDER_PROFILE_TEST_FAILED: env=%s glow_on=%s fog_on=%s scale=%.2f max_fps=%d point_lights=%d/%d expected=%d details=%d/%d suns=%d shadows_off=%s" % [
 			str(is_instance_valid(browser_environment)),
 			str(is_instance_valid(browser_environment) and browser_environment.glow_enabled),
 			str(is_instance_valid(browser_environment) and browser_environment.fog_enabled),
-			Engine.max_fps, visible_browser_lights, browser_light_nodes.size(), expected_browser_lights, visible_browser_details, browser_detail_nodes.size(), browser_sun_nodes.size(), str(browser_sun_shadows_off)
+			browser_viewport.scaling_3d_scale, Engine.max_fps, visible_browser_lights, browser_light_nodes.size(), expected_browser_lights, visible_browser_details, browser_detail_nodes.size(), browser_sun_nodes.size(), str(browser_sun_shadows_off)
 		])
 		quit(1)
 		return
-	print("BROWSER_RENDER_PROFILE_TEST_OK: fog/glow enabled; expensive directional shadows disabled; nearest local lights=%d; nearby props visible=%d/%d; 60 FPS cap" % [visible_browser_lights, visible_browser_details, browser_detail_nodes.size()])
+	print("BROWSER_RENDER_PROFILE_TEST_OK: glow disabled, fog retained, 3D scale=%.2f; directional shadows disabled; nearest local lights=%d; nearby props visible=%d/%d; 60 FPS cap" % [browser_viewport.scaling_3d_scale, visible_browser_lights, visible_browser_details, browser_detail_nodes.size()])
 
 	var browser_player := game.get("player") as Node
 	if not bool(browser_player.call("_is_browser_runtime")):
@@ -335,6 +338,8 @@ func _run_chapter_flow_test() -> void:
 		(browser_light_nodes[index] as OmniLight3D).visible = saved_browser_light_visibility[index]
 	for index in range(browser_detail_nodes.size()):
 		(browser_detail_nodes[index] as Node3D).visible = saved_browser_detail_visibility[index]
+	browser_viewport.scaling_3d_mode = saved_browser_render_mode
+	browser_viewport.scaling_3d_scale = saved_browser_render_scale
 	Engine.max_fps = saved_browser_max_fps
 	set_meta("quarantine_force_browser_profile", false)
 
