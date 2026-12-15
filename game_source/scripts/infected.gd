@@ -46,6 +46,9 @@ var base_move_speed: float = 0.0
 var base_attack_damage: int = 0
 var pack_slot_index: int = 0
 var pack_slot_total: int = 1
+var pack_separation_refresh_timer: float = 0.0
+var cached_pack_separation_vector: Vector3 = Vector3.ZERO
+const PACK_SEPARATION_REFRESH_INTERVAL := 0.12
 var variant_mark: MeshInstance3D
 var elite_badge_label: Label3D
 var rally_warning_label: Label3D
@@ -78,6 +81,8 @@ func _ready() -> void:
 	var pack_members := get_tree().get_nodes_in_group("infected")
 	pack_slot_index = maxi(0, pack_members.size() - 1)
 	pack_slot_total = maxi(1, pack_members.size())
+	# Stagger initial refreshes to avoid a crowd-query spike on one physics frame.
+	pack_separation_refresh_timer = randf_range(0.0, PACK_SEPARATION_REFRESH_INTERVAL)
 	for member in pack_members:
 		member.set("pack_slot_total", pack_slot_total)
 	_apply_variant()
@@ -657,8 +662,12 @@ func _get_pack_slot_target() -> Vector3:
 	var ring_offset := Vector3(cos(slot_angle), 0.0, sin(slot_angle)) * 1.22
 	return player.global_position + ring_offset
 
-func _get_pack_separation_vector() -> Vector3:
-	var separation := Vector3.ZERO
+func _get_pack_separation_vector(delta: float) -> Vector3:
+	pack_separation_refresh_timer -= delta
+	if pack_separation_refresh_timer > 0.0:
+		return cached_pack_separation_vector
+	pack_separation_refresh_timer = PACK_SEPARATION_REFRESH_INTERVAL
+	cached_pack_separation_vector = Vector3.ZERO
 	for candidate in get_tree().get_nodes_in_group("infected"):
 		var other := candidate as CharacterBody3D
 		if not is_instance_valid(other) or other == self or bool(other.get("is_dying")):
@@ -667,8 +676,8 @@ func _get_pack_separation_vector() -> Vector3:
 		offset.y = 0.0
 		var distance := offset.length()
 		if distance > 0.01 and distance < 1.12:
-			separation += offset.normalized() * ((1.12 - distance) / 1.12)
-	return separation
+			cached_pack_separation_vector += offset.normalized() * ((1.12 - distance) / 1.12)
+	return cached_pack_separation_vector
 
 func _can_start_group_attack() -> bool:
 	for candidate in get_tree().get_nodes_in_group("infected"):
@@ -975,7 +984,7 @@ func _physics_process(delta: float) -> void:
 		# Each infected claims a different point around the player instead of
 		# following the same straight line. Nearby bodies gently push apart.
 		var approach_direction := to_pack_slot.normalized()
-		var separation := _get_pack_separation_vector()
+		var separation := _get_pack_separation_vector(delta)
 		if separation.length_squared() > 0.0001:
 			approach_direction = (approach_direction + separation * 1.15).normalized()
 		velocity.x = approach_direction.x * current_move_speed

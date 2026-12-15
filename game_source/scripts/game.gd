@@ -28,10 +28,11 @@ const TELEMETRY_ENDPOINT := "https://br-floral-sky-bi7zhi5x-qztelemetry.compute.
 const TELEMETRY_PUBLIC_KEY := "qz-telemetry-public-ingest-v1"
 const TELEMETRY_BATCH_SIZE := 80
 const TELEMETRY_QUEUE_LIMIT := 400
-const BROWSER_DETAIL_REFRESH_INTERVAL := 0.18
-const BROWSER_DETAIL_VISIBLE_RADIUS := 14.0
-const BROWSER_LIGHT_REFRESH_INTERVAL := 0.35
-const BROWSER_MAX_ACTIVE_POINT_LIGHTS := 2
+const BROWSER_DETAIL_REFRESH_INTERVAL := 0.30
+const BROWSER_DETAIL_VISIBLE_RADIUS := 12.0
+const BROWSER_LIGHT_REFRESH_INTERVAL := 0.55
+const BROWSER_MAX_ACTIVE_POINT_LIGHTS := 1
+const BROWSER_3D_RENDER_SCALE := 0.88
 const BROWSER_IMPORTED_ENVIRONMENT_MODELS := [
 	"AbandonedHospitalGurney",
 	"DetailedMedicalCart",
@@ -163,9 +164,9 @@ func _apply_browser_render_profile() -> void:
 			sun_light = child as DirectionalLight3D
 	if is_instance_valid(world_environment) and is_instance_valid(world_environment.environment):
 		var environment := world_environment.environment
-		environment.glow_enabled = true
-		environment.glow_intensity = 0.17
-		environment.glow_bloom = 0.020
+		environment.glow_enabled = false
+		environment.glow_intensity = 0.0
+		environment.glow_bloom = 0.0
 		environment.fog_enabled = true
 		environment.ambient_light_energy = minf(environment.ambient_light_energy, 1.0)
 	if is_instance_valid(sun_light):
@@ -174,10 +175,14 @@ func _apply_browser_render_profile() -> void:
 		# textured surfaces and fog; use a stable shadow-free Web profile.
 		sun_light.shadow_enabled = false
 	Engine.max_fps = 60
+	var browser_viewport := get_viewport()
+	browser_viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	browser_viewport.scaling_3d_scale = BROWSER_3D_RENDER_SCALE
 	_cache_browser_detail_nodes()
 	var active_lights := _update_browser_light_budget(0.0, true)
 	var visible_details := _update_browser_detail_visibility(0.0, true)
-	print("[BROWSER_RENDER_PROFILE] glow=true fog=true directional_shadows=false point_lights=%d details_visible=%d/%d max_fps=60" % [
+	print("[BROWSER_RENDER_PROFILE] glow=false fog=true scale=%.2f directional_shadows=false point_lights=%d details_visible=%d/%d max_fps=60" % [
+		BROWSER_3D_RENDER_SCALE,
 		active_lights, visible_details, get_tree().get_nodes_in_group("environment_detail").size()
 	])
 

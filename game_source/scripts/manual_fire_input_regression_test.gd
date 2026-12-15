@@ -4,7 +4,8 @@ func _initialize() -> void:
 	var game_source := FileAccess.get_file_as_string("res://scripts/game.gd")
 	var player_source := FileAccess.get_file_as_string("res://scripts/player.gd")
 	var hud_source := FileAccess.get_file_as_string("res://scripts/mobile_hud.gd")
-	if game_source.is_empty() or player_source.is_empty() or hud_source.is_empty():
+	var infected_source := FileAccess.get_file_as_string("res://scripts/infected.gd")
+	if game_source.is_empty() or player_source.is_empty() or hud_source.is_empty() or infected_source.is_empty():
 		push_error("MANUAL_FIRE_INPUT_TEST_FAILED: required scripts could not be read")
 		quit(1)
 		return
@@ -31,7 +32,10 @@ func _initialize() -> void:
 		"AUTO character turn rate is calmer while manual turn rate remains unchanged": 'var turn_rate := 6.5 if is_sprinting else 9.0' in player_source and 'turn_rate = 3.2 if is_sprinting else 4.0' in player_source and 'turn_rate = 6.0 if autopilot_turning_mode else 11.0' in player_source,
 		"telemetry session starts in normal play": game_source.find("_setup_remote_telemetry()\n\t_telemetry_start_session()") >= 0,
 		"AUTO does not replace the existing telemetry session": 'if telemetry_session_id.is_empty():\n\t\t_telemetry_start_session()' in game_source,
-		"telemetry sends while AUTO is off": 'if not telemetry_enabled:\n\t\treturn\n\tvar now_usec' in game_source
+		"telemetry sends while AUTO is off": 'if not telemetry_enabled:\n\t\treturn\n\tvar now_usec' in game_source,
+		"browser profile reduces GPU-heavy glow and render resolution": 'const BROWSER_3D_RENDER_SCALE := 0.88' in game_source and 'environment.glow_enabled = false' in game_source and 'browser_viewport.scaling_3d_scale = BROWSER_3D_RENDER_SCALE' in game_source,
+		"browser scene uses a smaller detail and local-light budget": 'const BROWSER_DETAIL_VISIBLE_RADIUS := 12.0' in game_source and 'const BROWSER_MAX_ACTIVE_POINT_LIGHTS := 1' in game_source,
+		"infected crowd separation is throttled and cached": 'const PACK_SEPARATION_REFRESH_INTERVAL := 0.12' in infected_source and 'cached_pack_separation_vector' in infected_source and '_get_pack_separation_vector(delta)' in infected_source
 	}
 	for check_name in checks:
 		if not bool(checks[check_name]):
