@@ -182,7 +182,7 @@ func _build_infected_model() -> void:
 		if is_instance_valid(elite_head_anchor):
 			var elite_crown_position := Vector3(0.0, 0.29, -0.15) if is_instance_valid(head_pivot) else Vector3(0.0, 1.78, -0.12)
 			_add_box(elite_head_anchor, Vector3(0.34, 0.055, 0.045), elite_crown_position, elite_material)
-		var badge := _add_box(visual_root, Vector3(0.20, 0.22, 0.05), Vector3(0.0, 1.20, -torso_radius - 0.055), elite_material)
+		var badge := _add_box(visual_root, Vector3(0.20, 0.22, 0.05), Vector3(0.0, 1.20, -0.39), elite_material)
 		badge.name = "EliteBadge"
 		elite_badge_label = Label3D.new()
 		elite_badge_label.name = "EliteBadgeLabel"
