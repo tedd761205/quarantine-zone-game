@@ -453,6 +453,56 @@ func _run_chapter_flow_test() -> void:
 		push_error("PAUSE_TEST_FAILED: player or infected moved while paused")
 		quit(1)
 		return
+
+	var camera_settings_button := hud_control.get_node_or_null("CameraSettingsButton") as Button
+	var camera_settings_panel := hud_control.find_child("CameraComfortSettingsPanel", true, false) as VBoxContainer
+	var camera_distance_slider := hud_control.find_child("CameraDistanceSlider", true, false) as HSlider
+	var camera_sensitivity_slider := hud_control.find_child("CameraSensitivitySlider", true, false) as HSlider
+	var camera_auto_smoothness_slider := hud_control.find_child("CameraAutoSmoothnessSlider", true, false) as HSlider
+	var camera_settings_back := hud_control.find_child("CameraSettingsBackButton", true, false) as Button
+	var camera_settings_reset := hud_control.find_child("CameraSettingsResetButton", true, false) as Button
+	if not is_instance_valid(camera_settings_button) or not is_instance_valid(camera_settings_panel) or not is_instance_valid(camera_distance_slider) or not is_instance_valid(camera_sensitivity_slider) or not is_instance_valid(camera_auto_smoothness_slider) or not is_instance_valid(camera_settings_back) or not is_instance_valid(camera_settings_reset):
+		push_error("CAMERA_COMFORT_UI_TEST_FAILED: pause menu camera settings controls are incomplete")
+		quit(1)
+		return
+	camera_settings_button.emit_signal("pressed")
+	await process_frame
+	var pause_menu_title := hud_control.find_child("PauseMenuTitle", true, false) as Label
+	if not camera_settings_panel.visible or not is_instance_valid(pause_menu_title) or pause_menu_title.text != "防暈模式設定":
+		push_error("CAMERA_COMFORT_UI_TEST_FAILED: settings page did not open from pause menu")
+		quit(1)
+		return
+	var saved_camera_distance := float(game.get("camera_comfort_distance"))
+	var saved_camera_sensitivity := float(game.get("camera_turn_sensitivity"))
+	var saved_camera_smoothness := float(game.get("camera_auto_turn_smoothness"))
+	camera_distance_slider.value = 7.40
+	camera_sensitivity_slider.value = 1.30
+	camera_auto_smoothness_slider.value = 0.35
+	var expected_camera_offset_length := Vector3(0.36, 2.42, 7.40).length()
+	if absf(float(game.get("camera_comfort_distance")) - 7.40) > 0.001 or absf(float(game.get("camera_turn_sensitivity")) - 1.30) > 0.001 or absf(float(game.get("camera_auto_turn_smoothness")) - 0.35) > 0.001 or absf(cinematic_test_camera.global_position.distance_to(pause_player.global_position) - expected_camera_offset_length) > 0.01:
+		push_error("CAMERA_COMFORT_SETTINGS_TEST_FAILED: sliders did not update the live camera settings")
+		quit(1)
+		return
+	var camera_config := ConfigFile.new()
+	if camera_config.load("user://quarantine_camera_settings.cfg") != OK or absf(float(camera_config.get_value("camera", "distance", 0.0)) - 7.40) > 0.001 or absf(float(camera_config.get_value("camera", "turn_sensitivity", 0.0)) - 1.30) > 0.001 or absf(float(camera_config.get_value("camera", "auto_turn_smoothness", 0.0)) - 0.35) > 0.001:
+		push_error("CAMERA_COMFORT_SETTINGS_TEST_FAILED: user settings were not persisted independently")
+		quit(1)
+		return
+	camera_settings_reset.emit_signal("pressed")
+	if absf(float(game.get("camera_comfort_distance")) - 6.65) > 0.001 or absf(float(game.get("camera_turn_sensitivity")) - 1.0) > 0.001 or absf(float(game.get("camera_auto_turn_smoothness")) - 0.70) > 0.001:
+		push_error("CAMERA_COMFORT_SETTINGS_TEST_FAILED: Reset did not restore recommended values")
+		quit(1)
+		return
+	camera_distance_slider.value = saved_camera_distance
+	camera_sensitivity_slider.value = saved_camera_sensitivity
+	camera_auto_smoothness_slider.value = saved_camera_smoothness
+	camera_settings_back.emit_signal("pressed")
+	await process_frame
+	if camera_settings_panel.visible or not pause_overlay.visible:
+		push_error("CAMERA_COMFORT_UI_TEST_FAILED: Back did not return to the pause menu")
+		quit(1)
+		return
+	print("CAMERA_COMFORT_SETTINGS_TEST_OK: pause UI changes live camera, persists values, resets and restores settings while paused")
 	var resume_key := InputEventKey.new()
 	resume_key.keycode = KEY_ESCAPE
 	resume_key.physical_keycode = KEY_ESCAPE

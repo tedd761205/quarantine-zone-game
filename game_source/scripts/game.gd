@@ -8,17 +8,22 @@ const PAUSE_INPUT_SCRIPT = preload("res://scripts/pause_input.gd")
 const AUTOPILOT_DECISION_INTERVAL := 0.10
 const AUTOPILOT_NAV_CAMERA_TURN_RATE := 0.36
 const AUTOPILOT_COMBAT_CAMERA_TURN_RATE := 0.50
-const STABLE_CAMERA_LOOK_RESPONSE := 8.5
 const COMFORT_CAMERA_OFFSET := Vector3(0.36, 2.42, 6.65)
 const COMFORT_CAMERA_LOOK_HEIGHT := 1.18
 const COMFORT_CAMERA_LOOK_DISTANCE := 22.0
 const COMFORT_CAMERA_FOV := 56.0
+const CAMERA_SETTINGS_PATH := "user://quarantine_camera_settings.cfg"
+const DEFAULT_CAMERA_DISTANCE := 6.65
+const DEFAULT_CAMERA_TURN_SENSITIVITY := 1.0
+const DEFAULT_AUTO_TURN_SMOOTHNESS := 0.70
+const MIN_CAMERA_DISTANCE := 5.5
+const MAX_CAMERA_DISTANCE := 9.0
 const AUTOPILOT_NAV_CONTINUITY_WEIGHT := 0.75
 const AUTOPILOT_WING_DIVIDER_Z := 1.35
 const AUTOPILOT_TARGET_LOS_GRACE := 0.65
 const AUTOPILOT_TARGET_MIN_LOCK := 1.35
 const AUTOPILOT_TRACE_LIMIT := 500
-const GAME_BUILD_ID := "qz-four-chapter-campaign-comfort-stable-v3"
+const GAME_BUILD_ID := "qz-four-chapter-campaign-camera-settings-v1"
 const TELEMETRY_ENDPOINT := "https://br-floral-sky-bi7zhi5x-qztelemetry.compute.c-5.ap-southeast-1.aws.neon.tech/ingest"
 const TELEMETRY_PUBLIC_KEY := "qz-telemetry-public-ingest-v1"
 const TELEMETRY_BATCH_SIZE := 80
@@ -47,6 +52,9 @@ var game_finished: bool = false
 var game_paused: bool = false
 var camera_yaw: float = 0.0
 var camera_pitch: float = 0.0
+var camera_comfort_distance: float = DEFAULT_CAMERA_DISTANCE
+var camera_turn_sensitivity: float = DEFAULT_CAMERA_TURN_SENSITIVITY
+var camera_auto_turn_smoothness: float = DEFAULT_AUTO_TURN_SMOOTHNESS
 var keyboard_move_vector: Vector2 = Vector2.ZERO
 var pressed_move_keys: Dictionary = {}
 var sprint_pressed: bool = false
@@ -245,6 +253,7 @@ func _ready() -> void:
 	get_tree().set_meta("quarantine_chapter", chapter_id)
 	difficulty_id = clampi(int(get_tree().get_meta("quarantine_difficulty", 0)), 0, 2)
 	get_tree().set_meta("quarantine_difficulty", difficulty_id)
+	_load_camera_comfort_settings()
 	_setup_input_actions()
 	_create_pause_input_router()
 	_build_environment()
@@ -407,9 +416,56 @@ func _normalize_camera_yaw() -> void:
 
 func _apply_camera_motion(relative_motion: Vector2) -> void:
 	# Dragging the mouse right turns the view and the character's forward
-	# movement basis to the right (positive yaw).
-	camera_yaw = wrapf(camera_yaw + relative_motion.x * 0.0026, -PI, PI)
-	camera_pitch = clampf(camera_pitch - relative_motion.y * 0.0011, -0.035, 0.08)
+	# movement basis to the right (positive yaw). Sensitivity is user-adjustable.
+	camera_yaw = wrapf(camera_yaw + relative_motion.x * 0.0026 * camera_turn_sensitivity, -PI, PI)
+	camera_pitch = clampf(camera_pitch - relative_motion.y * 0.0011 * camera_turn_sensitivity, -0.035, 0.08)
+
+
+func _load_camera_comfort_settings() -> void:
+	var settings := ConfigFile.new()
+	var load_error := settings.load(CAMERA_SETTINGS_PATH)
+	if load_error != OK and load_error != ERR_FILE_NOT_FOUND:
+		push_warning("Unable to load camera comfort settings: %s" % error_string(load_error))
+		return
+	camera_comfort_distance = clampf(float(settings.get_value("camera", "distance", DEFAULT_CAMERA_DISTANCE)), MIN_CAMERA_DISTANCE, MAX_CAMERA_DISTANCE)
+	camera_turn_sensitivity = clampf(float(settings.get_value("camera", "turn_sensitivity", DEFAULT_CAMERA_TURN_SENSITIVITY)), 0.50, 1.50)
+	camera_auto_turn_smoothness = clampf(float(settings.get_value("camera", "auto_turn_smoothness", DEFAULT_AUTO_TURN_SMOOTHNESS)), 0.0, 1.0)
+
+
+func _save_camera_comfort_settings() -> void:
+	var settings := ConfigFile.new()
+	settings.set_value("camera", "distance", camera_comfort_distance)
+	settings.set_value("camera", "turn_sensitivity", camera_turn_sensitivity)
+	settings.set_value("camera", "auto_turn_smoothness", camera_auto_turn_smoothness)
+	var save_error := settings.save(CAMERA_SETTINGS_PATH)
+	if save_error != OK:
+		push_warning("Unable to save camera comfort settings: %s" % error_string(save_error))
+
+
+func set_camera_comfort_distance(value: float) -> void:
+	camera_comfort_distance = clampf(value, MIN_CAMERA_DISTANCE, MAX_CAMERA_DISTANCE)
+	_save_camera_comfort_settings()
+	if is_instance_valid(camera):
+		_update_cinematic_camera(0.0)
+
+
+func set_camera_turn_sensitivity(value: float) -> void:
+	camera_turn_sensitivity = clampf(value, 0.50, 1.50)
+	_save_camera_comfort_settings()
+
+
+func set_camera_auto_turn_smoothness(value: float) -> void:
+	camera_auto_turn_smoothness = clampf(value, 0.0, 1.0)
+	_save_camera_comfort_settings()
+
+
+func reset_camera_comfort_settings() -> void:
+	camera_comfort_distance = DEFAULT_CAMERA_DISTANCE
+	camera_turn_sensitivity = DEFAULT_CAMERA_TURN_SENSITIVITY
+	camera_auto_turn_smoothness = DEFAULT_AUTO_TURN_SMOOTHNESS
+	_save_camera_comfort_settings()
+	if is_instance_valid(camera):
+		_update_cinematic_camera(0.0)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
@@ -3311,7 +3367,7 @@ func _update_cinematic_camera(delta: float) -> void:
 	# Motion-comfort camera: no spring lag, bob, roll or FOV pulse.
 	# A farther shoulder anchor reduces screen-space parallax while moving.
 	var camera_delta := clampf(delta, 0.0, 0.05)
-	var camera_offset := COMFORT_CAMERA_OFFSET.rotated(Vector3.RIGHT, camera_pitch).rotated(Vector3.UP, camera_yaw)
+	var camera_offset := Vector3(COMFORT_CAMERA_OFFSET.x, COMFORT_CAMERA_OFFSET.y, camera_comfort_distance).rotated(Vector3.RIGHT, camera_pitch).rotated(Vector3.UP, camera_yaw)
 	camera.global_position = player.global_position + camera_offset
 
 	var camera_forward := Vector3(sin(camera_yaw), 0.0, -cos(camera_yaw))
@@ -3326,7 +3382,8 @@ func _update_cinematic_camera(delta: float) -> void:
 	# Manual aiming follows user input immediately; only AUTO target lock eases.
 	if autopilot_enabled and autopilot_camera_aim_active:
 		var current_forward := -camera.global_basis.z.normalized()
-		var look_blend := 1.0 - exp(-STABLE_CAMERA_LOOK_RESPONSE * camera_delta)
+		var look_response := lerpf(22.0, 2.7, camera_auto_turn_smoothness)
+		var look_blend := 1.0 - exp(-look_response * camera_delta)
 		desired_forward = current_forward.slerp(desired_forward, look_blend).normalized()
 	camera.look_at(camera.global_position + desired_forward * 24.0, Vector3.UP)
 
@@ -3346,7 +3403,7 @@ func _spawn_camera() -> void:
 	camera.fov = COMFORT_CAMERA_FOV
 	camera.near = 0.08
 	add_child(camera)
-	camera.global_position = player.global_position + COMFORT_CAMERA_OFFSET
+	camera.global_position = player.global_position + Vector3(COMFORT_CAMERA_OFFSET.x, COMFORT_CAMERA_OFFSET.y, camera_comfort_distance)
 	camera.look_at(player.global_position + Vector3(0.10, COMFORT_CAMERA_LOOK_HEIGHT, -COMFORT_CAMERA_LOOK_DISTANCE), Vector3.UP)
 
 func _spawn_infected() -> void:

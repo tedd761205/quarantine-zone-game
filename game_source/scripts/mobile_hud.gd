@@ -31,6 +31,14 @@ var title_action_buttons: Array[Button] = []
 var controls_back_button: Button
 var difficulty_row: HBoxContainer
 var difficulty_option: OptionButton
+var camera_settings_panel: VBoxContainer
+var camera_distance_slider: HSlider
+var camera_turn_sensitivity_slider: HSlider
+var camera_auto_smoothness_slider: HSlider
+var camera_distance_value_label: Label
+var camera_turn_sensitivity_value_label: Label
+var camera_auto_smoothness_value_label: Label
+var camera_settings_back_button: Button
 var boss_panel: PanelContainer
 var boss_name_label: Label
 var boss_phase_label: Label
@@ -814,6 +822,12 @@ func _build_pause_overlay() -> void:
 	difficulty_row.add_child(difficulty_option)
 	column.add_child(difficulty_row)
 
+	var camera_settings_button := _make_pause_button("防暈模式設定  /  CAMERA COMFORT", _show_camera_settings)
+	camera_settings_button.name = "CameraSettingsButton"
+	column.add_child(camera_settings_button)
+	pause_action_buttons.append(camera_settings_button)
+	_build_camera_comfort_settings_panel(column)
+
 	var continue_button := _make_pause_button("繼續遊戲  /  RESUME", _resume_game)
 	continue_button.name = "ResumeButton"
 	column.add_child(continue_button)
@@ -880,6 +894,166 @@ func _build_pause_overlay() -> void:
 	column.add_child(title_back_button)
 	title_action_buttons.append(title_back_button)
 
+func _build_camera_comfort_settings_panel(parent_column: VBoxContainer) -> void:
+	camera_settings_panel = VBoxContainer.new()
+	camera_settings_panel.name = "CameraComfortSettingsPanel"
+	camera_settings_panel.add_theme_constant_override("separation", 8)
+	camera_settings_panel.visible = false
+	parent_column.add_child(camera_settings_panel)
+
+	var intro := _make_label(Vector2.ZERO, 13, Color(0.76, 0.84, 0.77))
+	intro.text = "調整鏡頭距離與轉向速度，設定會自動儲存。"
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	camera_settings_panel.add_child(intro)
+
+	var distance_row := HBoxContainer.new()
+	distance_row.name = "CameraDistanceRow"
+	distance_row.add_theme_constant_override("separation", 8)
+	var distance_caption := _make_label(Vector2.ZERO, 14, Color(0.94, 0.84, 0.62))
+	distance_caption.text = "鏡頭距離"
+	distance_caption.custom_minimum_size = Vector2(82.0, 34.0)
+	distance_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	distance_row.add_child(distance_caption)
+	camera_distance_slider = HSlider.new()
+	camera_distance_slider.name = "CameraDistanceSlider"
+	camera_distance_slider.min_value = 5.5
+	camera_distance_slider.max_value = 9.0
+	camera_distance_slider.step = 0.05
+	camera_distance_slider.value = 6.65
+	camera_distance_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	camera_distance_slider.custom_minimum_size = Vector2(90.0, 34.0)
+	camera_distance_slider.focus_mode = Control.FOCUS_NONE
+	camera_distance_slider.value_changed.connect(_on_camera_distance_changed)
+	distance_row.add_child(camera_distance_slider)
+	camera_distance_value_label = _make_label(Vector2.ZERO, 13, Color(0.83, 0.90, 0.82))
+	camera_distance_value_label.name = "CameraDistanceValue"
+	camera_distance_value_label.custom_minimum_size = Vector2(48.0, 34.0)
+	camera_distance_value_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	camera_distance_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	distance_row.add_child(camera_distance_value_label)
+	camera_settings_panel.add_child(distance_row)
+
+	var sensitivity_row := HBoxContainer.new()
+	sensitivity_row.name = "CameraSensitivityRow"
+	sensitivity_row.add_theme_constant_override("separation", 8)
+	var sensitivity_caption := _make_label(Vector2.ZERO, 14, Color(0.94, 0.84, 0.62))
+	sensitivity_caption.text = "轉向速度"
+	sensitivity_caption.custom_minimum_size = Vector2(82.0, 34.0)
+	sensitivity_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	sensitivity_row.add_child(sensitivity_caption)
+	camera_turn_sensitivity_slider = HSlider.new()
+	camera_turn_sensitivity_slider.name = "CameraSensitivitySlider"
+	camera_turn_sensitivity_slider.min_value = 0.50
+	camera_turn_sensitivity_slider.max_value = 1.50
+	camera_turn_sensitivity_slider.step = 0.05
+	camera_turn_sensitivity_slider.value = 1.0
+	camera_turn_sensitivity_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	camera_turn_sensitivity_slider.custom_minimum_size = Vector2(90.0, 34.0)
+	camera_turn_sensitivity_slider.focus_mode = Control.FOCUS_NONE
+	camera_turn_sensitivity_slider.value_changed.connect(_on_camera_turn_sensitivity_changed)
+	sensitivity_row.add_child(camera_turn_sensitivity_slider)
+	camera_turn_sensitivity_value_label = _make_label(Vector2.ZERO, 13, Color(0.83, 0.90, 0.82))
+	camera_turn_sensitivity_value_label.name = "CameraSensitivityValue"
+	camera_turn_sensitivity_value_label.custom_minimum_size = Vector2(48.0, 34.0)
+	camera_turn_sensitivity_value_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	camera_turn_sensitivity_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	sensitivity_row.add_child(camera_turn_sensitivity_value_label)
+	camera_settings_panel.add_child(sensitivity_row)
+
+	var auto_row := HBoxContainer.new()
+	auto_row.name = "CameraAutoSmoothnessRow"
+	auto_row.add_theme_constant_override("separation", 8)
+	var auto_caption := _make_label(Vector2.ZERO, 13, Color(0.94, 0.84, 0.62))
+	auto_caption.text = "自動鎖定"
+	auto_caption.custom_minimum_size = Vector2(82.0, 34.0)
+	auto_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	auto_row.add_child(auto_caption)
+	camera_auto_smoothness_slider = HSlider.new()
+	camera_auto_smoothness_slider.name = "CameraAutoSmoothnessSlider"
+	camera_auto_smoothness_slider.min_value = 0.0
+	camera_auto_smoothness_slider.max_value = 1.0
+	camera_auto_smoothness_slider.step = 0.05
+	camera_auto_smoothness_slider.value = 0.70
+	camera_auto_smoothness_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	camera_auto_smoothness_slider.custom_minimum_size = Vector2(90.0, 34.0)
+	camera_auto_smoothness_slider.focus_mode = Control.FOCUS_NONE
+	camera_auto_smoothness_slider.value_changed.connect(_on_camera_auto_smoothness_changed)
+	auto_row.add_child(camera_auto_smoothness_slider)
+	camera_auto_smoothness_value_label = _make_label(Vector2.ZERO, 13, Color(0.83, 0.90, 0.82))
+	camera_auto_smoothness_value_label.name = "CameraAutoSmoothnessValue"
+	camera_auto_smoothness_value_label.custom_minimum_size = Vector2(48.0, 34.0)
+	camera_auto_smoothness_value_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	camera_auto_smoothness_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	auto_row.add_child(camera_auto_smoothness_value_label)
+	camera_settings_panel.add_child(auto_row)
+
+	var auto_description := _make_label(Vector2.ZERO, 11, Color(0.64, 0.75, 0.68))
+	auto_description.text = "只影響 AUTO DEMO 的目標鎖定鏡頭；越高轉向越平滑，手動視角不受影響。"
+	auto_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	camera_settings_panel.add_child(auto_description)
+
+	var reset_button := _make_pause_button("恢復建議設定  /  RESET", _reset_camera_settings)
+	reset_button.name = "CameraSettingsResetButton"
+	reset_button.custom_minimum_size = Vector2(0.0, 40.0)
+	camera_settings_panel.add_child(reset_button)
+
+	camera_settings_back_button = _make_pause_button("返回暫停選單  /  BACK", _show_pause_menu)
+	camera_settings_back_button.name = "CameraSettingsBackButton"
+	camera_settings_back_button.custom_minimum_size = Vector2(0.0, 44.0)
+	camera_settings_panel.add_child(camera_settings_back_button)
+
+	_refresh_camera_settings_controls()
+
+
+func _refresh_camera_settings_controls() -> void:
+	var distance := 6.65
+	var sensitivity := 1.0
+	var smoothness := 0.70
+	if is_instance_valid(game_manager):
+		distance = float(game_manager.get("camera_comfort_distance"))
+		sensitivity = float(game_manager.get("camera_turn_sensitivity"))
+		smoothness = float(game_manager.get("camera_auto_turn_smoothness"))
+	if is_instance_valid(camera_distance_slider):
+		camera_distance_slider.set_value_no_signal(distance)
+	if is_instance_valid(camera_distance_value_label):
+		camera_distance_value_label.text = "%.2f m" % distance
+	if is_instance_valid(camera_turn_sensitivity_slider):
+		camera_turn_sensitivity_slider.set_value_no_signal(sensitivity)
+	if is_instance_valid(camera_turn_sensitivity_value_label):
+		camera_turn_sensitivity_value_label.text = "%d%%" % roundi(sensitivity * 100.0)
+	if is_instance_valid(camera_auto_smoothness_slider):
+		camera_auto_smoothness_slider.set_value_no_signal(smoothness)
+	if is_instance_valid(camera_auto_smoothness_value_label):
+		camera_auto_smoothness_value_label.text = "%d%%" % roundi(smoothness * 100.0)
+
+
+func _on_camera_distance_changed(value: float) -> void:
+	if is_instance_valid(camera_distance_value_label):
+		camera_distance_value_label.text = "%.2f m" % value
+	if is_instance_valid(game_manager) and game_manager.has_method("set_camera_comfort_distance"):
+		game_manager.call("set_camera_comfort_distance", value)
+
+
+func _on_camera_turn_sensitivity_changed(value: float) -> void:
+	if is_instance_valid(camera_turn_sensitivity_value_label):
+		camera_turn_sensitivity_value_label.text = "%d%%" % roundi(value * 100.0)
+	if is_instance_valid(game_manager) and game_manager.has_method("set_camera_turn_sensitivity"):
+		game_manager.call("set_camera_turn_sensitivity", value)
+
+
+func _on_camera_auto_smoothness_changed(value: float) -> void:
+	if is_instance_valid(camera_auto_smoothness_value_label):
+		camera_auto_smoothness_value_label.text = "%d%%" % roundi(value * 100.0)
+	if is_instance_valid(game_manager) and game_manager.has_method("set_camera_auto_turn_smoothness"):
+		game_manager.call("set_camera_auto_turn_smoothness", value)
+
+
+func _reset_camera_settings() -> void:
+	if is_instance_valid(game_manager) and game_manager.has_method("reset_camera_comfort_settings"):
+		game_manager.call("reset_camera_comfort_settings")
+	_refresh_camera_settings_controls()
+
+
 func _make_pause_button(button_text: String, callback: Callable) -> Button:
 	var button := Button.new()
 	_apply_control_font(button)
@@ -936,7 +1110,7 @@ func _restart_chapter() -> void:
 	if is_instance_valid(game_manager) and game_manager.has_method("restart_chapter"):
 		game_manager.call("restart_chapter")
 
-func _set_pause_page(title_text: String, subtitle_text: String, show_pause_actions: bool, show_title_actions: bool, show_controls: bool) -> void:
+func _set_pause_page(title_text: String, subtitle_text: String, show_pause_actions: bool, show_title_actions: bool, show_controls: bool, show_camera_settings: bool = false) -> void:
 	if is_instance_valid(pause_title):
 		pause_title.text = title_text
 	if is_instance_valid(pause_subtitle):
@@ -949,6 +1123,8 @@ func _set_pause_page(title_text: String, subtitle_text: String, show_pause_actio
 		pause_controls_label.visible = show_controls
 	if is_instance_valid(controls_back_button):
 		controls_back_button.visible = show_controls
+	if is_instance_valid(camera_settings_panel):
+		camera_settings_panel.visible = show_camera_settings
 	if is_instance_valid(difficulty_row):
 		difficulty_row.visible = show_pause_actions or show_title_actions
 
@@ -957,6 +1133,11 @@ func _show_pause_menu() -> void:
 
 func _show_pause_controls() -> void:
 	_set_pause_page("操作說明", "HOW TO SURVIVE", false, false, true)
+
+
+func _show_camera_settings() -> void:
+	_refresh_camera_settings_controls()
+	_set_pause_page("防暈模式設定", "CAMERA COMFORT  /  PERSONAL SETTINGS", false, false, false, true)
 
 func _show_title_screen() -> void:
 	campaign_menu_is_postgame = false
