@@ -477,8 +477,18 @@ func _build_rigged_variant_identity() -> void:
 		var ring := _add_sphere(visual_root, Vector3(0.0, 1.14, -0.32), Vector3(0.30, 0.34, 0.045), seam_material)
 		ring.name = "OmegaContainmentRing"
 		var core_material := _make_material(Color(0.07, 0.34, 0.31), 0.38, Color(0.06, 0.34, 0.28))
+		var vial_material := _make_material(Color(0.10, 0.48, 0.42), 0.28, Color(0.04, 0.35, 0.28))
 		var core := _add_sphere(visual_root, Vector3(0.0, 1.14, -0.36), Vector3(0.17, 0.22, 0.035), core_material)
 		core.name = "OmegaCore"
+		for side in [-1.0, 1.0]:
+			var shoulder_pod := _add_capsule(visual_root, 0.12, 0.48, Vector3(side * 0.48, 1.40, 0.12), seam_material)
+			shoulder_pod.rotation.z = side * -0.22
+			var shoulder_vial := _add_sphere(visual_root, Vector3(side * 0.50, 1.44, -0.045), Vector3(0.095, 0.14, 0.09), vial_material)
+			shoulder_vial.name = "OmegaShoulderVial"
+			var rear_spine := _add_capsule(visual_root, 0.075, 0.70, Vector3(side * 0.28, 1.68, 0.34), seam_material)
+			rear_spine.rotation.z = side * -0.40
+		var rear_vial := _add_capsule(visual_root, 0.095, 0.48, Vector3(0.0, 1.22, 0.42), vial_material)
+		rear_vial.name = "OmegaBackVial"
 
 
 func _play_rigged_animation(animation_name: String) -> void:
