@@ -150,6 +150,7 @@ var telemetry_dropped_events: int = 0
 var telemetry_last_frame_usec: int = 0
 var telemetry_last_frame_gap_ms: float = 0.0
 var telemetry_last_error: String = ""
+var runtime_profile_samples: Dictionary = {}
 
 func _is_browser_runtime() -> bool:
 	return OS.has_feature("web") or bool(get_tree().get_meta("quarantine_force_browser_profile", false))
@@ -912,6 +913,34 @@ func _telemetry_enqueue_event(event_type: String, elapsed_ms: int, payload: Dict
 	})
 
 
+func record_runtime_profile_sample(metric_name: String, elapsed_usec: int) -> void:
+	if not telemetry_enabled or metric_name.is_empty():
+		return
+	var sample: Dictionary = runtime_profile_samples.get(metric_name, {
+		"total_usec": 0,
+		"max_usec": 0,
+		"sample_count": 0
+	})
+	var safe_elapsed := maxi(0, elapsed_usec)
+	sample["total_usec"] = int(sample["total_usec"]) + safe_elapsed
+	sample["max_usec"] = maxi(int(sample["max_usec"]), safe_elapsed)
+	sample["sample_count"] = int(sample["sample_count"]) + 1
+	runtime_profile_samples[metric_name] = sample
+
+
+func _consume_runtime_profile_samples() -> Dictionary:
+	var metrics: Dictionary = {}
+	for metric_name in runtime_profile_samples:
+		var sample: Dictionary = runtime_profile_samples[metric_name]
+		metrics[metric_name] = {
+			"total_ms": float(sample["total_usec"]) / 1000.0,
+			"max_ms": float(sample["max_usec"]) / 1000.0,
+			"samples": int(sample["sample_count"])
+		}
+	runtime_profile_samples.clear()
+	return metrics
+
+
 func _get_runtime_performance_snapshot() -> Dictionary:
 	# These engine monitors are sampled only when a five-second heartbeat is
 	# queued, so diagnostics do not add per-frame work to the Web build.
@@ -921,7 +950,8 @@ func _get_runtime_performance_snapshot() -> Dictionary:
 		"draw_calls": int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
 		"render_objects": int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
 		"render_primitives": int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
-		"node_count": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
+		"node_count": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
+		"script_profile": _consume_runtime_profile_samples()
 	}
 
 
@@ -947,6 +977,7 @@ func _telemetry_process(delta: float) -> void:
 			"render_objects": runtime_performance["render_objects"],
 			"render_primitives": runtime_performance["render_primitives"],
 			"node_count": runtime_performance["node_count"],
+			"script_profile": runtime_performance["script_profile"],
 			"max_frame_gap_ms": telemetry_last_frame_gap_ms,
 			"autopilot": autopilot_enabled,
 			"remaining_infected": remaining_infected,

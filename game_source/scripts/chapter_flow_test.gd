@@ -24,17 +24,27 @@ func _run_chapter_flow_test() -> void:
 	await process_frame
 	print("CHAPTER_TEST_STAGE: game ready")
 
+	var telemetry_was_enabled := bool(game.get("telemetry_enabled"))
+	game.set("telemetry_enabled", true)
+	game.call("record_runtime_profile_sample", "ci_probe", 1250)
 	var performance_snapshot: Dictionary = game.call("_get_runtime_performance_snapshot")
+	game.set("telemetry_enabled", telemetry_was_enabled)
 	var required_performance_keys: Array[String] = [
 		"engine_process_ms", "physics_process_ms", "draw_calls",
-		"render_objects", "render_primitives", "node_count"
+		"render_objects", "render_primitives", "node_count", "script_profile"
 	]
 	for metric_key in required_performance_keys:
 		if not performance_snapshot.has(metric_key):
 			push_error("RUNTIME_PERFORMANCE_TELEMETRY_TEST_FAILED: missing " + metric_key)
 			quit(1)
 			return
-	print("RUNTIME_PERFORMANCE_TELEMETRY_TEST_OK: engine CPU, physics CPU, draw calls, render objects, primitives and node count are sampled")
+	var script_profile: Dictionary = performance_snapshot["script_profile"]
+	var ci_probe: Dictionary = script_profile.get("ci_probe", {})
+	if float(ci_probe.get("total_ms", 0.0)) != 1.25 or int(ci_probe.get("samples", 0)) != 1:
+		push_error("RUNTIME_PERFORMANCE_TELEMETRY_TEST_FAILED: script sample aggregation is incorrect")
+		quit(1)
+		return
+	print("RUNTIME_PERFORMANCE_TELEMETRY_TEST_OK: engine CPU, physics CPU, draw calls, render objects, primitives, node count and script-level timings are sampled")
 
 	# Reproduce the exact Chapter 1 doorway position from the remote stall report.
 	# The south aisle is outside both bed footprints, and the Web steering planner

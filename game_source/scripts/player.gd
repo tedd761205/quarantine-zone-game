@@ -118,12 +118,16 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	# Detailed trouser/boot followers update many mesh transforms. On WebGL,
 	# refresh at 15 Hz to reduce frame-time spikes while retaining smooth motion.
-	if _is_browser_runtime():
+	var browser_profile := _is_browser_runtime()
+	if browser_profile:
 		skeletal_uniform_update_accumulator += delta
 		if skeletal_uniform_update_accumulator < 0.066:
 			return
 		skeletal_uniform_update_accumulator = 0.0
+	var started_usec := Time.get_ticks_usec() if browser_profile else 0
 	_update_skeletal_uniform_layers()
+	if browser_profile and is_instance_valid(game_manager) and game_manager.has_method("record_runtime_profile_sample"):
+		game_manager.call("record_runtime_profile_sample", "player_skeletal_update", Time.get_ticks_usec() - started_usec)
 
 
 func _unhandled_input(event: InputEvent) -> void:

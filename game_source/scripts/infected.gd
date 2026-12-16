@@ -723,7 +723,23 @@ func _advance_variant_tactics(delta: float) -> void:
 	if variant == "runner" and stagger_timer <= 0.0 and attack_windup <= 0.0:
 		runner_orbit_phase = wrapf(runner_orbit_phase + RUNNER_FLANK_ORBIT_SPEED * delta, 0.0, TAU)
 
+func _record_runtime_profile_sample(metric_name: String, started_usec: int) -> void:
+	if not OS.has_feature("web") or not is_instance_valid(game_manager):
+		return
+	if game_manager.has_method("record_runtime_profile_sample"):
+		game_manager.call("record_runtime_profile_sample", metric_name, Time.get_ticks_usec() - started_usec)
+
+
 func _get_pack_separation_vector(delta: float) -> Vector3:
+	if not OS.has_feature("web"):
+		return _compute_pack_separation_vector(delta)
+	var started_usec := Time.get_ticks_usec()
+	var result := _compute_pack_separation_vector(delta)
+	_record_runtime_profile_sample("infected_pack_separation", started_usec)
+	return result
+
+
+func _compute_pack_separation_vector(delta: float) -> Vector3:
 	pack_separation_refresh_timer -= delta
 	if pack_separation_refresh_timer > 0.0:
 		return cached_pack_separation_vector
@@ -841,6 +857,15 @@ func _get_group_attack_lane() -> String:
 
 
 func _can_start_group_attack() -> bool:
+	if not OS.has_feature("web"):
+		return _can_start_group_attack_impl()
+	var started_usec := Time.get_ticks_usec()
+	var can_start := _can_start_group_attack_impl()
+	_record_runtime_profile_sample("infected_attack_lane_scan", started_usec)
+	return can_start
+
+
+func _can_start_group_attack_impl() -> bool:
 	# Standard infected coordinate with one another, while Brutes use a
 	# separate heavy lane and bosses retain their own telegraphed attack cycle.
 	var own_lane := _get_group_attack_lane()
@@ -1115,6 +1140,15 @@ func _update_browser_animation_lod(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if not OS.has_feature("web"):
+		_process_gameplay(delta)
+		return
+	var started_usec := Time.get_ticks_usec()
+	_process_gameplay(delta)
+	_record_runtime_profile_sample("infected_process", started_usec)
+
+
+func _process_gameplay(delta: float) -> void:
 	_update_browser_animation_lod(delta)
 	# Web-safe lifecycle management: keep GDScript cleanup on the normal node
 	# process path instead of dispatching native Tween.finished callbacks.
@@ -1145,6 +1179,15 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if not OS.has_feature("web"):
+		_physics_process_gameplay(delta)
+		return
+	var started_usec := Time.get_ticks_usec()
+	_physics_process_gameplay(delta)
+	_record_runtime_profile_sample("infected_physics", started_usec)
+
+
+func _physics_process_gameplay(delta: float) -> void:
 	if is_dying or not is_instance_valid(player) or int(player.get("health")) <= 0:
 		_cancel_attack_windup()
 		return
@@ -1235,7 +1278,9 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, 0.0, braking_acceleration * delta)
 		velocity.z = move_toward(velocity.z, 0.0, braking_acceleration * delta)
 		rotation.y = lerp_angle(rotation.y, _get_facing_yaw_to_direction(to_player), 9.0 * delta)
-		if attack_timer <= 0.0 and _can_start_group_attack():
+		if attack_timer <= 0.0:
+			# _begin_attack_windup performs the shared-lane gate itself; avoid
+			# scanning the entire infected group a second time on success.
 			_begin_attack_windup()
 
 	if attack_windup > 0.0:
