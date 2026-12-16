@@ -23,7 +23,7 @@ const AUTOPILOT_WING_DIVIDER_Z := 1.35
 const AUTOPILOT_TARGET_LOS_GRACE := 0.65
 const AUTOPILOT_TARGET_MIN_LOCK := 1.35
 const AUTOPILOT_TRACE_LIMIT := 500
-const GAME_BUILD_ID := "qz-four-chapter-resolution-balanced-v3"
+const GAME_BUILD_ID := "qz-four-chapter-movement-polish-v4"
 const TELEMETRY_ENDPOINT := "https://br-floral-sky-bi7zhi5x-qztelemetry.compute.c-5.ap-southeast-1.aws.neon.tech/ingest"
 const TELEMETRY_PUBLIC_KEY := "qz-telemetry-public-ingest-v1"
 const TELEMETRY_BATCH_SIZE := 80
@@ -3417,11 +3417,15 @@ func _update_cinematic_camera(delta: float) -> void:
 	# Motion-comfort camera: no spring lag, bob, roll or FOV pulse.
 	# A farther shoulder anchor reduces screen-space parallax while moving.
 	var camera_delta := clampf(delta, 0.0, 0.05)
-	var camera_offset := Vector3(COMFORT_CAMERA_OFFSET.x, COMFORT_CAMERA_OFFSET.y, camera_comfort_distance).rotated(Vector3.RIGHT, camera_pitch).rotated(Vector3.UP, camera_yaw)
+	var player_crouched := bool(player.get("is_crouching"))
+	var stance_camera_drop := 0.24 if player_crouched else 0.0
+	var camera_offset_local := Vector3(COMFORT_CAMERA_OFFSET.x, COMFORT_CAMERA_OFFSET.y - stance_camera_drop, camera_comfort_distance)
+	var camera_offset := camera_offset_local.rotated(Vector3.RIGHT, camera_pitch).rotated(Vector3.UP, camera_yaw)
 	camera.global_position = player.global_position + camera_offset
 
 	var camera_forward := Vector3(sin(camera_yaw), 0.0, -cos(camera_yaw))
-	var camera_look_target := player.global_position + Vector3(0.10, COMFORT_CAMERA_LOOK_HEIGHT, 0.0) + camera_forward * COMFORT_CAMERA_LOOK_DISTANCE
+	var look_height := COMFORT_CAMERA_LOOK_HEIGHT - stance_camera_drop * 0.78
+	var camera_look_target := player.global_position + Vector3(0.10, look_height, 0.0) + camera_forward * COMFORT_CAMERA_LOOK_DISTANCE
 	if autopilot_enabled and autopilot_camera_aim_active:
 		camera_look_target = autopilot_camera_aim_point
 	var desired_forward := camera_look_target - camera.global_position

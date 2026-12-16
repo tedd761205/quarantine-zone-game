@@ -656,7 +656,7 @@ func _build_desktop_shortcuts() -> void:
 	control_hint_label.text = "WASD 移動  ·  Shift 跑步  ·  Ctrl 蹲下  ·  Space 跳躍"
 	column.add_child(control_hint_label)
 	var second_row := _make_label(Vector2.ZERO, 12, Color(0.86, 0.90, 0.84))
-	second_row.text = "滑鼠開火/轉視角  ·  R 換彈  ·  E 互動  ·  1–4 武器  ·  Tab 背包"
+	second_row.text = "蹲姿射擊更穩  ·  滑鼠開火/轉視角  ·  R 換彈  ·  E 互動  ·  1–4 武器"
 	column.add_child(second_row)
 
 func _toggle_backpack() -> void:

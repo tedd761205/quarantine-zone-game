@@ -15,12 +15,17 @@ const PLAYER_CAPSULE_RADIUS := 0.36
 const STANDING_CAPSULE_HEIGHT := 1.8
 const CROUCH_CAPSULE_HEIGHT := 1.12
 const CROUCH_SPEED_MULTIPLIER := 0.58
+const CROUCH_SHOT_SPREAD_MULTIPLIER := 0.68
 const JUMP_VELOCITY := 5.1
 const JUMP_BUFFER_SECONDS := 0.14
+const LANDING_SQUASH_DURATION := 0.16
+const LANDING_SQUASH_MAX_STRENGTH := 0.085
 var player_collision_shape: CollisionShape3D
 var standing_clearance_shape: CapsuleShape3D
 var is_crouching: bool = false
 var jump_buffer_timer: float = 0.0
+var landing_squash_timer: float = 0.0
+var landing_squash_strength: float = 0.0
 var fire_cooldown: float = 0.0
 var shots_fired: int = 0
 var shots_hit: int = 0
@@ -135,10 +140,34 @@ func _set_crouched(active: bool) -> void:
 		if is_instance_valid(capsule):
 			capsule.height = CROUCH_CAPSULE_HEIGHT if active else STANDING_CAPSULE_HEIGHT
 			player_collision_shape.position.y = capsule.height * 0.5
-	if is_instance_valid(character_root):
-		# The model root is at foot level, so vertical scaling keeps the boots
-		# planted while lowering the silhouette for a readable crouch posture.
-		character_root.scale = Vector3(1.0, 0.72 if active else 1.0, 1.0)
+	_apply_posture_visual()
+
+
+func _apply_posture_visual() -> void:
+	if not is_instance_valid(character_root):
+		return
+	# Keep the feet planted. A small vertical compression on landing is layered
+	# on top of the crouch scale so the two poses never overwrite each other.
+	var vertical_scale := 0.72 if is_crouching else 1.0
+	if landing_squash_timer > 0.0:
+		var recovery := clampf(landing_squash_timer / LANDING_SQUASH_DURATION, 0.0, 1.0)
+		vertical_scale *= 1.0 - landing_squash_strength * sin(recovery * PI * 0.5)
+	character_root.scale = Vector3(1.0, vertical_scale, 1.0)
+
+
+func _register_landing_feedback(vertical_speed: float) -> void:
+	landing_squash_strength = clampf(vertical_speed / 7.0, 0.0, 1.0) * LANDING_SQUASH_MAX_STRENGTH
+	landing_squash_timer = LANDING_SQUASH_DURATION
+	_apply_posture_visual()
+
+
+func _update_landing_feedback(delta: float) -> void:
+	if landing_squash_timer <= 0.0:
+		return
+	landing_squash_timer = maxf(0.0, landing_squash_timer - delta)
+	if landing_squash_timer <= 0.0:
+		landing_squash_strength = 0.0
+	_apply_posture_visual()
 
 
 func _can_stand_up() -> bool:
@@ -156,6 +185,7 @@ func _can_stand_up() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	var was_on_floor := is_on_floor()
 	fire_cooldown = maxf(0.0, fire_cooldown - delta)
 	jump_buffer_timer = maxf(0.0, jump_buffer_timer - delta)
 	if not is_on_floor():
@@ -235,7 +265,11 @@ func _physics_process(delta: float) -> void:
 
 	velocity.x = current_horizontal.x
 	velocity.z = current_horizontal.y
+	var landing_velocity := velocity.y
 	move_and_slide()
+	if not was_on_floor and is_on_floor():
+		_register_landing_feedback(absf(landing_velocity))
+	_update_landing_feedback(delta)
 
 	# AUTO DEMO must not retain a movement vector when physics has pinned the
 	# survivor against a wall. Require sustained wall contact and near-zero
@@ -1264,8 +1298,9 @@ func _fire_weapon() -> void:
 			for pellet_index in range(9):
 				var pellet_direction := aim_direction
 				if pellet_index > 0:
-					var spread_x := randf_range(-0.075, 0.075)
-					var spread_y := randf_range(-0.075, 0.075)
+					var crouch_stability := CROUCH_SHOT_SPREAD_MULTIPLIER if is_crouching else 1.0
+					var spread_x := randf_range(-0.075, 0.075) * crouch_stability
+					var spread_y := randf_range(-0.075, 0.075) * crouch_stability
 					pellet_direction = (aim_direction + camera.global_basis.x * spread_x + camera.global_basis.y * spread_y).normalized()
 				var pellet_end := ray_origin + pellet_direction * SHOT_RANGE
 				var query := PhysicsRayQueryParameters3D.create(ray_origin, pellet_end)
@@ -1651,8 +1686,9 @@ func _play_weapon_recoil() -> void:
 	var active_weapon_visual := _get_active_weapon_visual()
 	var active_rest := _get_active_weapon_rest_position()
 	if is_instance_valid(active_weapon_visual):
+		var recoil_amount := 0.18 * (0.72 if is_crouching else 1.0)
 		var recoil_tween := create_tween()
-		recoil_tween.tween_property(active_weapon_visual, "position", active_rest + Vector3(0.0, 0.0, 0.18), 0.055)
+		recoil_tween.tween_property(active_weapon_visual, "position", active_rest + Vector3(0.0, 0.0, recoil_amount), 0.055)
 		recoil_tween.tween_property(active_weapon_visual, "position", active_rest, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if current_weapon == "shotgun" and is_instance_valid(pump_handle):
 		var pump_tween := create_tween()

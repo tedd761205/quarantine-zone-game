@@ -46,6 +46,9 @@ func _initialize() -> void:
 		"desktop crouch is mapped to Ctrl": '_add_key_action("crouch", KEY_CTRL)' in game_source,
 		"player jump uses a buffered upward impulse": 'func request_jump() -> void:' in player_source and 'velocity.y = JUMP_VELOCITY' in player_source,
 		"crouch changes collision height and movement speed": 'CROUCH_CAPSULE_HEIGHT := 1.12' in player_source and 'CROUCH_SPEED_MULTIPLIER := 0.58' in player_source and 'func _can_stand_up() -> bool:' in player_source,
+		"crouch firing improves shotgun grouping and reduces weapon recoil": 'CROUCH_SHOT_SPREAD_MULTIPLIER := 0.68' in player_source and 'var crouch_stability := CROUCH_SHOT_SPREAD_MULTIPLIER if is_crouching else 1.0' in player_source and 'var recoil_amount := 0.18 * (0.72 if is_crouching else 1.0)' in player_source,
+		"jump landing produces a brief recoverable posture response": 'func _register_landing_feedback(vertical_speed: float) -> void:' in player_source and 'if not was_on_floor and is_on_floor():' in player_source and 'LANDING_SQUASH_DURATION := 0.16' in player_source,
+		"crouch lowers the camera and aim target without changing global camera FOV": 'var stance_camera_drop := 0.24 if player_crouched else 0.0' in game_source and 'var look_height := COMFORT_CAMERA_LOOK_HEIGHT - stance_camera_drop * 0.78' in game_source,
 		"mobile HUD has touch jump and hold-to-crouch controls": 'request_player_jump' in hud_source and 'crouch_touch = event.index' in hud_source and 'crouch_touch = -1' in hud_source and '"crouch", 1.0 if crouch_touch >= 0 else 0.0' in hud_source
 	}
 	for check_name in checks:
