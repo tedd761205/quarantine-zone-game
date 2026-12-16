@@ -1460,6 +1460,9 @@ func _run_chapter_flow_test() -> void:
 		push_error("MOVEMENT INPUT TEST FAILED: Spacebar did not request a jump")
 		quit(1)
 		return
+	# This assertion verifies routing, not the jump physics itself. Clear the
+	# buffered request before the later deterministic weapon-aim tests begin.
+	player.set("jump_buffer_timer", 0.0)
 	print("JUMP_INPUT_TEST_OK: Spacebar reaches the player's buffered jump action")
 
 	# Test real enemy damage at close, medium and late-chapter distances.
