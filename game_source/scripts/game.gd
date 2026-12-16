@@ -23,7 +23,7 @@ const AUTOPILOT_WING_DIVIDER_Z := 1.35
 const AUTOPILOT_TARGET_LOS_GRACE := 0.65
 const AUTOPILOT_TARGET_MIN_LOCK := 1.35
 const AUTOPILOT_TRACE_LIMIT := 500
-const GAME_BUILD_ID := "qz-four-chapter-movement-polish-v4"
+const GAME_BUILD_ID := "qz-four-chapter-performance-probe-v5"
 const TELEMETRY_ENDPOINT := "https://br-floral-sky-bi7zhi5x-qztelemetry.compute.c-5.ap-southeast-1.aws.neon.tech/ingest"
 const TELEMETRY_PUBLIC_KEY := "qz-telemetry-public-ingest-v1"
 const TELEMETRY_BATCH_SIZE := 80
@@ -912,6 +912,19 @@ func _telemetry_enqueue_event(event_type: String, elapsed_ms: int, payload: Dict
 	})
 
 
+func _get_runtime_performance_snapshot() -> Dictionary:
+	# These engine monitors are sampled only when a five-second heartbeat is
+	# queued, so diagnostics do not add per-frame work to the Web build.
+	return {
+		"engine_process_ms": maxf(0.0, float(Performance.get_monitor(Performance.TIME_PROCESS)) * 1000.0),
+		"physics_process_ms": maxf(0.0, float(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)) * 1000.0),
+		"draw_calls": int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+		"render_objects": int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
+		"render_primitives": int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
+		"node_count": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
+	}
+
+
 func _telemetry_process(delta: float) -> void:
 	if not telemetry_enabled:
 		return
@@ -923,9 +936,17 @@ func _telemetry_process(delta: float) -> void:
 	telemetry_heartbeat_accumulator += delta
 	if telemetry_heartbeat_accumulator >= 5.0:
 		telemetry_heartbeat_accumulator = fmod(telemetry_heartbeat_accumulator, 5.0)
+		var runtime_performance := _get_runtime_performance_snapshot()
 		_telemetry_enqueue_event("HEARTBEAT", _telemetry_elapsed_msec(), {
+			"build_id": GAME_BUILD_ID,
 			"chapter": chapter_id,
 			"fps": Engine.get_frames_per_second(),
+			"engine_process_ms": runtime_performance["engine_process_ms"],
+			"physics_process_ms": runtime_performance["physics_process_ms"],
+			"draw_calls": runtime_performance["draw_calls"],
+			"render_objects": runtime_performance["render_objects"],
+			"render_primitives": runtime_performance["render_primitives"],
+			"node_count": runtime_performance["node_count"],
 			"max_frame_gap_ms": telemetry_last_frame_gap_ms,
 			"autopilot": autopilot_enabled,
 			"remaining_infected": remaining_infected,
