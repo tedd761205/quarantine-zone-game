@@ -1448,17 +1448,19 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 
-	# Verify the alternate keyboard route is also wired to the same firing code.
-	player.set("fire_cooldown", 0.0)
+	# Space is reserved for jumping; firing remains on the left mouse button
+	# and the visible FIRE control so movement and combat do not conflict.
+	var initial_jump_buffer := float(player.get("jump_buffer_timer"))
 	var space_key := InputEventKey.new()
 	space_key.keycode = KEY_SPACE
 	space_key.physical_keycode = KEY_SPACE
 	space_key.pressed = true
 	game.call("_input", space_key)
-	if int(player.get("ammo")) != initial_ammo - 2 or int(player.get("shots_fired")) != initial_shots + 2:
-		push_error("SHOOTING TEST FAILED: Spacebar did not trigger a shot")
+	if float(player.get("jump_buffer_timer")) <= initial_jump_buffer:
+		push_error("MOVEMENT INPUT TEST FAILED: Spacebar did not request a jump")
 		quit(1)
 		return
+	print("JUMP_INPUT_TEST_OK: Spacebar reaches the player's buffered jump action")
 
 	# Test real enemy damage at close, medium and late-chapter distances.
 	var camera := game.get("camera") as Camera3D
@@ -1621,7 +1623,7 @@ func _run_chapter_flow_test() -> void:
 			tested_shape.set_deferred("disabled", true)
 		infected.global_position = Vector3(150.0 + float(distance_index) * 4.0, 0.0, 150.0)
 		await physics_frame
-	print("SHOOTING_INPUT_TEST_OK: unhandled world click and Spacebar fire; confirmed enemy damage at 6m, 18m and 24m")
+	print("SHOOTING_INPUT_TEST_OK: unhandled world click fires; Spacebar jump is tested separately; confirmed enemy damage at 6m, 18m and 24m")
 
 	print("CHAPTER_TEST_STAGE: shooting test complete")
 
