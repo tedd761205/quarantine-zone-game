@@ -811,7 +811,7 @@ func _run_chapter_flow_test() -> void:
 	# is deterministic even when the chapter scene contains several enemies.
 	var coordination_peer: CharacterBody3D = null
 	var saved_coordination_states: Array = []
-	for candidate in get_tree().get_nodes_in_group("infected"):
+	for candidate in get_nodes_in_group("infected"):
 		var member := candidate as CharacterBody3D
 		if not is_instance_valid(member):
 			continue
@@ -2739,7 +2739,7 @@ func _run_chapter_flow_test() -> void:
 		push_error("AUTOPILOT_EXTRACTION_TEST_FAILED: AUTO must be able to move inside the 0.75 m extraction trigger (inside=%s stop_distance=%.2f)" % [str(auto_exit_inside_zone), auto_exit_stop_distance])
 		quit(1)
 		return
-	for infected_candidate in final_campaign_test_game.get_tree().get_nodes_in_group("infected"):
+	for infected_candidate in final_campaign_test_game.get_nodes_in_group("infected"):
 		if is_instance_valid(infected_candidate):
 			infected_candidate.set("is_dying", true)
 	final_campaign_test_game.set("autopilot_enabled", true)
