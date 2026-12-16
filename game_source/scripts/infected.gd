@@ -49,9 +49,15 @@ var pack_slot_total: int = 1
 var runner_orbit_phase: float = 0.0
 var pack_separation_refresh_timer: float = 0.0
 var cached_pack_separation_vector: Vector3 = Vector3.ZERO
+var obstacle_avoidance_refresh_timer: float = 0.0
+var cached_obstacle_avoidance_input: Vector3 = Vector3.ZERO
+var cached_obstacle_avoidance_direction: Vector3 = Vector3.ZERO
+var obstacle_avoidance_side: float = 0.0
 var browser_animation_lod_timer: float = 0.0
 var browser_animation_active: bool = true
 const PACK_SEPARATION_REFRESH_INTERVAL := 0.12
+const PACK_OBSTACLE_REFRESH_INTERVAL := 0.12
+const PACK_OBSTACLE_LOOKAHEAD := 1.55
 const RUNNER_FLANK_ORBIT_SPEED := 0.78
 const BROWSER_ANIMATION_LOD_INTERVAL := 0.25
 const BROWSER_ANIMATION_NEAR_DISTANCE := 12.0
@@ -727,6 +733,95 @@ func _get_pack_separation_vector(delta: float) -> Vector3:
 			cached_pack_separation_vector += offset.normalized() * ((1.12 - distance) / 1.12)
 	return cached_pack_separation_vector
 
+func _build_obstacle_query_exclusions() -> Array[RID]:
+	var exclusions: Array[RID] = [get_rid()]
+	if is_instance_valid(player):
+		exclusions.append(player.get_rid())
+	for candidate in get_tree().get_nodes_in_group("infected"):
+		var other := candidate as CharacterBody3D
+		if not is_instance_valid(other) or other == self or bool(other.get("is_dying")):
+			continue
+		exclusions.append(other.get_rid())
+	return exclusions
+
+
+func _is_approach_corridor_clear(direction: Vector3, ray_origin: Vector3, exclusions: Array[RID]) -> bool:
+	var flat_direction := Vector3(direction.x, 0.0, direction.z)
+	if flat_direction.length_squared() < 0.001:
+		return false
+	flat_direction = flat_direction.normalized()
+	var lateral_direction := Vector3(-flat_direction.z, 0.0, flat_direction.x)
+	var body_clearance := 0.36 if variant == "brute" else 0.28
+	for lateral_offset in [Vector3.ZERO, lateral_direction * body_clearance, -lateral_direction * body_clearance]:
+		var ray_start := ray_origin + lateral_offset
+		var ray_end := ray_start + flat_direction * PACK_OBSTACLE_LOOKAHEAD
+		var query := PhysicsRayQueryParameters3D.create(ray_start, ray_end, collision_mask, exclusions)
+		query.collide_with_areas = false
+		if not get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+			return false
+	return true
+
+
+func _get_obstacle_avoidance_direction(desired_direction: Vector3) -> Vector3:
+	var desired := Vector3(desired_direction.x, 0.0, desired_direction.z)
+	if desired.length_squared() < 0.001:
+		return Vector3.ZERO
+	desired = desired.normalized()
+	if obstacle_avoidance_refresh_timer > 0.0 and cached_obstacle_avoidance_input.dot(desired) > 0.965:
+		return cached_obstacle_avoidance_direction
+
+	obstacle_avoidance_refresh_timer = PACK_OBSTACLE_REFRESH_INTERVAL
+	cached_obstacle_avoidance_input = desired
+	var ray_origin := global_position + Vector3.UP * 0.86
+	var exclusions := _build_obstacle_query_exclusions()
+	if _is_approach_corridor_clear(desired, ray_origin, exclusions):
+		obstacle_avoidance_side = 0.0
+		cached_obstacle_avoidance_direction = desired
+		return desired
+
+	# Probe diagonals before turning sharply. Three parallel rays account for
+	# the infected body's width, so a heading that only clears its centerline
+	# cannot squeeze a Brute or Shambler into a wall edge.
+	var best_direction := Vector3.ZERO
+	var best_score := -INF
+	var best_turn_side := obstacle_avoidance_side
+	for angle in [0.52, -0.52, 0.92, -0.92, 1.35, -1.35, PI]:
+		var candidate := desired.rotated(Vector3.UP, float(angle)).normalized()
+		if not _is_approach_corridor_clear(candidate, ray_origin, exclusions):
+			continue
+		var score := candidate.dot(desired) * 2.0
+		var candidate_side := signf(float(angle))
+		if obstacle_avoidance_side != 0.0 and candidate_side == obstacle_avoidance_side:
+			score += 0.06
+		if score > best_score:
+			best_score = score
+			best_direction = candidate
+			best_turn_side = candidate_side
+
+	# If both diagonals are blocked, try sliding along the first wall face.
+	if best_direction.length_squared() < 0.001:
+		var direct_query := PhysicsRayQueryParameters3D.create(
+			ray_origin,
+			ray_origin + desired * PACK_OBSTACLE_LOOKAHEAD,
+			collision_mask,
+			exclusions
+		)
+		direct_query.collide_with_areas = false
+		var direct_hit := get_world_3d().direct_space_state.intersect_ray(direct_query)
+		if not direct_hit.is_empty():
+			var wall_normal: Vector3 = direct_hit.get("normal", Vector3.ZERO)
+			wall_normal.y = 0.0
+			if wall_normal.length_squared() > 0.01:
+				var tangent := desired.slide(wall_normal).normalized()
+				if _is_approach_corridor_clear(tangent, ray_origin, exclusions):
+					best_direction = tangent
+					best_turn_side = signf(desired.cross(tangent).y)
+
+	cached_obstacle_avoidance_direction = best_direction
+	obstacle_avoidance_side = best_turn_side if best_direction.length_squared() > 0.001 else obstacle_avoidance_side
+	return best_direction
+
+
 func _get_group_attack_lane() -> String:
 	if is_boss:
 		return "boss"
@@ -1048,6 +1143,7 @@ func _physics_process(delta: float) -> void:
 	attack_timer = maxf(0.0, attack_timer - delta)
 	stagger_timer = maxf(0.0, stagger_timer - delta)
 	attack_recovery_timer = maxf(0.0, attack_recovery_timer - delta)
+	obstacle_avoidance_refresh_timer = maxf(0.0, obstacle_avoidance_refresh_timer - delta)
 	var to_player := player.global_position - global_position
 	to_player.y = 0.0
 	var distance := to_player.length()
@@ -1110,6 +1206,13 @@ func _physics_process(delta: float) -> void:
 		var separation := _get_pack_separation_vector(delta)
 		if separation.length_squared() > 0.0001:
 			approach_direction = (approach_direction + separation * 1.15).normalized()
+		var safe_approach_direction := _get_obstacle_avoidance_direction(approach_direction)
+		if safe_approach_direction.length_squared() > 0.001:
+			approach_direction = safe_approach_direction
+		else:
+			# Do not keep pushing into a fully blocked corner; stop briefly and
+			# re-evaluate the nearby opening on the next obstacle refresh.
+			approach_direction = Vector3.ZERO
 		var desired_velocity := approach_direction * current_move_speed
 		var approach_acceleration := _get_approach_acceleration()
 		velocity.x = move_toward(velocity.x, desired_velocity.x, approach_acceleration * delta)

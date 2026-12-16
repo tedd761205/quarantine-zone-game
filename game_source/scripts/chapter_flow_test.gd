@@ -871,6 +871,48 @@ func _run_chapter_flow_test() -> void:
 		saved_member.set("attack_recovery_timer", saved_state["attack_recovery_timer"])
 		saved_member.set_physics_process(bool(saved_state["physics"]))
 	print("INFECTED_GROUP_COORDINATION_TEST_OK: standard attacks alternate, Brutes can overlap one standard attack but serialize with other Brutes, and bosses use an independent lane")
+
+	# Obstacle steering regression: three parallel probes must route around a
+	# narrow wall instead of following a blocked centerline, then return to a
+	# direct heading when the corridor is open.
+	var saved_obstacle_test_position := ai_test_enemy.global_position
+	var saved_obstacle_timer := float(ai_test_enemy.get("obstacle_avoidance_refresh_timer"))
+	var saved_obstacle_input: Vector3 = ai_test_enemy.get("cached_obstacle_avoidance_input")
+	var saved_obstacle_direction: Vector3 = ai_test_enemy.get("cached_obstacle_avoidance_direction")
+	var saved_obstacle_side := float(ai_test_enemy.get("obstacle_avoidance_side"))
+	ai_test_enemy.global_position = Vector3(120.0, 0.0, 120.0)
+	ai_test_enemy.set("obstacle_avoidance_refresh_timer", 0.0)
+	var avoidance_wall := StaticBody3D.new()
+	avoidance_wall.name = "InfectedAvoidanceTestWall"
+	avoidance_wall.collision_layer = 1
+	avoidance_wall.collision_mask = 0
+	var avoidance_wall_shape := CollisionShape3D.new()
+	var avoidance_box := BoxShape3D.new()
+	avoidance_box.size = Vector3(0.76, 1.8, 0.36)
+	avoidance_wall_shape.shape = avoidance_box
+	avoidance_wall.add_child(avoidance_wall_shape)
+	root.add_child(avoidance_wall)
+	avoidance_wall.global_position = ai_test_enemy.global_position + Vector3(0.0, 0.90, -0.95)
+	await physics_frame
+	var blocked_heading: Vector3 = ai_test_enemy.call("_get_obstacle_avoidance_direction", Vector3.FORWARD)
+	if blocked_heading.length_squared() < 0.90 or blocked_heading.normalized().dot(Vector3.FORWARD) > 0.90:
+		push_error("INFECTED_OBSTACLE_AVOIDANCE_TEST_FAILED: infected kept its blocked heading instead of choosing a clear diagonal")
+		quit(1)
+		return
+	avoidance_wall.queue_free()
+	await physics_frame
+	ai_test_enemy.set("obstacle_avoidance_refresh_timer", 0.0)
+	var open_corridor_heading: Vector3 = ai_test_enemy.call("_get_obstacle_avoidance_direction", Vector3.FORWARD)
+	if open_corridor_heading.distance_to(Vector3.FORWARD) > 0.02:
+		push_error("INFECTED_OBSTACLE_AVOIDANCE_TEST_FAILED: unobstructed corridor did not restore the direct approach")
+		quit(1)
+		return
+	ai_test_enemy.global_position = saved_obstacle_test_position
+	ai_test_enemy.set("obstacle_avoidance_refresh_timer", saved_obstacle_timer)
+	ai_test_enemy.set("cached_obstacle_avoidance_input", saved_obstacle_input)
+	ai_test_enemy.set("cached_obstacle_avoidance_direction", saved_obstacle_direction)
+	ai_test_enemy.set("obstacle_avoidance_side", saved_obstacle_side)
+	print("INFECTED_OBSTACLE_AVOIDANCE_TEST_OK: body-width probes steer around a wall and restore direct pursuit in an open corridor")
 	ai_test_enemy.set("health", ai_original_health)
 	ai_test_enemy.set("attack_timer", 0.0)
 	ai_test_enemy.set("stagger_timer", 0.0)
