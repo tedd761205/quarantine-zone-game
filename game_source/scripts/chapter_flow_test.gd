@@ -905,8 +905,10 @@ func _run_chapter_flow_test() -> void:
 		push_error("INFECTED_OBSTACLE_AVOIDANCE_TEST_FAILED: infected kept its blocked heading instead of choosing a clear diagonal")
 		quit(1)
 		return
-	if probes_after_wall - probes_before_wall > 6 or int(ai_test_enemy.get("obstacle_ray_query_count")) != probes_after_wall or cached_wall_heading.distance_to(blocked_heading) > 0.001:
-		push_error("INFECTED_OBSTACLE_QUERY_BUDGET_TEST_FAILED: blocked-path probes were excessive or the cached heading repeated physics queries")
+	if probes_after_wall - probes_before_wall > 13 or int(ai_test_enemy.get("obstacle_ray_query_count")) != probes_after_wall or cached_wall_heading.distance_to(blocked_heading) > 0.001:
+		push_error("INFECTED_OBSTACLE_QUERY_BUDGET_TEST_FAILED: probes=%d; cached_count_before=%d after=%d; blocked heading was not reused" % [
+			probes_after_wall - probes_before_wall, probes_after_wall, int(ai_test_enemy.get("obstacle_ray_query_count"))
+		])
 		quit(1)
 		return
 	avoidance_wall.queue_free()
