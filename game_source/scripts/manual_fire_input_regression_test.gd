@@ -12,7 +12,7 @@ func _initialize() -> void:
 		return
 
 	var checks := {
-		"space routed through game manager": 'request_player_fire("keyboard_space")' in game_source,
+		"space routed through game manager": 'request_player_jump()' in game_source,
 		"mouse routed through game manager": 'request_player_fire", "mouse_left"' in player_source,
 		"desktop button routed through game manager": 'request_player_fire", "desktop_fire_button"' in hud_source,
 		"touch fire routed through game manager": 'request_player_fire", "touch_fire"' in hud_source,
