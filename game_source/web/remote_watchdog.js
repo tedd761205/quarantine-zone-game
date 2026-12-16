@@ -5,7 +5,7 @@
 
   const ENDPOINT = "https://br-floral-sky-bi7zhi5x-qztelemetry.compute.c-5.ap-southeast-1.aws.neon.tech/ingest";
   const CLIENT_KEY = "qz-telemetry-public-ingest-v1";
-  const WATCHDOG_VERSION = "qzdiag-dual-v6";
+  const WATCHDOG_VERSION = "qzdiag-dual-v7";
   const sessionId = "qzweb_" + Date.now() + "_" + Math.random().toString(16).slice(2, 10);
   const sessionStartedAt = Date.now();
   let mainSequence = 2000000;
@@ -79,7 +79,7 @@
   function setGameReady() {
     if (gameReady) return;
     gameReady = true;
-    report("GAME_READY", { line: "watchdog_version=qzdiag-dual-v6; Godot scene ready" });
+    report("GAME_READY", { line: "watchdog_version=qzdiag-dual-v7; Godot scene ready" });
     if (worker) worker.postMessage({ type: "game_ready" });
     if (pulseTimer === null) {
       pulseTimer = window.setInterval(function () {
@@ -220,6 +220,6 @@
     user_agent: navigator.userAgent,
     viewport: [window.innerWidth, window.innerHeight],
     hardware_concurrency: navigator.hardwareConcurrency || null,
-    line: "watchdog_version=qzdiag-dual-v6; browser_boot"
+    line: "watchdog_version=qzdiag-dual-v7; browser_boot"
   });
 })();

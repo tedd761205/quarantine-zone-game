@@ -1,6 +1,6 @@
 "use strict";
 
-const WATCHDOG_VERSION = "qzdiag-dual-v6";
+const WATCHDOG_VERSION = "qzdiag-dual-v7";
 
 let endpoint = "";
 let clientKey = "";

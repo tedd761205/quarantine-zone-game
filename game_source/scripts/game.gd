@@ -23,7 +23,7 @@ const AUTOPILOT_WING_DIVIDER_Z := 1.35
 const AUTOPILOT_TARGET_LOS_GRACE := 0.65
 const AUTOPILOT_TARGET_MIN_LOCK := 1.35
 const AUTOPILOT_TRACE_LIMIT := 500
-const GAME_BUILD_ID := "qz-four-chapter-performance-probe-v5"
+const GAME_BUILD_ID := "qz-four-chapter-performance-probe-v6"
 const TELEMETRY_ENDPOINT := "https://br-floral-sky-bi7zhi5x-qztelemetry.compute.c-5.ap-southeast-1.aws.neon.tech/ingest"
 const TELEMETRY_PUBLIC_KEY := "qz-telemetry-public-ingest-v1"
 const TELEMETRY_BATCH_SIZE := 80
@@ -969,6 +969,7 @@ func _telemetry_process(delta: float) -> void:
 		var runtime_performance := _get_runtime_performance_snapshot()
 		_telemetry_enqueue_event("HEARTBEAT", _telemetry_elapsed_msec(), {
 			"build_id": GAME_BUILD_ID,
+			"telemetry_schema_version": 2,
 			"chapter": chapter_id,
 			"fps": Engine.get_frames_per_second(),
 			"engine_process_ms": runtime_performance["engine_process_ms"],

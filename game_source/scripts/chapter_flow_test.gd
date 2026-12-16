@@ -26,9 +26,7 @@ func _run_chapter_flow_test() -> void:
 
 	var telemetry_was_enabled := bool(game.get("telemetry_enabled"))
 	game.set("telemetry_enabled", true)
-	game.call("record_runtime_profile_sample", "ci_probe", 1250)
 	var performance_snapshot: Dictionary = game.call("_get_runtime_performance_snapshot")
-	game.set("telemetry_enabled", telemetry_was_enabled)
 	var required_performance_keys: Array[String] = [
 		"engine_process_ms", "physics_process_ms", "draw_calls",
 		"render_objects", "render_primitives", "node_count", "script_profile"
@@ -38,13 +36,45 @@ func _run_chapter_flow_test() -> void:
 			push_error("RUNTIME_PERFORMANCE_TELEMETRY_TEST_FAILED: missing " + metric_key)
 			quit(1)
 			return
-	var script_profile: Dictionary = performance_snapshot["script_profile"]
+
+	# Exercise the actual heartbeat queue rather than only testing the snapshot
+	# helper. A null HTTPRequest keeps CI fully offline while preserving the
+	# exact payload the production sender serializes.
+	game.set("telemetry_session_id", "ci-runtime-performance-heartbeat")
+	game.set("telemetry_session_start_msec", Time.get_ticks_msec())
+	game.set("telemetry_http_request", null)
+	var pending_events: Array = game.get("telemetry_pending_events")
+	pending_events.clear()
+	game.call("record_runtime_profile_sample", "ci_probe", 1250)
+	game.call("_telemetry_process", 5.0)
+	var heartbeat_found := false
+	var heartbeat_payload: Dictionary = {}
+	for queued_event in pending_events:
+		if String(queued_event.get("event_type", "")) == "HEARTBEAT":
+			heartbeat_found = true
+			heartbeat_payload = queued_event.get("payload", {})
+			break
+	var script_profile: Dictionary = heartbeat_payload.get("script_profile", {})
 	var ci_probe: Dictionary = script_profile.get("ci_probe", {})
-	if float(ci_probe.get("total_ms", 0.0)) != 1.25 or int(ci_probe.get("samples", 0)) != 1:
-		push_error("RUNTIME_PERFORMANCE_TELEMETRY_TEST_FAILED: script sample aggregation is incorrect")
+	var heartbeat_has_diagnostics := (
+		heartbeat_found
+		and String(heartbeat_payload.get("build_id", "")) == "qz-four-chapter-performance-probe-v6"
+		and int(heartbeat_payload.get("telemetry_schema_version", 0)) == 2
+		and heartbeat_payload.has("engine_process_ms")
+		and heartbeat_payload.has("physics_process_ms")
+		and heartbeat_payload.has("draw_calls")
+		and heartbeat_payload.has("render_objects")
+		and heartbeat_payload.has("render_primitives")
+		and heartbeat_payload.has("node_count")
+		and float(ci_probe.get("total_ms", 0.0)) == 1.25
+		and int(ci_probe.get("samples", 0)) == 1
+	)
+	game.set("telemetry_enabled", telemetry_was_enabled)
+	if not heartbeat_has_diagnostics:
+		push_error("RUNTIME_PERFORMANCE_TELEMETRY_TEST_FAILED: queued heartbeat omitted its build marker or performance diagnostics")
 		quit(1)
 		return
-	print("RUNTIME_PERFORMANCE_TELEMETRY_TEST_OK: engine CPU, physics CPU, draw calls, render objects, primitives, node count and script-level timings are sampled")
+	print("RUNTIME_PERFORMANCE_TELEMETRY_TEST_OK: queued heartbeat contains build id, schema version, engine/physics/render metrics and script-level timings")
 
 	# Reproduce the exact Chapter 1 doorway position from the remote stall report.
 	# The south aisle is outside both bed footprints, and the Web steering planner
