@@ -23,7 +23,7 @@ const AUTOPILOT_WING_DIVIDER_Z := 1.35
 const AUTOPILOT_TARGET_LOS_GRACE := 0.65
 const AUTOPILOT_TARGET_MIN_LOCK := 1.35
 const AUTOPILOT_TRACE_LIMIT := 500
-const GAME_BUILD_ID := "qz-four-chapter-campaign-camera-settings-v1"
+const GAME_BUILD_ID := "qz-four-chapter-performance-adaptive-v2"
 const TELEMETRY_ENDPOINT := "https://br-floral-sky-bi7zhi5x-qztelemetry.compute.c-5.ap-southeast-1.aws.neon.tech/ingest"
 const TELEMETRY_PUBLIC_KEY := "qz-telemetry-public-ingest-v1"
 const TELEMETRY_BATCH_SIZE := 80
@@ -32,7 +32,15 @@ const BROWSER_DETAIL_REFRESH_INTERVAL := 0.30
 const BROWSER_DETAIL_VISIBLE_RADIUS := 12.0
 const BROWSER_LIGHT_REFRESH_INTERVAL := 0.55
 const BROWSER_MAX_ACTIVE_POINT_LIGHTS := 1
-const BROWSER_3D_RENDER_SCALE := 0.88
+const BROWSER_3D_RENDER_SCALE := 0.82
+const BROWSER_MIN_3D_RENDER_SCALE := 0.68
+const BROWSER_MAX_3D_RENDER_SCALE := 0.88
+const BROWSER_PERFORMANCE_SAMPLE_INTERVAL := 1.5
+const BROWSER_SLOW_FPS_THRESHOLD := 52
+const BROWSER_FAST_FPS_THRESHOLD := 58
+const BROWSER_RENDER_SCALE_STEP_DOWN := 0.06
+const BROWSER_RENDER_SCALE_STEP_UP := 0.02
+const BROWSER_FAST_SAMPLES_TO_RECOVER := 6
 const BROWSER_IMPORTED_ENVIRONMENT_MODELS := [
 	"AbandonedHospitalGurney",
 	"DetailedMedicalCart",
@@ -87,6 +95,10 @@ var browser_detail_budget_timer: float = 0.0
 var browser_detail_nodes: Array[Node3D] = []
 var browser_detail_visible_count: int = 0
 var browser_light_budget_timer: float = 0.0
+var browser_performance_sample_timer: float = 0.0
+var browser_slow_fps_samples: int = 0
+var browser_fast_fps_samples: int = 0
+var browser_active_light_count: int = 0
 var autopilot_enabled: bool = false
 var autopilot_action_timer: float = 0.0
 var autopilot_transition_timer: float = 0.0
@@ -181,10 +193,43 @@ func _apply_browser_render_profile() -> void:
 	_cache_browser_detail_nodes()
 	var active_lights := _update_browser_light_budget(0.0, true)
 	var visible_details := _update_browser_detail_visibility(0.0, true)
-	print("[BROWSER_RENDER_PROFILE] glow=false fog=true scale=%.2f directional_shadows=false point_lights=%d details_visible=%d/%d max_fps=60" % [
-		BROWSER_3D_RENDER_SCALE,
+	print("[BROWSER_RENDER_PROFILE] glow=false fog=true adaptive_scale=%.2f..%.2f initial=%.2f directional_shadows=false point_lights=%d details_visible=%d/%d max_fps=60" % [
+		BROWSER_MIN_3D_RENDER_SCALE, BROWSER_MAX_3D_RENDER_SCALE, BROWSER_3D_RENDER_SCALE,
 		active_lights, visible_details, get_tree().get_nodes_in_group("environment_detail").size()
 	])
+
+
+func _update_browser_performance_budget(delta: float) -> void:
+	if not _is_browser_runtime():
+		return
+	browser_performance_sample_timer += delta
+	if browser_performance_sample_timer < BROWSER_PERFORMANCE_SAMPLE_INTERVAL:
+		return
+	browser_performance_sample_timer = 0.0
+	var fps := Engine.get_frames_per_second()
+	if fps <= 0:
+		return
+	var viewport := get_viewport()
+	var current_scale := viewport.scaling_3d_scale
+	var next_scale := current_scale
+	if fps < BROWSER_SLOW_FPS_THRESHOLD:
+		browser_slow_fps_samples += 1
+		browser_fast_fps_samples = 0
+		if browser_slow_fps_samples >= 2:
+			next_scale = maxf(BROWSER_MIN_3D_RENDER_SCALE, current_scale - BROWSER_RENDER_SCALE_STEP_DOWN)
+			browser_slow_fps_samples = 0
+	elif fps >= BROWSER_FAST_FPS_THRESHOLD:
+		browser_fast_fps_samples += 1
+		browser_slow_fps_samples = 0
+		if browser_fast_fps_samples >= BROWSER_FAST_SAMPLES_TO_RECOVER:
+			next_scale = minf(BROWSER_MAX_3D_RENDER_SCALE, current_scale + BROWSER_RENDER_SCALE_STEP_UP)
+			browser_fast_fps_samples = 0
+	else:
+		browser_slow_fps_samples = 0
+		browser_fast_fps_samples = 0
+	if not is_equal_approx(next_scale, current_scale):
+		viewport.scaling_3d_scale = next_scale
+		print("[BROWSER_PERFORMANCE_BUDGET] fps=%d render_scale=%.2f" % [fps, next_scale])
 
 
 func _update_browser_light_budget(_delta: float, _force: bool = false) -> int:
@@ -214,7 +259,8 @@ func _update_browser_light_budget(_delta: float, _force: bool = false) -> int:
 			selected_lights[farthest_index] = point_light
 	for point_light in selected_lights:
 		point_light.visible = true
-	return selected_lights.size()
+	browser_active_light_count = selected_lights.size()
+	return browser_active_light_count
 
 
 func _cache_browser_detail_nodes() -> void:
@@ -307,6 +353,7 @@ func _process(_delta: float) -> void:
 
 	if _is_browser_runtime():
 		_update_browser_detail_visibility(_delta)
+		_update_browser_performance_budget(_delta)
 		browser_light_budget_timer += _delta
 		if browser_light_budget_timer >= BROWSER_LIGHT_REFRESH_INTERVAL:
 			browser_light_budget_timer = 0.0
@@ -860,28 +907,24 @@ func _telemetry_process(delta: float) -> void:
 	if not telemetry_enabled:
 		return
 	var now_usec := Time.get_ticks_usec()
-	if autopilot_enabled:
-		if telemetry_last_frame_usec > 0:
-			telemetry_last_frame_gap_ms = float(now_usec - telemetry_last_frame_usec) / 1000.0
-		telemetry_last_frame_usec = now_usec
-		telemetry_heartbeat_accumulator += delta
-		if telemetry_heartbeat_accumulator >= 2.0:
-			telemetry_heartbeat_accumulator = fmod(telemetry_heartbeat_accumulator, 2.0)
-			var position := player.global_position if is_instance_valid(player) else Vector3.ZERO
-			var speed := Vector2(player.velocity.x, player.velocity.z).length() if is_instance_valid(player) else 0.0
-			var target_name := String(autopilot_combat_target.name) if is_instance_valid(autopilot_combat_target) else ""
-			_telemetry_enqueue_event("HEARTBEAT", _telemetry_elapsed_msec(), {
-				"chapter": chapter_id,
-				"fps": Engine.get_frames_per_second(),
-				"frame_gap_ms": telemetry_last_frame_gap_ms,
-				"position": [position.x, position.y, position.z],
-				"yaw": camera_yaw,
-				"speed": speed,
-				"movement": [keyboard_move_vector.x, keyboard_move_vector.y],
-				"weapon": String(player.get("current_weapon")) if is_instance_valid(player) else "-",
-				"target": target_name,
-				"dropped_events": telemetry_dropped_events
-			})
+	if telemetry_last_frame_usec > 0:
+		var frame_gap := float(now_usec - telemetry_last_frame_usec) / 1000.0
+		telemetry_last_frame_gap_ms = maxf(telemetry_last_frame_gap_ms, frame_gap)
+	telemetry_last_frame_usec = now_usec
+	telemetry_heartbeat_accumulator += delta
+	if telemetry_heartbeat_accumulator >= 5.0:
+		telemetry_heartbeat_accumulator = fmod(telemetry_heartbeat_accumulator, 5.0)
+		_telemetry_enqueue_event("HEARTBEAT", _telemetry_elapsed_msec(), {
+			"chapter": chapter_id,
+			"fps": Engine.get_frames_per_second(),
+			"max_frame_gap_ms": telemetry_last_frame_gap_ms,
+			"autopilot": autopilot_enabled,
+			"remaining_infected": remaining_infected,
+			"render_scale": get_viewport().scaling_3d_scale if _is_browser_runtime() else 1.0,
+			"visible_details": browser_detail_visible_count if _is_browser_runtime() else -1,
+			"active_point_lights": browser_active_light_count if _is_browser_runtime() else -1
+		})
+		telemetry_last_frame_gap_ms = 0.0
 	telemetry_send_accumulator += delta
 	if telemetry_send_accumulator >= 1.0:
 		telemetry_send_accumulator = fmod(telemetry_send_accumulator, 1.0)

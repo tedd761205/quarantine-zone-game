@@ -44,20 +44,7 @@ func _process(delta: float) -> void:
 		visual_root.rotation.y += delta * 0.75
 		visual_root.position.y = 0.58 + sin(bob_time * 2.4) * 0.10
 
-	# Standard supplies are collected automatically. Rare Chapter 2 equipment
-	# must be explicitly interacted with so it cannot be scooped up during a
-	# nearby mission-object interaction.
-	if not auto_collect:
-		return
-	for player_node in get_tree().get_nodes_in_group("player"):
-		if not player_node is Node3D:
-			continue
-		var player_position: Vector3 = (player_node as Node3D).global_position
-		var horizontal_distance := Vector2(player_position.x - global_position.x, player_position.z - global_position.z).length()
-		var vertical_distance := absf(player_position.y - global_position.y)
-		if horizontal_distance <= pickup_radius and vertical_distance <= 1.8:
-			try_collect_from_player(player_node)
-			break
+	# Auto-collection uses the player's throttled fallback poll; body_entered remains the immediate physics-driven path.
 
 func _build_medkit() -> void:
 	var white := _material(Color(0.82, 0.84, 0.78), Color(0.10, 0.10, 0.08))

@@ -48,7 +48,11 @@ var pack_slot_index: int = 0
 var pack_slot_total: int = 1
 var pack_separation_refresh_timer: float = 0.0
 var cached_pack_separation_vector: Vector3 = Vector3.ZERO
+var browser_animation_lod_timer: float = 0.0
+var browser_animation_active: bool = true
 const PACK_SEPARATION_REFRESH_INTERVAL := 0.12
+const BROWSER_ANIMATION_LOD_INTERVAL := 0.25
+const BROWSER_ANIMATION_NEAR_DISTANCE := 18.0
 var variant_mark: MeshInstance3D
 var elite_badge_label: Label3D
 var rally_warning_label: Label3D
@@ -83,6 +87,7 @@ func _ready() -> void:
 	pack_slot_total = maxi(1, pack_members.size())
 	# Stagger initial refreshes to avoid a crowd-query spike on one physics frame.
 	pack_separation_refresh_timer = randf_range(0.0, PACK_SEPARATION_REFRESH_INTERVAL)
+	browser_animation_lod_timer = randf_range(0.0, BROWSER_ANIMATION_LOD_INTERVAL)
 	for member in pack_members:
 		member.set("pack_slot_total", pack_slot_total)
 	_apply_variant()
@@ -888,7 +893,33 @@ func _update_attack_warning(delta: float) -> void:
 		var acid_pulse := 1.0 + absf(sin(attack_warning_phase * 1.25)) * 0.12
 		boss_acid_warning.scale = Vector3(acid_pulse, 1.0, acid_pulse)
 
+func _update_browser_animation_lod(delta: float) -> void:
+	if not OS.has_feature("web") or not rigged_model_active or not is_instance_valid(rigged_animation_player):
+		return
+	browser_animation_lod_timer -= delta
+	if browser_animation_lod_timer > 0.0:
+		return
+	browser_animation_lod_timer = BROWSER_ANIMATION_LOD_INTERVAL
+	var should_animate := true
+	if not is_dying:
+		var active_camera: Camera3D
+		if is_instance_valid(game_manager):
+			active_camera = game_manager.get("camera") as Camera3D
+		if not is_instance_valid(active_camera):
+			active_camera = get_viewport().get_camera_3d()
+		if is_instance_valid(active_camera) and active_camera.global_position.distance_squared_to(global_position) > BROWSER_ANIMATION_NEAR_DISTANCE * BROWSER_ANIMATION_NEAR_DISTANCE:
+			should_animate = false
+			var focus_point := global_position + Vector3.UP * 1.0
+			if not active_camera.is_position_behind(focus_point):
+				var screen_position := active_camera.unproject_position(focus_point)
+				should_animate = get_viewport().get_visible_rect().grow(140.0).has_point(screen_position)
+	if browser_animation_active != should_animate:
+		rigged_animation_player.set_process(should_animate)
+		browser_animation_active = should_animate
+
+
 func _process(delta: float) -> void:
+	_update_browser_animation_lod(delta)
 	# Web-safe lifecycle management: keep GDScript cleanup on the normal node
 	# process path instead of dispatching native Tween.finished callbacks.
 	if attack_animation_active:
@@ -1183,6 +1214,8 @@ func _die() -> void:
 	attack_animation_active = false
 	attack_animation_timer = 0.0
 	if rigged_model_active:
+		rigged_animation_player.set_process(true)
+		browser_animation_active = true
 		_play_rigged_animation("Death")
 	_browser_diagnostic_checkpoint("infected.die:before_game_manager_callback")
 	if game_manager and game_manager.has_method("on_infected_killed"):

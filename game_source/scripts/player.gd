@@ -15,6 +15,7 @@ var fire_cooldown: float = 0.0
 var shots_fired: int = 0
 var shots_hit: int = 0
 const SHOT_RANGE: float = 38.0
+const PICKUP_POLL_INTERVAL := 0.12
 var last_shot_hit_count: int = 0
 var last_shot_headshot_count: int = 0
 var is_reloading: bool = false
@@ -58,6 +59,7 @@ var movement_acceleration: float = 14.0
 var movement_deceleration: float = 18.0
 var skeletal_uniform_update_accumulator: float = 0.0
 var autopilot_wall_contact_timer: float = 0.0
+var pickup_poll_accumulator: float = 0.0
 
 func _ready() -> void:
 	process_priority = 100
@@ -186,7 +188,10 @@ func _physics_process(delta: float) -> void:
 		autopilot_wall_contact_timer = 0.0
 
 	_animate_character(delta)
-	_check_nearby_supplies()
+	pickup_poll_accumulator += delta
+	if pickup_poll_accumulator >= PICKUP_POLL_INTERVAL:
+		pickup_poll_accumulator = fmod(pickup_poll_accumulator, PICKUP_POLL_INTERVAL)
+		_check_nearby_supplies()
 
 	if Input.is_action_pressed("fire") and fire_cooldown <= 0.0 and not is_reloading:
 		_fire_weapon()
