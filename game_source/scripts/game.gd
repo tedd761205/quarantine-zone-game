@@ -28,27 +28,20 @@ const TELEMETRY_ENDPOINT := "https://br-floral-sky-bi7zhi5x-qztelemetry.compute.
 const TELEMETRY_PUBLIC_KEY := "qz-telemetry-public-ingest-v1"
 const TELEMETRY_BATCH_SIZE := 80
 const TELEMETRY_QUEUE_LIMIT := 400
-const BROWSER_DETAIL_REFRESH_INTERVAL := 0.30
-const BROWSER_DETAIL_VISIBLE_RADIUS := 12.0
-const BROWSER_LIGHT_REFRESH_INTERVAL := 0.55
+const BROWSER_DETAIL_REFRESH_INTERVAL := 0.40
+const BROWSER_DETAIL_VISIBLE_RADIUS := 9.5
+const BROWSER_LIGHT_REFRESH_INTERVAL := 0.70
 const BROWSER_MAX_ACTIVE_POINT_LIGHTS := 1
-const BROWSER_3D_RENDER_SCALE := 0.82
-const BROWSER_MIN_3D_RENDER_SCALE := 0.68
-const BROWSER_MAX_3D_RENDER_SCALE := 0.88
-const BROWSER_PERFORMANCE_SAMPLE_INTERVAL := 1.5
-const BROWSER_SLOW_FPS_THRESHOLD := 52
-const BROWSER_FAST_FPS_THRESHOLD := 58
-const BROWSER_RENDER_SCALE_STEP_DOWN := 0.06
+const BROWSER_3D_RENDER_SCALE := 0.62
+const BROWSER_MIN_3D_RENDER_SCALE := 0.50
+const BROWSER_MAX_3D_RENDER_SCALE := 0.72
+const BROWSER_PERFORMANCE_SAMPLE_INTERVAL := 1.0
+const BROWSER_SLOW_FPS_THRESHOLD := 48
+const BROWSER_FAST_FPS_THRESHOLD := 56
+const BROWSER_RENDER_SCALE_STEP_DOWN := 0.05
 const BROWSER_RENDER_SCALE_STEP_UP := 0.02
-const BROWSER_FAST_SAMPLES_TO_RECOVER := 6
-const BROWSER_IMPORTED_ENVIRONMENT_MODELS := [
-	"AbandonedHospitalGurney",
-	"DetailedMedicalCart",
-	"DetailedIVStand",
-	"MedicineCabinetModel",
-	"SFWallPanelEquipmentKitLeft",
-	"SFWallPanelEquipmentKitRight"
-]
+const BROWSER_FAST_SAMPLES_TO_RECOVER := 8
+const BROWSER_IMPORTED_ENVIRONMENT_MODELS: Array[String] = []
 
 var player: CharacterBody3D
 var camera: Camera3D
@@ -193,7 +186,7 @@ func _apply_browser_render_profile() -> void:
 	_cache_browser_detail_nodes()
 	var active_lights := _update_browser_light_budget(0.0, true)
 	var visible_details := _update_browser_detail_visibility(0.0, true)
-	print("[BROWSER_RENDER_PROFILE] glow=false fog=true adaptive_scale=%.2f..%.2f initial=%.2f directional_shadows=false point_lights=%d details_visible=%d/%d max_fps=60" % [
+	print("[BROWSER_RENDER_PROFILE] glow=false fog=true adaptive_scale=%.2f..%.2f initial=%.2f imported_props=0 directional_shadows=false point_lights=%d details_visible=%d/%d max_fps=60" % [
 		BROWSER_MIN_3D_RENDER_SCALE, BROWSER_MAX_3D_RENDER_SCALE, BROWSER_3D_RENDER_SCALE,
 		active_lights, visible_details, get_tree().get_nodes_in_group("environment_detail").size()
 	])

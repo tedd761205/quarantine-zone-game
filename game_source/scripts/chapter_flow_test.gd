@@ -310,7 +310,7 @@ func _run_chapter_flow_test() -> void:
 	for sun_node in browser_sun_nodes:
 		browser_sun_shadows_off = browser_sun_shadows_off and not sun_node.shadow_enabled
 	var expected_browser_lights := mini(1, browser_light_nodes.size())
-	var browser_profile_valid := is_instance_valid(browser_environment) and not browser_environment.glow_enabled and browser_environment.fog_enabled and Engine.max_fps == 60 and visible_browser_lights == expected_browser_lights and is_equal_approx(browser_viewport.scaling_3d_scale, 0.82) and browser_sun_shadows_off and visible_browser_details > 0 and visible_browser_details < browser_detail_nodes.size()
+	var browser_profile_valid := is_instance_valid(browser_environment) and not browser_environment.glow_enabled and browser_environment.fog_enabled and Engine.max_fps == 60 and visible_browser_lights == expected_browser_lights and is_equal_approx(browser_viewport.scaling_3d_scale, 0.62) and browser_sun_shadows_off and visible_browser_details > 0 and visible_browser_details < browser_detail_nodes.size()
 	if not browser_profile_valid:
 		push_error("BROWSER_RENDER_PROFILE_TEST_FAILED: env=%s glow_on=%s fog_on=%s scale=%.2f max_fps=%d point_lights=%d/%d expected=%d details=%d/%d suns=%d shadows_off=%s" % [
 			str(is_instance_valid(browser_environment)),
@@ -320,7 +320,7 @@ func _run_chapter_flow_test() -> void:
 		])
 		quit(1)
 		return
-	print("BROWSER_RENDER_PROFILE_TEST_OK: glow disabled, fog retained, adaptive 3D scale starts at %.2f; directional shadows disabled; nearest local lights=%d; nearby props visible=%d/%d; 60 FPS cap" % [browser_viewport.scaling_3d_scale, visible_browser_lights, visible_browser_details, browser_detail_nodes.size()])
+	print("BROWSER_RENDER_PROFILE_TEST_OK: glow disabled, fog retained, adaptive 3D scale starts at %.2f; browser furniture uses low-poly proxies; directional shadows disabled; nearest local lights=%d; nearby props visible=%d/%d; 60 FPS cap" % [browser_viewport.scaling_3d_scale, visible_browser_lights, visible_browser_details, browser_detail_nodes.size()])
 
 	var browser_player := game.get("player") as Node
 	if not bool(browser_player.call("_is_browser_runtime")):

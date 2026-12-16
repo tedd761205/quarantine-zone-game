@@ -52,7 +52,7 @@ var browser_animation_lod_timer: float = 0.0
 var browser_animation_active: bool = true
 const PACK_SEPARATION_REFRESH_INTERVAL := 0.12
 const BROWSER_ANIMATION_LOD_INTERVAL := 0.25
-const BROWSER_ANIMATION_NEAR_DISTANCE := 18.0
+const BROWSER_ANIMATION_NEAR_DISTANCE := 12.0
 var variant_mark: MeshInstance3D
 var elite_badge_label: Label3D
 var rally_warning_label: Label3D
