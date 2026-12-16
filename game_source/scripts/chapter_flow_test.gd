@@ -1413,7 +1413,7 @@ func _run_chapter_flow_test() -> void:
 		await physics_frame
 	var dodge_distance := dodge_origin.distance_to(player.global_position)
 	var dodge_cooldown_active := float(player.get("dodge_cooldown_timer")) > 0.0
-	var dodge_no_invulnerability := not player.has_method("is_invulnerable") and not bool(player.get("invulnerable", false))
+	var dodge_no_invulnerability := not player.has_method("is_invulnerable") and not player.has_meta("invulnerable")
 	if not dodge_started or dodge_distance < 0.45 or not dodge_cooldown_active or not dodge_no_invulnerability:
 		push_error("TACTICAL_DODGE_TEST_FAILED: started=%s distance=%.2f cooldown=%s invulnerable=%s" % [str(dodge_started), dodge_distance, str(dodge_cooldown_active), str(not dodge_no_invulnerability)])
 		quit(1)
