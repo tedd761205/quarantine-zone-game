@@ -178,6 +178,18 @@ func request_dodge(direction: Vector3 = Vector3.ZERO) -> void:
 	_apply_posture_visual()
 
 
+func get_dodge_cooldown_remaining() -> float:
+	return maxf(0.0, dodge_cooldown_timer)
+
+
+func get_dodge_cooldown_ratio() -> float:
+	return clampf(get_dodge_cooldown_remaining() / DODGE_COOLDOWN, 0.0, 1.0)
+
+
+func is_dodging() -> bool:
+	return dodge_timer > 0.0
+
+
 func _set_crouched(active: bool) -> void:
 	if is_crouching == active:
 		return

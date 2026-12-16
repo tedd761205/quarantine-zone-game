@@ -1440,6 +1440,28 @@ func _notification(what: int) -> void:
 			_set_action("crouch", 0.0)
 
 
+func _get_dodge_display_state() -> Dictionary:
+	var state := {
+		"remaining": 0.0,
+		"ratio": 0.0,
+		"active": false,
+		"ready": false
+	}
+	if not is_instance_valid(game_manager):
+		return state
+	var active_player := game_manager.get("player") as Node
+	if not is_instance_valid(active_player):
+		return state
+	if active_player.has_method("get_dodge_cooldown_remaining"):
+		state["remaining"] = float(active_player.call("get_dodge_cooldown_remaining"))
+	if active_player.has_method("get_dodge_cooldown_ratio"):
+		state["ratio"] = clampf(float(active_player.call("get_dodge_cooldown_ratio")), 0.0, 1.0)
+	if active_player.has_method("is_dodging"):
+		state["active"] = bool(active_player.call("is_dodging"))
+	state["ready"] = float(state["remaining"]) <= 0.001 and not bool(state["active"])
+	return state
+
+
 func _process(delta: float) -> void:
 	# Refresh only while the diagnostic window is visible. This keeps the log
 	# useful when it was opened before AUTO DEMO starts, without rebuilding UI
@@ -1669,9 +1691,24 @@ func _draw() -> void:
 	draw_circle(jump_center, 39.0 * s, Color(0.12, 0.30, 0.34, 0.78))
 	draw_arc(jump_center, 39.0 * s, 0.0, TAU, 40, Color(0.48, 0.88, 0.90, 0.92), 2.0 * s)
 	draw_string(ThemeDB.fallback_font, jump_center + Vector2(-22, 6) * s, "JUMP", HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(10, roundi(15.0 * s)), Color.WHITE)
-	draw_circle(dodge_center, 36.0 * s, Color(0.30, 0.18, 0.10, 0.82))
-	draw_arc(dodge_center, 36.0 * s, 0.0, TAU, 40, Color(1.0, 0.67, 0.36, 0.92), 2.0 * s)
+	var dodge_state := _get_dodge_display_state()
+	var dodge_remaining := float(dodge_state.get("remaining", 0.0))
+	var dodge_cooldown_ratio := clampf(float(dodge_state.get("ratio", 0.0)), 0.0, 1.0)
+	var dodge_active := bool(dodge_state.get("active", false))
+	var dodge_ready := bool(dodge_state.get("ready", false))
+	var dodge_background := Color(0.30, 0.18, 0.10, 0.84) if dodge_ready else Color(0.12, 0.14, 0.13, 0.86)
+	var dodge_ring_color := Color(0.48, 0.92, 0.70, 0.96) if dodge_ready else (Color(1.0, 0.78, 0.42, 0.96) if dodge_active else Color(0.72, 0.63, 0.44, 0.90))
+	draw_circle(dodge_center, 36.0 * s, dodge_background)
+	draw_arc(dodge_center, 36.0 * s, 0.0, TAU, 40, Color(0.56, 0.62, 0.57, 0.48), 2.0 * s)
+	if dodge_ready or dodge_active:
+		draw_arc(dodge_center, 36.0 * s, 0.0, TAU, 40, dodge_ring_color, 2.8 * s)
+	elif dodge_cooldown_ratio < 1.0:
+		var recharge_progress := 1.0 - dodge_cooldown_ratio
+		draw_arc(dodge_center, 36.0 * s, -PI * 0.5, -PI * 0.5 + TAU * recharge_progress, 40, dodge_ring_color, 2.8 * s)
 	draw_string(ThemeDB.fallback_font, dodge_center + Vector2(-25, 6) * s, "DODGE", HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(9, roundi(14.0 * s)), Color.WHITE)
+	var dodge_status_text := "DASH" if dodge_active else ("READY" if dodge_ready else "%.1fs" % dodge_remaining)
+	var dodge_status_color := Color(0.55, 1.0, 0.76) if dodge_ready else (Color(1.0, 0.84, 0.52) if dodge_active else Color(0.92, 0.82, 0.64))
+	draw_string(ThemeDB.fallback_font, dodge_center + Vector2(-39, 53) * s, dodge_status_text, HORIZONTAL_ALIGNMENT_CENTER, 78.0 * s, maxi(8, roundi(10.0 * s)), dodge_status_color)
 	draw_circle(crouch_center, 39.0 * s, Color(0.24, 0.25, 0.18, 0.80))
 	draw_arc(crouch_center, 39.0 * s, 0.0, TAU, 40, Color(0.88, 0.78, 0.45, 0.92), 2.0 * s)
 	draw_string(ThemeDB.fallback_font, crouch_center + Vector2(-29, 6) * s, "CROUCH", HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(9, roundi(13.0 * s)), Color.WHITE)

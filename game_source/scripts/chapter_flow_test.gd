@@ -1404,23 +1404,38 @@ func _run_chapter_flow_test() -> void:
 	print("MANTLE_TEST_OK: survivor clears a 0.72m solid obstacle after swept headroom and landing checks")
 
 	# Tactical dodge must produce a short horizontal burst, observe a cooldown,
-	# and never grant temporary invulnerability.
+	# and never grant temporary invulnerability. The mobile HUD must mirror the
+	# player's live state rather than showing a permanently ready button.
+	var dodge_hud_ready_before: Dictionary = hud_control.call("_get_dodge_display_state")
+	if not bool(dodge_hud_ready_before.get("ready", false)):
+		push_error("TACTICAL_DODGE_HUD_TEST_FAILED: a fresh player should display READY")
+		quit(1)
+		return
 	var dodge_origin := player.global_position
 	player.velocity = Vector3.ZERO
 	player.call("request_dodge", Vector3(0.0, 0.0, -1.0))
+	var dodge_hud_active_state: Dictionary = hud_control.call("_get_dodge_display_state")
+	var dodge_hud_active := bool(dodge_hud_active_state.get("active", false)) and not bool(dodge_hud_active_state.get("ready", true)) and float(dodge_hud_active_state.get("remaining", 0.0)) > 0.0
 	var dodge_started := float(player.get("dodge_timer")) > 0.0
 	for frame in range(7):
 		await physics_frame
 	var dodge_distance := dodge_origin.distance_to(player.global_position)
 	var dodge_cooldown_active := float(player.get("dodge_cooldown_timer")) > 0.0
 	var dodge_no_invulnerability := not player.has_method("is_invulnerable") and not player.has_meta("invulnerable")
-	if not dodge_started or dodge_distance < 0.45 or not dodge_cooldown_active or not dodge_no_invulnerability:
-		push_error("TACTICAL_DODGE_TEST_FAILED: started=%s distance=%.2f cooldown=%s invulnerable=%s" % [str(dodge_started), dodge_distance, str(dodge_cooldown_active), str(not dodge_no_invulnerability)])
+	if not dodge_started or dodge_distance < 0.45 or not dodge_cooldown_active or not dodge_no_invulnerability or not dodge_hud_active:
+		push_error("TACTICAL_DODGE_TEST_FAILED: started=%s distance=%.2f cooldown=%s invulnerable=%s HUD_ACTIVE=%s" % [str(dodge_started), dodge_distance, str(dodge_cooldown_active), str(not dodge_no_invulnerability), str(dodge_hud_active)])
 		quit(1)
 		return
 	player.set("dodge_timer", 0.0)
 	player.set("dodge_pose_timer", 0.0)
+	var dodge_hud_cooldown_state: Dictionary = hud_control.call("_get_dodge_display_state")
+	var dodge_hud_cooldown_ok := not bool(dodge_hud_cooldown_state.get("ready", true)) and not bool(dodge_hud_cooldown_state.get("active", true)) and float(dodge_hud_cooldown_state.get("remaining", 0.0)) > 0.0 and float(dodge_hud_cooldown_state.get("ratio", 0.0)) > 0.0
 	player.set("dodge_cooldown_timer", 0.0)
+	var dodge_hud_ready_after: Dictionary = hud_control.call("_get_dodge_display_state")
+	if not dodge_hud_cooldown_ok or not bool(dodge_hud_ready_after.get("ready", false)):
+		push_error("TACTICAL_DODGE_HUD_TEST_FAILED: cooldown and ready states did not update correctly")
+		quit(1)
+		return
 	player.global_position = dodge_origin
 	player.velocity = Vector3.ZERO
 	await physics_frame
