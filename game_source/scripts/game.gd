@@ -457,6 +457,7 @@ func _notification(what: int) -> void:
 		pressed_move_keys.clear()
 		keyboard_move_vector = Vector2.ZERO
 		sprint_pressed = false
+		Input.action_release("crouch")
 
 func _normalize_camera_yaw() -> void:
 	# Defensive per-frame normalization also repairs stale or externally altered state.

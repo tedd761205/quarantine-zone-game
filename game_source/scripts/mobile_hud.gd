@@ -1436,7 +1436,8 @@ func _make_label(position: Vector2, font_size: int, color: Color) -> Label:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		crouch_touch = -1
-		_set_action("crouch", 0.0)
+		if touch_input_layout:
+			_set_action("crouch", 0.0)
 
 
 func _process(delta: float) -> void:
@@ -1450,7 +1451,8 @@ func _process(delta: float) -> void:
 			_refresh_autopilot_log_panel()
 	if is_instance_valid(game_manager) and bool(game_manager.get("game_paused")):
 		crouch_touch = -1
-		_set_action("crouch", 0.0)
+		if touch_input_layout:
+			_set_action("crouch", 0.0)
 		return
 	_update_mobile_actions()
 	if feedback_timer > 0.0:
@@ -1535,7 +1537,9 @@ func _update_mobile_actions() -> void:
 	_set_action("move_right", maxf(0.0, joystick_vector.x))
 	_set_action("move_forward", maxf(0.0, -joystick_vector.y))
 	_set_action("move_back", maxf(0.0, joystick_vector.y))
-	_set_action("crouch", 1.0 if crouch_touch >= 0 else 0.0)
+	# Do not release the desktop Ctrl key action from the touch HUD's frame loop.
+	if touch_input_layout:
+		_set_action("crouch", 1.0 if crouch_touch >= 0 else 0.0)
 
 func _set_action(action: String, strength: float) -> void:
 	Input.action_release(action)
