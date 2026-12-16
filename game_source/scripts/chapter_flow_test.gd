@@ -804,6 +804,73 @@ func _run_chapter_flow_test() -> void:
 	ai_test_enemy.global_position = saved_tactic_enemy_position
 	player.global_position = saved_tactic_player_position
 	print("INFECTED_TACTICS_TEST_OK: runner orbits to flank, shambler holds direct pressure, brute advances with wider spacing and heavier acceleration")
+
+	# Group coordination: shamblers/runners share a standard attack lane,
+	# Brutes have a separate heavy lane, and bosses keep an independent lane.
+	# Freeze every living fixture and clear transient attack state so this test
+	# is deterministic even when the chapter scene contains several enemies.
+	var coordination_peer: CharacterBody3D = null
+	var saved_coordination_states: Array = []
+	for candidate in get_tree().get_nodes_in_group("infected"):
+		var member := candidate as CharacterBody3D
+		if not is_instance_valid(member):
+			continue
+		saved_coordination_states.append({
+			"node": member,
+			"variant": String(member.get("variant")),
+			"is_boss": bool(member.get("is_boss")),
+			"attack_windup": float(member.get("attack_windup")),
+			"attack_recovery_timer": float(member.get("attack_recovery_timer")),
+			"physics": member.is_physics_processing()
+		})
+		member.set_physics_process(false)
+		member.set("attack_windup", 0.0)
+		member.set("attack_recovery_timer", 0.0)
+		if member != ai_test_enemy and not bool(member.get("is_dying")) and coordination_peer == null:
+			coordination_peer = member
+	if not is_instance_valid(coordination_peer):
+		push_error("INFECTED_GROUP_COORDINATION_TEST_FAILED: a second living infected fixture is required")
+		quit(1)
+		return
+
+	ai_test_enemy.set("is_boss", false)
+	coordination_peer.set("is_boss", false)
+	ai_test_enemy.set("variant", "shambler")
+	coordination_peer.set("variant", "runner")
+	coordination_peer.set("attack_windup", 0.25)
+	var standard_lane_serialized := not bool(ai_test_enemy.call("_can_start_group_attack"))
+	var standard_lane_name := String(ai_test_enemy.call("_get_group_attack_lane"))
+
+	ai_test_enemy.set("variant", "brute")
+	var heavy_lane_overlaps_standard := bool(ai_test_enemy.call("_can_start_group_attack"))
+	var heavy_lane_name := String(ai_test_enemy.call("_get_group_attack_lane"))
+	coordination_peer.set("variant", "brute")
+	var brutes_still_serialize := not bool(ai_test_enemy.call("_can_start_group_attack"))
+	coordination_peer.set("attack_windup", 0.0)
+	coordination_peer.set("attack_recovery_timer", 0.42)
+	var heavy_recovery_serialized := not bool(ai_test_enemy.call("_can_start_group_attack"))
+
+	ai_test_enemy.set("variant", "shambler")
+	coordination_peer.set("is_boss", true)
+	coordination_peer.set("attack_windup", 0.25)
+	var boss_lane_independent := bool(ai_test_enemy.call("_can_start_group_attack"))
+	ai_test_enemy.set("is_boss", true)
+	var boss_lane_name := String(ai_test_enemy.call("_get_group_attack_lane"))
+	if not standard_lane_serialized or standard_lane_name != "standard" or not heavy_lane_overlaps_standard or heavy_lane_name != "heavy" or not brutes_still_serialize or not heavy_recovery_serialized or not boss_lane_independent or boss_lane_name != "boss":
+		push_error("INFECTED_GROUP_COORDINATION_TEST_FAILED: standard, heavy, and boss attack lanes did not coordinate independently")
+		quit(1)
+		return
+
+	for saved_state in saved_coordination_states:
+		var saved_member := saved_state["node"] as CharacterBody3D
+		if not is_instance_valid(saved_member):
+			continue
+		saved_member.set("variant", saved_state["variant"])
+		saved_member.set("is_boss", saved_state["is_boss"])
+		saved_member.set("attack_windup", saved_state["attack_windup"])
+		saved_member.set("attack_recovery_timer", saved_state["attack_recovery_timer"])
+		saved_member.set_physics_process(bool(saved_state["physics"]))
+	print("INFECTED_GROUP_COORDINATION_TEST_OK: standard attacks alternate, Brutes can overlap one standard attack but serialize with other Brutes, and bosses use an independent lane")
 	ai_test_enemy.set("health", ai_original_health)
 	ai_test_enemy.set("attack_timer", 0.0)
 	ai_test_enemy.set("stagger_timer", 0.0)

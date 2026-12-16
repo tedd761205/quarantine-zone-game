@@ -727,10 +727,23 @@ func _get_pack_separation_vector(delta: float) -> Vector3:
 			cached_pack_separation_vector += offset.normalized() * ((1.12 - distance) / 1.12)
 	return cached_pack_separation_vector
 
+func _get_group_attack_lane() -> String:
+	if is_boss:
+		return "boss"
+	if variant == "brute":
+		return "heavy"
+	return "standard"
+
+
 func _can_start_group_attack() -> bool:
+	# Standard infected coordinate with one another, while Brutes use a
+	# separate heavy lane and bosses retain their own telegraphed attack cycle.
+	var own_lane := _get_group_attack_lane()
 	for candidate in get_tree().get_nodes_in_group("infected"):
 		var other := candidate as CharacterBody3D
 		if not is_instance_valid(other) or other == self or bool(other.get("is_dying")):
+			continue
+		if String(other.call("_get_group_attack_lane")) != own_lane:
 			continue
 		if float(other.get("attack_windup")) > 0.0 or float(other.get("attack_recovery_timer")) > 0.0:
 			return false
@@ -840,8 +853,9 @@ func _resolve_attack() -> void:
 		# cannot damage the player outside the infected's visible facing arc.
 		attack_recovery_timer = maxf(attack_recovery_timer, 0.18)
 		return
-	# A short shared recovery window prevents several infected from landing
-	# damage in the same instant while keeping pressure on the player.
+	# A short lane-local recovery window prevents same-role infected from
+	# landing damage together, while the heavy Brute lane can overlap a
+	# standard attack for a readable two-part group assault.
 	attack_recovery_timer = 0.42
 	if variant == "runner" and to_player.length_squared() > 0.01:
 		var pounce := to_player.normalized() * 3.7
