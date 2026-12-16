@@ -452,6 +452,14 @@ func request_player_jump() -> void:
 	if is_instance_valid(player) and player.has_method("request_jump"):
 		player.call("request_jump")
 
+
+func request_player_dodge() -> void:
+	if game_paused or game_finished or autopilot_enabled:
+		return
+	if is_instance_valid(player) and player.has_method("request_dodge"):
+		player.call("request_dodge")
+
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		pressed_move_keys.clear()
@@ -2497,6 +2505,7 @@ func _setup_input_actions() -> void:
 	_add_key_action("move_back", KEY_DOWN)
 	_add_key_action("interact", KEY_E)
 	_add_key_action("crouch", KEY_CTRL)
+	_add_key_action("dodge", KEY_ALT)
 	_add_mouse_action("fire", MOUSE_BUTTON_LEFT)
 	_add_key_action("reload", KEY_R)
 

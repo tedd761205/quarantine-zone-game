@@ -653,10 +653,10 @@ func _build_desktop_shortcuts() -> void:
 	heading.text = "操作提示  /  QUICK CONTROLS"
 	column.add_child(heading)
 	control_hint_label = _make_label(Vector2.ZERO, 12, Color(0.86, 0.90, 0.84))
-	control_hint_label.text = "WASD 移動  ·  Shift 跑步  ·  Ctrl 蹲下  ·  Space 跳躍"
+	control_hint_label.text = "WASD 移動  ·  Shift 跑步  ·  Ctrl 蹲下  ·  Space 跳躍/攀爬  ·  Alt 閃避"
 	column.add_child(control_hint_label)
 	var second_row := _make_label(Vector2.ZERO, 12, Color(0.86, 0.90, 0.84))
-	second_row.text = "蹲姿射擊更穩  ·  滑鼠開火/轉視角  ·  R 換彈  ·  E 互動  ·  1–4 武器"
+	second_row.text = "JUMP 跳躍/攀爬  ·  DODGE 閃避  ·  CROUCH 蹲姿  ·  滑鼠開火/轉視角"
 	column.add_child(second_row)
 
 func _toggle_backpack() -> void:
@@ -1474,6 +1474,7 @@ func _input(event: InputEvent) -> void:
 	var weapon_center := Vector2(viewport_size.x - 232.0 * s, viewport_size.y - 202.0 * s)
 	var jump_center := Vector2(viewport_size.x - 105.0 * s, viewport_size.y - 252.0 * s)
 	var crouch_center := Vector2(viewport_size.x - 359.0 * s, viewport_size.y - 202.0 * s)
+	var dodge_center := Vector2(viewport_size.x - 232.0 * s, viewport_size.y - 308.0 * s)
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			if event.position.x < viewport_size.x * 0.43 and event.position.y > viewport_size.y * 0.38:
@@ -1495,6 +1496,9 @@ func _input(event: InputEvent) -> void:
 			elif event.position.distance_to(jump_center) < 44.0 * s:
 				if is_instance_valid(game_manager) and game_manager.has_method("request_player_jump"):
 					game_manager.call("request_player_jump")
+			elif event.position.distance_to(dodge_center) < 42.0 * s:
+				if is_instance_valid(game_manager) and game_manager.has_method("request_player_dodge"):
+					game_manager.call("request_player_dodge")
 			elif event.position.distance_to(crouch_center) < 44.0 * s:
 				crouch_touch = event.index
 			elif event.position.x >= viewport_size.x * 0.46:
@@ -1631,6 +1635,7 @@ func _draw() -> void:
 	var weapon_center := Vector2(viewport_size.x - 232.0 * s, viewport_size.y - 202.0 * s)
 	var jump_center := Vector2(viewport_size.x - 105.0 * s, viewport_size.y - 252.0 * s)
 	var crouch_center := Vector2(viewport_size.x - 359.0 * s, viewport_size.y - 202.0 * s)
+	var dodge_center := Vector2(viewport_size.x - 232.0 * s, viewport_size.y - 308.0 * s)
 	var center := viewport_size * 0.5
 	draw_arc(center, 10.0 * s, 0.0, TAU, 24, Color(0.9, 0.92, 0.86, 0.82), 1.5 * s)
 	draw_line(center + Vector2(-17, 0) * s, center + Vector2(-7, 0) * s, Color(0.9, 0.92, 0.86, 0.82), 1.5 * s)
@@ -1664,6 +1669,9 @@ func _draw() -> void:
 	draw_circle(jump_center, 39.0 * s, Color(0.12, 0.30, 0.34, 0.78))
 	draw_arc(jump_center, 39.0 * s, 0.0, TAU, 40, Color(0.48, 0.88, 0.90, 0.92), 2.0 * s)
 	draw_string(ThemeDB.fallback_font, jump_center + Vector2(-22, 6) * s, "JUMP", HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(10, roundi(15.0 * s)), Color.WHITE)
+	draw_circle(dodge_center, 36.0 * s, Color(0.30, 0.18, 0.10, 0.82))
+	draw_arc(dodge_center, 36.0 * s, 0.0, TAU, 40, Color(1.0, 0.67, 0.36, 0.92), 2.0 * s)
+	draw_string(ThemeDB.fallback_font, dodge_center + Vector2(-25, 6) * s, "DODGE", HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(9, roundi(14.0 * s)), Color.WHITE)
 	draw_circle(crouch_center, 39.0 * s, Color(0.24, 0.25, 0.18, 0.80))
 	draw_arc(crouch_center, 39.0 * s, 0.0, TAU, 40, Color(0.88, 0.78, 0.45, 0.92), 2.0 * s)
 	draw_string(ThemeDB.fallback_font, crouch_center + Vector2(-29, 6) * s, "CROUCH", HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(9, roundi(13.0 * s)), Color.WHITE)

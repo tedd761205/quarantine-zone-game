@@ -1386,22 +1386,45 @@ func _run_chapter_flow_test() -> void:
 	vault_obstacle.name = "LowVaultRegressionObstacle"
 	var vault_collision := CollisionShape3D.new()
 	var vault_box := BoxShape3D.new()
-	vault_box.size = Vector3(1.8, 0.55, 0.60)
+	vault_box.size = Vector3(1.8, 0.72, 0.60)
 	vault_collision.shape = vault_box
 	vault_obstacle.add_child(vault_collision)
 	game.add_child(vault_obstacle)
-	vault_obstacle.global_position = vault_origin + Vector3(0.0, 0.275, -0.78)
+	vault_obstacle.global_position = vault_origin + Vector3(0.0, 0.36, -0.78)
 	await physics_frame
 	var vault_succeeded := bool(player.call("_try_low_obstacle_vault", Vector3(0.0, 0.0, -1.0)))
 	if not vault_succeeded or player.global_position.z > vault_origin.z - 1.0:
-		push_error("LOW_VAULT_TEST_FAILED: checked vault did not clear a 0.55m obstacle")
+		push_error("LOW_VAULT_TEST_FAILED: checked vault did not clear a 0.72m obstacle")
 		quit(1)
 		return
 	vault_obstacle.queue_free()
 	player.global_position = vault_origin
 	player.velocity = Vector3.ZERO
 	await physics_frame
-	print("LOW_VAULT_TEST_OK: survivor clears a low solid obstacle after swept headroom and landing checks")
+	print("MANTLE_TEST_OK: survivor clears a 0.72m solid obstacle after swept headroom and landing checks")
+
+	# Tactical dodge must produce a short horizontal burst, observe a cooldown,
+	# and never grant temporary invulnerability.
+	var dodge_origin := player.global_position
+	player.velocity = Vector3.ZERO
+	player.call("request_dodge", Vector3(0.0, 0.0, -1.0))
+	var dodge_started := float(player.get("dodge_timer")) > 0.0
+	for frame in range(7):
+		await physics_frame
+	var dodge_distance := dodge_origin.distance_to(player.global_position)
+	var dodge_cooldown_active := float(player.get("dodge_cooldown_timer")) > 0.0
+	var dodge_no_invulnerability := not player.has_method("is_invulnerable") and not bool(player.get("invulnerable", false))
+	if not dodge_started or dodge_distance < 0.45 or not dodge_cooldown_active or not dodge_no_invulnerability:
+		push_error("TACTICAL_DODGE_TEST_FAILED: started=%s distance=%.2f cooldown=%s invulnerable=%s" % [str(dodge_started), dodge_distance, str(dodge_cooldown_active), str(not dodge_no_invulnerability)])
+		quit(1)
+		return
+	player.set("dodge_timer", 0.0)
+	player.set("dodge_pose_timer", 0.0)
+	player.set("dodge_cooldown_timer", 0.0)
+	player.global_position = dodge_origin
+	player.velocity = Vector3.ZERO
+	await physics_frame
+	print("TACTICAL_DODGE_TEST_OK: short collision-resolved evasive burst, cooldown enforced, no invulnerability")
 
 	# Verify both weapon meshes and their animated transition.
 	player.call("switch_weapon", "pistol")

@@ -20,10 +20,14 @@ const JUMP_VELOCITY := 5.1
 const JUMP_BUFFER_SECONDS := 0.14
 const LANDING_SQUASH_DURATION := 0.16
 const LANDING_SQUASH_MAX_STRENGTH := 0.085
-const LOW_VAULT_LIFT := 0.78
-const LOW_VAULT_FORWARD_DISTANCE := 1.50
+const LOW_VAULT_LIFT := 0.98
+const LOW_VAULT_FORWARD_DISTANCE := 1.65
 const LOW_VAULT_PROBE_DISTANCE := 0.58
 const VAULT_POSE_DURATION := 0.20
+const DODGE_DURATION := 0.34
+const DODGE_COOLDOWN := 1.10
+const DODGE_SPEED := 6.6
+const DODGE_POSE_LEAN := 0.38
 var player_collision_shape: CollisionShape3D
 var standing_clearance_shape: CapsuleShape3D
 var is_crouching: bool = false
@@ -31,6 +35,11 @@ var jump_buffer_timer: float = 0.0
 var landing_squash_timer: float = 0.0
 var landing_squash_strength: float = 0.0
 var vault_pose_timer: float = 0.0
+var dodge_timer: float = 0.0
+var dodge_pose_timer: float = 0.0
+var dodge_cooldown_timer: float = 0.0
+var dodge_direction: Vector3 = Vector3.ZERO
+var dodge_roll_sign: float = 1.0
 var fire_cooldown: float = 0.0
 var shots_fired: int = 0
 var shots_hit: int = 0
@@ -136,6 +145,39 @@ func request_jump() -> void:
 	jump_buffer_timer = JUMP_BUFFER_SECONDS
 
 
+func request_dodge(direction: Vector3 = Vector3.ZERO) -> void:
+	if dodge_cooldown_timer > 0.0 or dodge_timer > 0.0 or not is_on_floor() or is_crouching or is_reloading or is_switching_weapon:
+		return
+	if is_instance_valid(game_manager):
+		if bool(game_manager.get("autopilot_enabled")) or bool(game_manager.get("game_paused")) or bool(game_manager.get("game_finished")):
+			return
+	var dodge_world_direction := Vector3(direction.x, 0.0, direction.z)
+	if dodge_world_direction.length_squared() < 0.04:
+		var movement_input := Vector2(
+			Input.get_action_strength("move_right") - Input.get_action_strength("move_left"),
+			Input.get_action_strength("move_back") - Input.get_action_strength("move_forward")
+		)
+		if is_instance_valid(game_manager) and game_manager.has_method("get_keyboard_move_vector"):
+			var keyboard_input: Vector2 = game_manager.call("get_keyboard_move_vector")
+			if keyboard_input.length_squared() > 0.0:
+				movement_input = keyboard_input
+		if movement_input.length_squared() > 0.01:
+			dodge_world_direction = Vector3(movement_input.x, 0.0, movement_input.y)
+			if is_instance_valid(game_manager):
+				dodge_world_direction = dodge_world_direction.rotated(Vector3.UP, -float(game_manager.get("camera_yaw")))
+		else:
+			dodge_world_direction = Vector3(0.0, 0.0, -1.0).rotated(Vector3.UP, rotation.y)
+	if dodge_world_direction.length_squared() < 0.01:
+		return
+	dodge_direction = dodge_world_direction.normalized()
+	dodge_roll_sign = -1.0 if dodge_direction.x < -0.1 else 1.0
+	dodge_timer = DODGE_DURATION
+	dodge_pose_timer = DODGE_DURATION
+	dodge_cooldown_timer = DODGE_COOLDOWN
+	jump_buffer_timer = 0.0
+	_apply_posture_visual()
+
+
 func _set_crouched(active: bool) -> void:
 	if is_crouching == active:
 		return
@@ -159,7 +201,10 @@ func _apply_posture_visual() -> void:
 		vertical_scale *= 1.0 - landing_squash_strength * sin(recovery * PI * 0.5)
 	character_root.scale = Vector3(1.0, vertical_scale, 1.0)
 	var vault_blend := clampf(vault_pose_timer / VAULT_POSE_DURATION, 0.0, 1.0)
-	character_root.rotation.x = -0.10 * vault_blend
+	var dodge_blend := clampf(dodge_pose_timer / DODGE_DURATION, 0.0, 1.0)
+	character_root.scale.y *= 1.0 - 0.10 * dodge_blend
+	character_root.rotation.x = -0.10 * vault_blend - 0.08 * dodge_blend
+	character_root.rotation.z = dodge_roll_sign * DODGE_POSE_LEAN * sin(dodge_blend * PI)
 
 
 func _register_landing_feedback(vertical_speed: float) -> void:
@@ -221,6 +266,9 @@ func _update_landing_feedback(delta: float) -> void:
 	if vault_pose_timer > 0.0:
 		vault_pose_timer = maxf(0.0, vault_pose_timer - delta)
 		posture_changed = true
+	if dodge_pose_timer > 0.0:
+		dodge_pose_timer = maxf(0.0, dodge_pose_timer - delta)
+		posture_changed = true
 	if posture_changed:
 		_apply_posture_visual()
 
@@ -243,6 +291,8 @@ func _physics_process(delta: float) -> void:
 	var was_on_floor := is_on_floor()
 	fire_cooldown = maxf(0.0, fire_cooldown - delta)
 	jump_buffer_timer = maxf(0.0, jump_buffer_timer - delta)
+	dodge_timer = maxf(0.0, dodge_timer - delta)
+	dodge_cooldown_timer = maxf(0.0, dodge_cooldown_timer - delta)
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 	else:
@@ -281,6 +331,9 @@ func _physics_process(delta: float) -> void:
 	if direction.length_squared() > 0.0001:
 		direction = direction.normalized()
 
+	if Input.is_action_just_pressed("dodge"):
+		request_dodge(direction)
+
 	if jump_requested and not is_crouching:
 		if not _try_low_obstacle_vault(direction):
 			velocity.y = JUMP_VELOCITY
@@ -295,7 +348,9 @@ func _physics_process(delta: float) -> void:
 	var current_horizontal := Vector2(velocity.x, velocity.z)
 	var current_speed := current_horizontal.length()
 
-	if input_strength > 0.08 and direction.length_squared() > 0.01:
+	if dodge_timer > 0.0:
+		current_horizontal = Vector2(dodge_direction.x, dodge_direction.z) * DODGE_SPEED
+	elif input_strength > 0.08 and direction.length_squared() > 0.01:
 		# The imported survivor mesh is corrected with a local 180-degree
 		# rotation (see _build_character_model). Godot's positive Y rotation
 		# turns its -Z forward axis toward -X, so left (-X) input must increase
@@ -1131,7 +1186,7 @@ func _animate_character(delta: float) -> void:
 
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
 	var is_moving := horizontal_speed > 0.12
-	var desired_animation := "run" if is_sprinting and is_moving else "walk"
+	var desired_animation := "run" if (is_sprinting or dodge_timer > 0.0) and is_moving else "walk"
 
 	if is_instance_valid(model_animation_player):
 		if not is_moving:
@@ -1166,6 +1221,9 @@ func stop_locomotion_animation() -> void:
 	is_sprinting = false
 	jump_buffer_timer = 0.0
 	vault_pose_timer = 0.0
+	dodge_timer = 0.0
+	dodge_pose_timer = 0.0
+	dodge_cooldown_timer = 0.0
 	_set_crouched(false)
 	_apply_posture_visual()
 	if is_instance_valid(model_animation_player):
