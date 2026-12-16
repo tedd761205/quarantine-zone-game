@@ -752,9 +752,14 @@ func _is_approach_corridor_clear(direction: Vector3, ray_origin: Vector3, exclus
 	flat_direction = flat_direction.normalized()
 	var lateral_direction := Vector3(-flat_direction.z, 0.0, flat_direction.x)
 	var body_clearance := 0.36 if variant == "brute" else 0.28
-	for lateral_offset in [Vector3.ZERO, lateral_direction * body_clearance, -lateral_direction * body_clearance]:
-		var ray_start := ray_origin + lateral_offset
-		var ray_end := ray_start + flat_direction * PACK_OBSTACLE_LOOKAHEAD
+	var lateral_offsets: Array[Vector3] = [
+		Vector3.ZERO,
+		lateral_direction * body_clearance,
+		-lateral_direction * body_clearance
+	]
+	for lateral_offset in lateral_offsets:
+		var ray_start: Vector3 = ray_origin + lateral_offset
+		var ray_end: Vector3 = ray_start + flat_direction * PACK_OBSTACLE_LOOKAHEAD
 		var query := PhysicsRayQueryParameters3D.create(ray_start, ray_end, collision_mask, exclusions)
 		query.collide_with_areas = false
 		if not get_world_3d().direct_space_state.intersect_ray(query).is_empty():
