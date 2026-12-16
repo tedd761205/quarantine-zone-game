@@ -19,6 +19,7 @@ var ended: bool = false
 var feedback_timer: float = 0.0
 var hit_marker_timer: float = 0.0
 var hit_marker_headshot: bool = false
+var last_drawn_joystick_vector: Vector2 = Vector2.ZERO
 var ui_font: FontFile
 var backpack_panel: PanelContainer
 var backpack_slots: Array[Button] = []
@@ -1299,6 +1300,7 @@ func _apply_responsive_layout(force: bool = false) -> void:
 	if not force and last_responsive_viewport_size.distance_to(viewport_size) < 1.0:
 		return
 	last_responsive_viewport_size = viewport_size
+	queue_redraw()
 	responsive_scale = clampf(minf(viewport_size.x / 1024.0, viewport_size.y / 576.0), 0.62, 1.12)
 	var s := responsive_scale
 	var margin := 18.0 * s
@@ -1477,13 +1479,18 @@ func _process(delta: float) -> void:
 			_set_action("crouch", 0.0)
 		return
 	_update_mobile_actions()
+	# The touch joystick is the only continuously changing part of _draw().
+	# Avoid scheduling a CanvasItem redraw every desktop frame when it is idle.
+	if touch_input_layout and not joystick_vector.is_equal_approx(last_drawn_joystick_vector):
+		last_drawn_joystick_vector = joystick_vector
+		queue_redraw()
 	if feedback_timer > 0.0:
 		feedback_timer = maxf(0.0, feedback_timer - delta)
 		if feedback_timer <= 0.0 and is_instance_valid(feedback_label):
 			feedback_label.text = ""
 	if hit_marker_timer > 0.0:
 		hit_marker_timer = maxf(0.0, hit_marker_timer - delta)
-	queue_redraw()
+		queue_redraw()
 
 func _input(event: InputEvent) -> void:
 	if is_instance_valid(game_manager) and bool(game_manager.get("game_paused")):

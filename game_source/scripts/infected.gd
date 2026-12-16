@@ -53,14 +53,19 @@ var obstacle_avoidance_refresh_timer: float = 0.0
 var cached_obstacle_avoidance_input: Vector3 = Vector3.ZERO
 var cached_obstacle_avoidance_direction: Vector3 = Vector3.ZERO
 var obstacle_avoidance_side: float = 0.0
+var obstacle_exclusion_refresh_timer: float = 0.0
+var cached_obstacle_query_exclusions: Array[RID] = []
+var obstacle_ray_query_count: int = 0
 var browser_animation_lod_timer: float = 0.0
 var browser_animation_active: bool = true
-const PACK_SEPARATION_REFRESH_INTERVAL := 0.12
-const PACK_OBSTACLE_REFRESH_INTERVAL := 0.12
+const PACK_SEPARATION_REFRESH_INTERVAL := 0.24
+const PACK_OBSTACLE_REFRESH_INTERVAL := 0.30
+const PACK_OBSTACLE_EXCLUSION_REFRESH_INTERVAL := 0.85
 const PACK_OBSTACLE_LOOKAHEAD := 1.55
+const PACK_OBSTACLE_ACTIVE_RADIUS := 16.0
 const RUNNER_FLANK_ORBIT_SPEED := 0.78
-const BROWSER_ANIMATION_LOD_INTERVAL := 0.25
-const BROWSER_ANIMATION_NEAR_DISTANCE := 12.0
+const BROWSER_ANIMATION_LOD_INTERVAL := 0.40
+const BROWSER_ANIMATION_NEAR_DISTANCE := 10.5
 var variant_mark: MeshInstance3D
 var elite_badge_label: Label3D
 var rally_warning_label: Label3D
@@ -95,6 +100,8 @@ func _ready() -> void:
 	pack_slot_total = maxi(1, pack_members.size())
 	# Stagger initial refreshes to avoid a crowd-query spike on one physics frame.
 	pack_separation_refresh_timer = randf_range(0.0, PACK_SEPARATION_REFRESH_INTERVAL)
+	obstacle_avoidance_refresh_timer = randf_range(0.0, PACK_OBSTACLE_REFRESH_INTERVAL)
+	obstacle_exclusion_refresh_timer = randf_range(0.0, PACK_OBSTACLE_EXCLUSION_REFRESH_INTERVAL)
 	browser_animation_lod_timer = randf_range(0.0, BROWSER_ANIMATION_LOD_INTERVAL)
 	for member in pack_members:
 		member.set("pack_slot_total", pack_slot_total)
@@ -733,16 +740,30 @@ func _get_pack_separation_vector(delta: float) -> Vector3:
 			cached_pack_separation_vector += offset.normalized() * ((1.12 - distance) / 1.12)
 	return cached_pack_separation_vector
 
-func _build_obstacle_query_exclusions() -> Array[RID]:
-	var exclusions: Array[RID] = [get_rid()]
+func _get_obstacle_query_exclusions() -> Array[RID]:
+	# Group membership changes only when an enemy spawns or dies. Rebuild this
+	# list occasionally instead of scanning the whole infected group for every
+	# obstacle refresh performed by every enemy.
+	if obstacle_exclusion_refresh_timer > 0.0 and not cached_obstacle_query_exclusions.is_empty():
+		return cached_obstacle_query_exclusions
+	cached_obstacle_query_exclusions.clear()
+	cached_obstacle_query_exclusions.append(get_rid())
 	if is_instance_valid(player):
-		exclusions.append(player.get_rid())
+		cached_obstacle_query_exclusions.append(player.get_rid())
 	for candidate in get_tree().get_nodes_in_group("infected"):
 		var other := candidate as CharacterBody3D
 		if not is_instance_valid(other) or other == self or bool(other.get("is_dying")):
 			continue
-		exclusions.append(other.get_rid())
-	return exclusions
+		cached_obstacle_query_exclusions.append(other.get_rid())
+	obstacle_exclusion_refresh_timer = PACK_OBSTACLE_EXCLUSION_REFRESH_INTERVAL
+	return cached_obstacle_query_exclusions
+
+
+func _approach_ray_is_clear(ray_start: Vector3, ray_end: Vector3, exclusions: Array[RID]) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(ray_start, ray_end, collision_mask, exclusions)
+	query.collide_with_areas = false
+	obstacle_ray_query_count += 1
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
 func _is_approach_corridor_clear(direction: Vector3, ray_origin: Vector3, exclusions: Array[RID]) -> bool:
@@ -750,21 +771,19 @@ func _is_approach_corridor_clear(direction: Vector3, ray_origin: Vector3, exclus
 	if flat_direction.length_squared() < 0.001:
 		return false
 	flat_direction = flat_direction.normalized()
+	var ray_end := ray_origin + flat_direction * PACK_OBSTACLE_LOOKAHEAD
+	# Most approaches are unobstructed. Check the center first and avoid the two
+	# width probes entirely when the center already hits a wall.
+	if not _approach_ray_is_clear(ray_origin, ray_end, exclusions):
+		return false
 	var lateral_direction := Vector3(-flat_direction.z, 0.0, flat_direction.x)
 	var body_clearance := 0.36 if variant == "brute" else 0.28
-	var lateral_offsets: Array[Vector3] = [
-		Vector3.ZERO,
-		lateral_direction * body_clearance,
-		-lateral_direction * body_clearance
-	]
-	for lateral_offset in lateral_offsets:
-		var ray_start: Vector3 = ray_origin + lateral_offset
-		var ray_end: Vector3 = ray_start + flat_direction * PACK_OBSTACLE_LOOKAHEAD
-		var query := PhysicsRayQueryParameters3D.create(ray_start, ray_end, collision_mask, exclusions)
-		query.collide_with_areas = false
-		if not get_world_3d().direct_space_state.intersect_ray(query).is_empty():
-			return false
-	return true
+	var left_origin := ray_origin + lateral_direction * body_clearance
+	var right_origin := ray_origin - lateral_direction * body_clearance
+	return (
+		_approach_ray_is_clear(left_origin, left_origin + flat_direction * PACK_OBSTACLE_LOOKAHEAD, exclusions)
+		and _approach_ray_is_clear(right_origin, right_origin + flat_direction * PACK_OBSTACLE_LOOKAHEAD, exclusions)
+	)
 
 
 func _get_obstacle_avoidance_direction(desired_direction: Vector3) -> Vector3:
@@ -775,52 +794,38 @@ func _get_obstacle_avoidance_direction(desired_direction: Vector3) -> Vector3:
 	if obstacle_avoidance_refresh_timer > 0.0 and cached_obstacle_avoidance_input.dot(desired) > 0.965:
 		return cached_obstacle_avoidance_direction
 
-	obstacle_avoidance_refresh_timer = PACK_OBSTACLE_REFRESH_INTERVAL
 	cached_obstacle_avoidance_input = desired
+	# Enemies far outside the active encounter move using ordinary collision
+	# resolution. Detailed wall probes begin near the player, where the path is
+	# visible and route corrections matter.
+	if is_instance_valid(player) and global_position.distance_squared_to(player.global_position) > PACK_OBSTACLE_ACTIVE_RADIUS * PACK_OBSTACLE_ACTIVE_RADIUS:
+		obstacle_avoidance_refresh_timer = 0.65
+		cached_obstacle_avoidance_direction = desired
+		return desired
+
+	obstacle_avoidance_refresh_timer = PACK_OBSTACLE_REFRESH_INTERVAL
 	var ray_origin := global_position + Vector3.UP * 0.86
-	var exclusions := _build_obstacle_query_exclusions()
+	var exclusions := _get_obstacle_query_exclusions()
 	if _is_approach_corridor_clear(desired, ray_origin, exclusions):
 		obstacle_avoidance_side = 0.0
 		cached_obstacle_avoidance_direction = desired
 		return desired
 
-	# Probe diagonals before turning sharply. Three parallel rays account for
-	# the infected body's width, so a heading that only clears its centerline
-	# cannot squeeze a Brute or Shambler into a wall edge.
+	# A blocked centerline is the only time alternate headings are tested.
+	# Try the previous successful side first to avoid left/right oscillation;
+	# each candidate is rejected after its center ray if the wall is still ahead.
+	var candidate_angles: Array[float] = [0.52, -0.52, 0.92, -0.92]
+	if obstacle_avoidance_side < 0.0:
+		candidate_angles = [-0.52, 0.52, -0.92, 0.92]
 	var best_direction := Vector3.ZERO
-	var best_score := -INF
 	var best_turn_side := obstacle_avoidance_side
-	for angle in [0.52, -0.52, 0.92, -0.92, 1.35, -1.35, PI]:
-		var candidate := desired.rotated(Vector3.UP, float(angle)).normalized()
+	for angle in candidate_angles:
+		var candidate := desired.rotated(Vector3.UP, angle).normalized()
 		if not _is_approach_corridor_clear(candidate, ray_origin, exclusions):
 			continue
-		var score := candidate.dot(desired) * 2.0
-		var candidate_side := signf(float(angle))
-		if obstacle_avoidance_side != 0.0 and candidate_side == obstacle_avoidance_side:
-			score += 0.06
-		if score > best_score:
-			best_score = score
-			best_direction = candidate
-			best_turn_side = candidate_side
-
-	# If both diagonals are blocked, try sliding along the first wall face.
-	if best_direction.length_squared() < 0.001:
-		var direct_query := PhysicsRayQueryParameters3D.create(
-			ray_origin,
-			ray_origin + desired * PACK_OBSTACLE_LOOKAHEAD,
-			collision_mask,
-			exclusions
-		)
-		direct_query.collide_with_areas = false
-		var direct_hit := get_world_3d().direct_space_state.intersect_ray(direct_query)
-		if not direct_hit.is_empty():
-			var wall_normal: Vector3 = direct_hit.get("normal", Vector3.ZERO)
-			wall_normal.y = 0.0
-			if wall_normal.length_squared() > 0.01:
-				var tangent := desired.slide(wall_normal).normalized()
-				if _is_approach_corridor_clear(tangent, ray_origin, exclusions):
-					best_direction = tangent
-					best_turn_side = signf(desired.cross(tangent).y)
+		best_direction = candidate
+		best_turn_side = signf(angle)
+		break
 
 	cached_obstacle_avoidance_direction = best_direction
 	obstacle_avoidance_side = best_turn_side if best_direction.length_squared() > 0.001 else obstacle_avoidance_side
@@ -1149,6 +1154,7 @@ func _physics_process(delta: float) -> void:
 	stagger_timer = maxf(0.0, stagger_timer - delta)
 	attack_recovery_timer = maxf(0.0, attack_recovery_timer - delta)
 	obstacle_avoidance_refresh_timer = maxf(0.0, obstacle_avoidance_refresh_timer - delta)
+	obstacle_exclusion_refresh_timer = maxf(0.0, obstacle_exclusion_refresh_timer - delta)
 	var to_player := player.global_position - global_position
 	to_player.y = 0.0
 	var distance := to_player.length()

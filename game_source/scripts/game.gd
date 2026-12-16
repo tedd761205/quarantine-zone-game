@@ -35,12 +35,12 @@ const BROWSER_MAX_ACTIVE_POINT_LIGHTS := 1
 const BROWSER_3D_RENDER_SCALE := 0.86
 const BROWSER_MIN_3D_RENDER_SCALE := 0.78
 const BROWSER_MAX_3D_RENDER_SCALE := 0.95
-const BROWSER_PERFORMANCE_SAMPLE_INTERVAL := 1.0
-const BROWSER_SLOW_FPS_THRESHOLD := 42
-const BROWSER_FAST_FPS_THRESHOLD := 55
+const BROWSER_PERFORMANCE_SAMPLE_INTERVAL := 0.75
+const BROWSER_SLOW_FPS_THRESHOLD := 48
+const BROWSER_FAST_FPS_THRESHOLD := 58
 const BROWSER_RENDER_SCALE_STEP_DOWN := 0.04
 const BROWSER_RENDER_SCALE_STEP_UP := 0.02
-const BROWSER_FAST_SAMPLES_TO_RECOVER := 5
+const BROWSER_FAST_SAMPLES_TO_RECOVER := 8
 const BROWSER_IMPORTED_ENVIRONMENT_MODELS: Array[String] = []
 
 var player: CharacterBody3D
@@ -208,7 +208,7 @@ func _update_browser_performance_budget(delta: float) -> void:
 	if fps < BROWSER_SLOW_FPS_THRESHOLD:
 		browser_slow_fps_samples += 1
 		browser_fast_fps_samples = 0
-		if browser_slow_fps_samples >= 2:
+		if browser_slow_fps_samples >= 1:
 			next_scale = maxf(BROWSER_MIN_3D_RENDER_SCALE, current_scale - BROWSER_RENDER_SCALE_STEP_DOWN)
 			browser_slow_fps_samples = 0
 	elif fps >= BROWSER_FAST_FPS_THRESHOLD:

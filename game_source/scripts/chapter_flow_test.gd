@@ -876,11 +876,14 @@ func _run_chapter_flow_test() -> void:
 	# narrow wall instead of following a blocked centerline, then return to a
 	# direct heading when the corridor is open.
 	var saved_obstacle_test_position := ai_test_enemy.global_position
+	var saved_obstacle_player_position := player.global_position
 	var saved_obstacle_timer := float(ai_test_enemy.get("obstacle_avoidance_refresh_timer"))
 	var saved_obstacle_input: Vector3 = ai_test_enemy.get("cached_obstacle_avoidance_input")
 	var saved_obstacle_direction: Vector3 = ai_test_enemy.get("cached_obstacle_avoidance_direction")
 	var saved_obstacle_side := float(ai_test_enemy.get("obstacle_avoidance_side"))
+	var saved_obstacle_probe_count := int(ai_test_enemy.get("obstacle_ray_query_count"))
 	ai_test_enemy.global_position = Vector3(120.0, 0.0, 120.0)
+	player.global_position = Vector3(120.0, 0.0, 116.0)
 	ai_test_enemy.set("obstacle_avoidance_refresh_timer", 0.0)
 	var avoidance_wall := StaticBody3D.new()
 	avoidance_wall.name = "InfectedAvoidanceTestWall"
@@ -894,25 +897,42 @@ func _run_chapter_flow_test() -> void:
 	root.add_child(avoidance_wall)
 	avoidance_wall.global_position = ai_test_enemy.global_position + Vector3(0.0, 0.90, -0.95)
 	await physics_frame
+	var probes_before_wall := int(ai_test_enemy.get("obstacle_ray_query_count"))
 	var blocked_heading: Vector3 = ai_test_enemy.call("_get_obstacle_avoidance_direction", Vector3.FORWARD)
+	var probes_after_wall := int(ai_test_enemy.get("obstacle_ray_query_count"))
+	var cached_wall_heading: Vector3 = ai_test_enemy.call("_get_obstacle_avoidance_direction", Vector3.FORWARD)
 	if blocked_heading.length_squared() < 0.90 or blocked_heading.normalized().dot(Vector3.FORWARD) > 0.90:
 		push_error("INFECTED_OBSTACLE_AVOIDANCE_TEST_FAILED: infected kept its blocked heading instead of choosing a clear diagonal")
+		quit(1)
+		return
+	if probes_after_wall - probes_before_wall > 6 or int(ai_test_enemy.get("obstacle_ray_query_count")) != probes_after_wall or cached_wall_heading.distance_to(blocked_heading) > 0.001:
+		push_error("INFECTED_OBSTACLE_QUERY_BUDGET_TEST_FAILED: blocked-path probes were excessive or the cached heading repeated physics queries")
 		quit(1)
 		return
 	avoidance_wall.queue_free()
 	await physics_frame
 	ai_test_enemy.set("obstacle_avoidance_refresh_timer", 0.0)
+	var probes_before_open := int(ai_test_enemy.get("obstacle_ray_query_count"))
 	var open_corridor_heading: Vector3 = ai_test_enemy.call("_get_obstacle_avoidance_direction", Vector3.FORWARD)
+	var probes_after_open := int(ai_test_enemy.get("obstacle_ray_query_count"))
+	ai_test_enemy.call("_get_obstacle_avoidance_direction", Vector3.FORWARD)
 	if open_corridor_heading.distance_to(Vector3.FORWARD) > 0.02:
 		push_error("INFECTED_OBSTACLE_AVOIDANCE_TEST_FAILED: unobstructed corridor did not restore the direct approach")
 		quit(1)
 		return
+	if probes_after_open - probes_before_open > 3 or int(ai_test_enemy.get("obstacle_ray_query_count")) != probes_after_open:
+		push_error("INFECTED_OBSTACLE_QUERY_BUDGET_TEST_FAILED: open-path clearance used too many probes or ignored its cache")
+		quit(1)
+		return
 	ai_test_enemy.global_position = saved_obstacle_test_position
+	player.global_position = saved_obstacle_player_position
 	ai_test_enemy.set("obstacle_avoidance_refresh_timer", saved_obstacle_timer)
 	ai_test_enemy.set("cached_obstacle_avoidance_input", saved_obstacle_input)
 	ai_test_enemy.set("cached_obstacle_avoidance_direction", saved_obstacle_direction)
 	ai_test_enemy.set("obstacle_avoidance_side", saved_obstacle_side)
-	print("INFECTED_OBSTACLE_AVOIDANCE_TEST_OK: body-width probes steer around a wall and restore direct pursuit in an open corridor")
+	ai_test_enemy.set("obstacle_ray_query_count", saved_obstacle_probe_count)
+	print("INFECTED_OBSTACLE_AVOIDANCE_TEST_OK: wall detour and open-corridor return remain functional")
+	print("INFECTED_OBSTACLE_QUERY_BUDGET_TEST_OK: open approaches use at most three rays, blocked detours stop at the first viable side, and repeat frames use cached steering")
 	ai_test_enemy.set("health", ai_original_health)
 	ai_test_enemy.set("attack_timer", 0.0)
 	ai_test_enemy.set("stagger_timer", 0.0)
