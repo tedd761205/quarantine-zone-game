@@ -1422,12 +1422,20 @@ func _run_chapter_flow_test() -> void:
 	var dodge_distance := dodge_origin.distance_to(player.global_position)
 	var dodge_cooldown_active := float(player.get("dodge_cooldown_timer")) > 0.0
 	var dodge_no_invulnerability := not player.has_method("is_invulnerable") and not player.has_meta("invulnerable")
-	if not dodge_started or dodge_distance < 0.45 or not dodge_cooldown_active or not dodge_no_invulnerability or not dodge_hud_active:
-		push_error("TACTICAL_DODGE_TEST_FAILED: started=%s distance=%.2f cooldown=%s invulnerable=%s HUD_ACTIVE=%s" % [str(dodge_started), dodge_distance, str(dodge_cooldown_active), str(not dodge_no_invulnerability), str(dodge_hud_active)])
+	var dodge_modifier := player.get("dodge_skeleton_modifier") as SkeletonModifier3D
+	var dodge_skeleton_pose_active := is_instance_valid(dodge_modifier) and bool(dodge_modifier.get("active")) and float(dodge_modifier.get("last_applied_strength")) > 0.25 and int(dodge_modifier.call("get_cached_bone_count")) >= 10
+	if not dodge_started or dodge_distance < 0.45 or not dodge_cooldown_active or not dodge_no_invulnerability or not dodge_hud_active or not dodge_skeleton_pose_active:
+		push_error("TACTICAL_DODGE_TEST_FAILED: started=%s distance=%.2f cooldown=%s invulnerable=%s HUD_ACTIVE=%s SKELETAL_POSE=%s" % [str(dodge_started), dodge_distance, str(dodge_cooldown_active), str(not dodge_no_invulnerability), str(dodge_hud_active), str(dodge_skeleton_pose_active)])
 		quit(1)
 		return
 	player.set("dodge_timer", 0.0)
 	player.set("dodge_pose_timer", 0.0)
+	player.call("_apply_posture_visual")
+	var dodge_skeleton_pose_released := is_instance_valid(dodge_modifier) and not bool(dodge_modifier.get("active")) and float(dodge_modifier.get("last_applied_strength")) < 0.01
+	if not dodge_skeleton_pose_released:
+		push_error("TACTICAL_DODGE_POSE_TEST_FAILED: skeletal pose did not return to its neutral state")
+		quit(1)
+		return
 	var dodge_hud_cooldown_state: Dictionary = hud_control.call("_get_dodge_display_state")
 	var dodge_hud_cooldown_ok := not bool(dodge_hud_cooldown_state.get("ready", true)) and not bool(dodge_hud_cooldown_state.get("active", true)) and float(dodge_hud_cooldown_state.get("remaining", 0.0)) > 0.0 and float(dodge_hud_cooldown_state.get("ratio", 0.0)) > 0.0
 	player.set("dodge_cooldown_timer", 0.0)

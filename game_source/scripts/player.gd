@@ -27,7 +27,7 @@ const VAULT_POSE_DURATION := 0.20
 const DODGE_DURATION := 0.34
 const DODGE_COOLDOWN := 1.10
 const DODGE_SPEED := 6.6
-const DODGE_POSE_LEAN := 0.38
+const DODGE_POSE_LEAN := 0.16
 var player_collision_shape: CollisionShape3D
 var standing_clearance_shape: CapsuleShape3D
 var is_crouching: bool = false
@@ -70,6 +70,7 @@ var character_root: Node3D
 var model_instance: Node3D
 var model_skeleton: Skeleton3D
 var model_animation_player: AnimationPlayer
+var dodge_skeleton_modifier: SkeletonModifier3D
 var active_model_animation: String = ""
 var gun_rest_position: Vector3 = Vector3(0.22, 1.02, -0.22)
 var body_mesh: MeshInstance3D
@@ -217,6 +218,8 @@ func _apply_posture_visual() -> void:
 	character_root.scale.y *= 1.0 - 0.10 * dodge_blend
 	character_root.rotation.x = -0.10 * vault_blend - 0.08 * dodge_blend
 	character_root.rotation.z = dodge_roll_sign * DODGE_POSE_LEAN * sin(dodge_blend * PI)
+	if is_instance_valid(dodge_skeleton_modifier):
+		dodge_skeleton_modifier.call("set_dodge_state", 1.0 - dodge_blend, dodge_roll_sign)
 
 
 func _register_landing_feedback(vertical_speed: float) -> void:
@@ -516,7 +519,24 @@ func _add_character_visuals() -> void:
 	_build_attached_pistol()
 	_build_attached_knife()
 	_build_attached_pulse_rifle()
+	_setup_dodge_skeleton_modifier()
 
+
+func _setup_dodge_skeleton_modifier() -> void:
+	if not is_instance_valid(model_skeleton):
+		return
+	var modifier_script := load("res://scripts/dodge_skeleton_modifier.gd") as Script
+	if modifier_script == null:
+		push_error("TACTICAL_DODGE_POSE_ERROR: skeleton modifier script is missing")
+		return
+	var modifier_instance := modifier_script.new() as SkeletonModifier3D
+	if not is_instance_valid(modifier_instance):
+		push_error("TACTICAL_DODGE_POSE_ERROR: could not create skeleton modifier")
+		return
+	modifier_instance.name = "TacticalDodgePoseModifier"
+	model_skeleton.add_child(modifier_instance)
+	dodge_skeleton_modifier = modifier_instance
+	dodge_skeleton_modifier.call("set_dodge_state", 0.0, dodge_roll_sign)
 
 
 
