@@ -1377,6 +1377,32 @@ func _run_chapter_flow_test() -> void:
 	game.set("keyboard_move_vector", Vector2.ZERO)
 	await process_frame
 	print("TURN_TEST_OK: A turns left, D turns right; visible body faces the direction of travel")
+
+	# A short, solid obstacle must be vaulted only after the three collision
+	# sweeps confirm overhead, forward and landing clearance.
+	var vault_origin := player.global_position
+	player.velocity = Vector3.ZERO
+	var vault_obstacle := StaticBody3D.new()
+	vault_obstacle.name = "LowVaultRegressionObstacle"
+	var vault_collision := CollisionShape3D.new()
+	var vault_box := BoxShape3D.new()
+	vault_box.size = Vector3(1.8, 0.55, 0.60)
+	vault_collision.shape = vault_box
+	vault_obstacle.add_child(vault_collision)
+	game.add_child(vault_obstacle)
+	vault_obstacle.global_position = vault_origin + Vector3(0.0, 0.275, -0.78)
+	await physics_frame
+	var vault_succeeded := bool(player.call("_try_low_obstacle_vault", Vector3(0.0, 0.0, -1.0)))
+	if not vault_succeeded or player.global_position.z > vault_origin.z - 1.0:
+		push_error("LOW_VAULT_TEST_FAILED: checked vault did not clear a 0.55m obstacle")
+		quit(1)
+		return
+	vault_obstacle.queue_free()
+	player.global_position = vault_origin
+	player.velocity = Vector3.ZERO
+	await physics_frame
+	print("LOW_VAULT_TEST_OK: survivor clears a low solid obstacle after swept headroom and landing checks")
+
 	# Verify both weapon meshes and their animated transition.
 	player.call("switch_weapon", "pistol")
 	for frame in range(60):

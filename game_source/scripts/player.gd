@@ -20,12 +20,17 @@ const JUMP_VELOCITY := 5.1
 const JUMP_BUFFER_SECONDS := 0.14
 const LANDING_SQUASH_DURATION := 0.16
 const LANDING_SQUASH_MAX_STRENGTH := 0.085
+const LOW_VAULT_LIFT := 0.78
+const LOW_VAULT_FORWARD_DISTANCE := 1.50
+const LOW_VAULT_PROBE_DISTANCE := 0.58
+const VAULT_POSE_DURATION := 0.20
 var player_collision_shape: CollisionShape3D
 var standing_clearance_shape: CapsuleShape3D
 var is_crouching: bool = false
 var jump_buffer_timer: float = 0.0
 var landing_squash_timer: float = 0.0
 var landing_squash_strength: float = 0.0
+var vault_pose_timer: float = 0.0
 var fire_cooldown: float = 0.0
 var shots_fired: int = 0
 var shots_hit: int = 0
@@ -153,6 +158,8 @@ func _apply_posture_visual() -> void:
 		var recovery := clampf(landing_squash_timer / LANDING_SQUASH_DURATION, 0.0, 1.0)
 		vertical_scale *= 1.0 - landing_squash_strength * sin(recovery * PI * 0.5)
 	character_root.scale = Vector3(1.0, vertical_scale, 1.0)
+	var vault_blend := clampf(vault_pose_timer / VAULT_POSE_DURATION, 0.0, 1.0)
+	character_root.rotation.x = -0.10 * vault_blend
 
 
 func _register_landing_feedback(vertical_speed: float) -> void:
@@ -161,13 +168,61 @@ func _register_landing_feedback(vertical_speed: float) -> void:
 	_apply_posture_visual()
 
 
-func _update_landing_feedback(delta: float) -> void:
-	if landing_squash_timer <= 0.0:
-		return
-	landing_squash_timer = maxf(0.0, landing_squash_timer - delta)
-	if landing_squash_timer <= 0.0:
-		landing_squash_strength = 0.0
+func _try_low_obstacle_vault(direction: Vector3) -> bool:
+	var horizontal_direction := Vector3(direction.x, 0.0, direction.z)
+	if horizontal_direction.length_squared() < 0.16 or not is_on_floor() or is_crouching:
+		return false
+	var forward := horizontal_direction.normalized()
+
+	# First prove that a low obstruction is actually in the survivor's path.
+	var front_collision := KinematicCollision3D.new()
+	if not test_move(global_transform, forward * LOW_VAULT_PROBE_DISTANCE, front_collision):
+		return false
+	if front_collision.get_normal().y > 0.35:
+		return false
+
+	# Test the complete capsule through each leg before moving the live body.
+	var raised_transform := global_transform
+	raised_transform.origin += Vector3.UP * LOW_VAULT_LIFT
+	var upward_collision := KinematicCollision3D.new()
+	if test_move(global_transform, Vector3.UP * LOW_VAULT_LIFT, upward_collision):
+		return false
+
+	var forward_transform := raised_transform
+	forward_transform.origin += forward * LOW_VAULT_FORWARD_DISTANCE
+	var forward_collision := KinematicCollision3D.new()
+	if test_move(raised_transform, forward * LOW_VAULT_FORWARD_DISTANCE, forward_collision):
+		return false
+
+	var landing_collision := KinematicCollision3D.new()
+	var down_distance := LOW_VAULT_LIFT + 0.30
+	if not test_move(forward_transform, Vector3.DOWN * down_distance, landing_collision):
+		return false
+	if landing_collision.get_normal().y < 0.70:
+		return false
+	var landing_travel := landing_collision.get_travel()
+	if landing_travel.length_squared() < 0.01:
+		return false
+
+	global_position = forward_transform.origin + landing_travel + Vector3.UP * 0.02
+	velocity.y = 0.0
+	vault_pose_timer = VAULT_POSE_DURATION
 	_apply_posture_visual()
+	return true
+
+
+func _update_landing_feedback(delta: float) -> void:
+	var posture_changed := false
+	if landing_squash_timer > 0.0:
+		landing_squash_timer = maxf(0.0, landing_squash_timer - delta)
+		if landing_squash_timer <= 0.0:
+			landing_squash_strength = 0.0
+		posture_changed = true
+	if vault_pose_timer > 0.0:
+		vault_pose_timer = maxf(0.0, vault_pose_timer - delta)
+		posture_changed = true
+	if posture_changed:
+		_apply_posture_visual()
 
 
 func _can_stand_up() -> bool:
@@ -199,12 +254,9 @@ func _physics_process(delta: float) -> void:
 	elif is_crouching and _can_stand_up():
 		_set_crouched(false)
 
-	if jump_buffer_timer > 0.0 and is_on_floor():
-		if is_crouching and _can_stand_up():
-			_set_crouched(false)
-		if not is_crouching:
-			velocity.y = JUMP_VELOCITY
-			jump_buffer_timer = 0.0
+	var jump_requested := jump_buffer_timer > 0.0 and is_on_floor()
+	if jump_requested and is_crouching and _can_stand_up():
+		_set_crouched(false)
 
 	# Virtual controls continue to use InputMap. Desktop WASD is tracked
 	# from individual key-down/key-up events by the game manager so two keys
@@ -228,6 +280,11 @@ func _physics_process(delta: float) -> void:
 		direction = direction.rotated(Vector3.UP, -float(game_manager.get("camera_yaw")))
 	if direction.length_squared() > 0.0001:
 		direction = direction.normalized()
+
+	if jump_requested and not is_crouching:
+		if not _try_low_obstacle_vault(direction):
+			velocity.y = JUMP_VELOCITY
+		jump_buffer_timer = 0.0
 
 	var sprint_requested := false
 	if is_instance_valid(game_manager) and game_manager.has_method("is_sprint_pressed"):
@@ -1108,7 +1165,9 @@ func stop_locomotion_animation() -> void:
 	velocity = Vector3.ZERO
 	is_sprinting = false
 	jump_buffer_timer = 0.0
+	vault_pose_timer = 0.0
 	_set_crouched(false)
+	_apply_posture_visual()
 	if is_instance_valid(model_animation_player):
 		if model_animation_player.has_animation("walk"):
 			model_animation_player.play("walk")
