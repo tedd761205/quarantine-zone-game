@@ -46,11 +46,13 @@ var base_move_speed: float = 0.0
 var base_attack_damage: int = 0
 var pack_slot_index: int = 0
 var pack_slot_total: int = 1
+var runner_orbit_phase: float = 0.0
 var pack_separation_refresh_timer: float = 0.0
 var cached_pack_separation_vector: Vector3 = Vector3.ZERO
 var browser_animation_lod_timer: float = 0.0
 var browser_animation_active: bool = true
 const PACK_SEPARATION_REFRESH_INTERVAL := 0.12
+const RUNNER_FLANK_ORBIT_SPEED := 0.78
 const BROWSER_ANIMATION_LOD_INTERVAL := 0.25
 const BROWSER_ANIMATION_NEAR_DISTANCE := 12.0
 var variant_mark: MeshInstance3D
@@ -659,13 +661,54 @@ func _update_commander_rally(delta: float, distance_to_player: float) -> void:
 	if rally_cooldown <= 0.0 and distance_to_player <= 14.0:
 		_begin_commander_rally()
 
+func _get_pack_slot_radius() -> float:
+	match variant:
+		"runner":
+			return 1.30
+		"brute":
+			return 1.48
+		_:
+			return 1.18
+
+
+func _get_approach_acceleration() -> float:
+	match variant:
+		"runner":
+			return 12.0
+		"brute":
+			return 3.8
+		_:
+			return 6.5
+
+
+func _get_braking_acceleration() -> float:
+	match variant:
+		"runner":
+			return 10.0
+		"brute":
+			return 4.8
+		_:
+			return 7.5
+
+
+func _get_variant_orbit_speed() -> float:
+	return RUNNER_FLANK_ORBIT_SPEED if variant == "runner" else 0.0
+
+
 func _get_pack_slot_target() -> Vector3:
 	if not is_instance_valid(player):
 		return global_position
 	var slot_count := maxi(1, pack_slot_total)
 	var slot_angle := TAU * float(pack_slot_index) / float(slot_count)
-	var ring_offset := Vector3(cos(slot_angle), 0.0, sin(slot_angle)) * 1.22
+	if variant == "runner":
+		slot_angle += runner_orbit_phase
+	var ring_offset := Vector3(cos(slot_angle), 0.0, sin(slot_angle)) * _get_pack_slot_radius()
 	return player.global_position + ring_offset
+
+
+func _advance_variant_tactics(delta: float) -> void:
+	if variant == "runner" and stagger_timer <= 0.0 and attack_windup <= 0.0:
+		runner_orbit_phase = wrapf(runner_orbit_phase + RUNNER_FLANK_ORBIT_SPEED * delta, 0.0, TAU)
 
 func _get_pack_separation_vector(delta: float) -> Vector3:
 	pack_separation_refresh_timer -= delta
@@ -1005,6 +1048,7 @@ func _physics_process(delta: float) -> void:
 		_animate_infected(delta)
 		return
 	_update_commander_rally(delta, distance)
+	_advance_variant_tactics(delta)
 	var attack_range := _get_attack_start_range()
 	var current_move_speed := move_speed * (rally_buff_speed_multiplier if rally_buff_timer > 0.0 else 1.0)
 	if is_boss and boss_phase == 2:
@@ -1052,13 +1096,16 @@ func _physics_process(delta: float) -> void:
 		var separation := _get_pack_separation_vector(delta)
 		if separation.length_squared() > 0.0001:
 			approach_direction = (approach_direction + separation * 1.15).normalized()
-		velocity.x = approach_direction.x * current_move_speed
-		velocity.z = approach_direction.z * current_move_speed
+		var desired_velocity := approach_direction * current_move_speed
+		var approach_acceleration := _get_approach_acceleration()
+		velocity.x = move_toward(velocity.x, desired_velocity.x, approach_acceleration * delta)
+		velocity.z = move_toward(velocity.z, desired_velocity.z, approach_acceleration * delta)
 		if distance > 0.05:
 			rotation.y = lerp_angle(rotation.y, _get_facing_yaw_to_direction(to_player), 7.0 * delta)
 	else:
-		velocity.x = move_toward(velocity.x, 0.0, move_speed * 7.0 * delta)
-		velocity.z = move_toward(velocity.z, 0.0, move_speed * 7.0 * delta)
+		var braking_acceleration := _get_braking_acceleration()
+		velocity.x = move_toward(velocity.x, 0.0, braking_acceleration * delta)
+		velocity.z = move_toward(velocity.z, 0.0, braking_acceleration * delta)
 		rotation.y = lerp_angle(rotation.y, _get_facing_yaw_to_direction(to_player), 9.0 * delta)
 		if attack_timer <= 0.0 and _can_start_group_attack():
 			_begin_attack_windup()

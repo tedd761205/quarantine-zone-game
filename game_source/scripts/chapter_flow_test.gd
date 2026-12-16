@@ -767,6 +767,43 @@ func _run_chapter_flow_test() -> void:
 	ai_test_enemy.set("variant", ai_original_variant)
 	ai_test_enemy.set("attack_recovery_timer", 0.0)
 	print("INFECTED_ATTACK_ARC_TEST_OK: facing works in four quadrants; shamblers and runners can be flanked; brutes retain a wide sweep")
+	# Distinct pursuit tactics: runners orbit to flank, shamblers advance directly,
+	# and brutes keep a wider, heavier approach slot with slower acceleration.
+	var saved_tactic_variant: String = str(ai_test_enemy.get("variant"))
+	var saved_tactic_phase: float = float(ai_test_enemy.get("runner_orbit_phase"))
+	var saved_tactic_player_position := player.global_position
+	var saved_tactic_enemy_position := ai_test_enemy.global_position
+	player.global_position = Vector3.ZERO
+	ai_test_enemy.global_position = Vector3(0.0, 0.0, 0.0)
+	ai_test_enemy.set("pack_slot_index", 0)
+	ai_test_enemy.set("pack_slot_total", 4)
+	ai_test_enemy.set("variant", "runner")
+	ai_test_enemy.set("runner_orbit_phase", 0.0)
+	var runner_slot_start: Vector3 = ai_test_enemy.call("_get_pack_slot_target")
+	ai_test_enemy.set("runner_orbit_phase", PI * 0.5)
+	var runner_slot_flank: Vector3 = ai_test_enemy.call("_get_pack_slot_target")
+	var runner_slot_radius := runner_slot_start.distance_to(player.global_position)
+	var runner_orbit_shift := runner_slot_start.distance_to(runner_slot_flank)
+	var runner_acceleration := float(ai_test_enemy.call("_get_approach_acceleration"))
+	var runner_orbit_rate := float(ai_test_enemy.call("_get_variant_orbit_speed"))
+	ai_test_enemy.set("variant", "shambler")
+	ai_test_enemy.set("runner_orbit_phase", 0.0)
+	var shambler_slot: Vector3 = ai_test_enemy.call("_get_pack_slot_target")
+	var shambler_slot_repeat: Vector3 = ai_test_enemy.call("_get_pack_slot_target")
+	var shambler_acceleration := float(ai_test_enemy.call("_get_approach_acceleration"))
+	ai_test_enemy.set("variant", "brute")
+	var brute_slot: Vector3 = ai_test_enemy.call("_get_pack_slot_target")
+	var brute_acceleration := float(ai_test_enemy.call("_get_approach_acceleration"))
+	var brute_braking := float(ai_test_enemy.call("_get_braking_acceleration"))
+	if absf(runner_slot_radius - 1.30) > 0.02 or runner_orbit_shift < 1.75 or runner_orbit_rate <= 0.0 or runner_acceleration <= shambler_acceleration or shambler_acceleration <= brute_acceleration or brute_braking >= shambler_acceleration or brute_slot.distance_to(player.global_position) <= shambler_slot.distance_to(player.global_position) or not shambler_slot.is_equal_approx(shambler_slot_repeat):
+		push_error("INFECTED_TACTICS_TEST_FAILED: runner flank orbit, shambler direct approach, or brute heavy spacing/acceleration were not distinct")
+		quit(1)
+		return
+	ai_test_enemy.set("variant", saved_tactic_variant)
+	ai_test_enemy.set("runner_orbit_phase", saved_tactic_phase)
+	ai_test_enemy.global_position = saved_tactic_enemy_position
+	player.global_position = saved_tactic_player_position
+	print("INFECTED_TACTICS_TEST_OK: runner orbits to flank, shambler holds direct pressure, brute advances with wider spacing and heavier acceleration")
 	ai_test_enemy.set("health", ai_original_health)
 	ai_test_enemy.set("attack_timer", 0.0)
 	ai_test_enemy.set("stagger_timer", 0.0)
