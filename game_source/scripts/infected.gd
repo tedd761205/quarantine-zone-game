@@ -749,6 +749,35 @@ func _cancel_attack_windup() -> void:
 	if is_instance_valid(right_arm):
 		right_arm.rotation.x = 0.0
 
+func _get_facing_yaw_to_direction(direction: Vector3) -> float:
+	var horizontal := Vector3(direction.x, 0.0, direction.z)
+	if horizontal.length_squared() <= 0.0001:
+		return rotation.y
+	# The imported zombie mesh is rotated 180 degrees to face local -Z.
+	# This yaw keeps its visible front aligned with the target in all quadrants.
+	return atan2(-horizontal.x, -horizontal.z)
+
+
+func _get_attack_arc_dot_threshold() -> float:
+	match variant:
+		"runner":
+			return cos(deg_to_rad(52.0))
+		"brute":
+			return cos(deg_to_rad(96.0))
+		_:
+			return cos(deg_to_rad(58.0))
+
+
+func _is_player_inside_attack_arc(to_player: Vector3) -> bool:
+	var horizontal_target := Vector3(to_player.x, 0.0, to_player.z)
+	var forward := -global_basis.z
+	forward.y = 0.0
+	if horizontal_target.length_squared() <= 0.0001 or forward.length_squared() <= 0.0001:
+		return false
+	var facing_dot := forward.normalized().dot(horizontal_target.normalized())
+	return facing_dot >= _get_attack_arc_dot_threshold()
+
+
 func _resolve_attack() -> void:
 	if is_instance_valid(attack_warning_label):
 		attack_warning_label.visible = false
@@ -762,6 +791,11 @@ func _resolve_attack() -> void:
 	var to_player := player.global_position - global_position
 	to_player.y = 0.0
 	if to_player.length() > _get_attack_reach():
+		return
+	if not _is_player_inside_attack_arc(to_player):
+		# A missed swing still has a short recovery, but a flank or rear attack
+		# cannot damage the player outside the infected's visible facing arc.
+		attack_recovery_timer = maxf(attack_recovery_timer, 0.18)
 		return
 	# A short shared recovery window prevents several infected from landing
 	# damage in the same instant while keeping pressure on the player.
@@ -1021,11 +1055,11 @@ func _physics_process(delta: float) -> void:
 		velocity.x = approach_direction.x * current_move_speed
 		velocity.z = approach_direction.z * current_move_speed
 		if distance > 0.05:
-			rotation.y = lerp_angle(rotation.y, atan2(to_player.x, -to_player.z), 7.0 * delta)
+			rotation.y = lerp_angle(rotation.y, _get_facing_yaw_to_direction(to_player), 7.0 * delta)
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, move_speed * 7.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, move_speed * 7.0 * delta)
-		rotation.y = lerp_angle(rotation.y, atan2(to_player.x, -to_player.z), 9.0 * delta)
+		rotation.y = lerp_angle(rotation.y, _get_facing_yaw_to_direction(to_player), 9.0 * delta)
 		if attack_timer <= 0.0 and _can_start_group_attack():
 			_begin_attack_windup()
 

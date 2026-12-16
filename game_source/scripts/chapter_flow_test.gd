@@ -707,6 +707,66 @@ func _run_chapter_flow_test() -> void:
 		push_error("INFECTED_AI_TEST_FAILED: taking a hit did not interrupt the attack warning and wind-up")
 		quit(1)
 		return
+	# The imported enemy's visible front must track all four horizontal directions.
+	# A melee swing may hit only inside its variant-specific facing arc.
+	var saved_ai_position := ai_test_enemy.global_position
+	var saved_ai_rotation := ai_test_enemy.rotation
+	var saved_player_position_for_arc := player.global_position
+	var saved_player_health_for_arc := int(player.get("health"))
+	var facing_directions: Array[Vector3] = [Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK]
+	for facing_direction in facing_directions:
+		ai_test_enemy.rotation.y = float(ai_test_enemy.call("_get_facing_yaw_to_direction", facing_direction))
+		var actual_forward := -ai_test_enemy.global_basis.z
+		actual_forward.y = 0.0
+		if actual_forward.normalized().dot(facing_direction) < 0.999:
+			push_error("INFECTED_FACING_TEST_FAILED: model did not face the requested horizontal direction %s" % str(facing_direction))
+			quit(1)
+			return
+	ai_test_enemy.rotation = Vector3.ZERO
+	ai_test_enemy.set("variant", "shambler")
+	ai_test_enemy.set("attack_recovery_timer", 0.0)
+	player.set("health", 100)
+	player.global_position = ai_test_enemy.global_position + Vector3(0.0, 0.0, -1.2)
+	var front_damage := int(ai_test_enemy.get("attack_damage"))
+	ai_test_enemy.call("_resolve_attack")
+	if int(player.get("health")) != 100 - front_damage:
+		push_error("INFECTED_ATTACK_ARC_TEST_FAILED: a player directly in front was not hit")
+		quit(1)
+		return
+	ai_test_enemy.set("attack_recovery_timer", 0.0)
+	player.set("health", 100)
+	player.global_position = ai_test_enemy.global_position + Vector3(0.0, 0.0, 1.2)
+	ai_test_enemy.call("_resolve_attack")
+	if int(player.get("health")) != 100:
+		push_error("INFECTED_ATTACK_ARC_TEST_FAILED: a shambler hit a player directly behind it")
+		quit(1)
+		return
+	ai_test_enemy.set("attack_recovery_timer", 0.0)
+	ai_test_enemy.set("variant", "runner")
+	player.set("health", 100)
+	player.global_position = ai_test_enemy.global_position + Vector3(1.039, 0.0, -0.60)
+	ai_test_enemy.call("_resolve_attack")
+	if int(player.get("health")) != 100:
+		push_error("INFECTED_ATTACK_ARC_TEST_FAILED: a runner hit a player outside its 52-degree attack arc")
+		quit(1)
+		return
+	ai_test_enemy.set("attack_recovery_timer", 0.0)
+	ai_test_enemy.set("variant", "brute")
+	player.set("health", 100)
+	player.global_position = ai_test_enemy.global_position + Vector3(1.182, 0.0, -0.208)
+	var brute_side_damage := int(ai_test_enemy.get("attack_damage"))
+	ai_test_enemy.call("_resolve_attack")
+	if int(player.get("health")) != 100 - brute_side_damage:
+		push_error("INFECTED_ATTACK_ARC_TEST_FAILED: a brute's wide sweep missed an 80-degree target")
+		quit(1)
+		return
+	ai_test_enemy.global_position = saved_ai_position
+	ai_test_enemy.rotation = saved_ai_rotation
+	player.global_position = saved_player_position_for_arc
+	player.set("health", saved_player_health_for_arc)
+	ai_test_enemy.set("variant", ai_original_variant)
+	ai_test_enemy.set("attack_recovery_timer", 0.0)
+	print("INFECTED_ATTACK_ARC_TEST_OK: facing works in four quadrants; shamblers and runners can be flanked; brutes retain a wide sweep")
 	ai_test_enemy.set("health", ai_original_health)
 	ai_test_enemy.set("attack_timer", 0.0)
 	ai_test_enemy.set("stagger_timer", 0.0)
