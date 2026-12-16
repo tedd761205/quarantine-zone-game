@@ -11,6 +11,16 @@ func _is_browser_runtime() -> bool:
 
 var game_manager: Node
 var gravity: float = 9.8
+const PLAYER_CAPSULE_RADIUS := 0.36
+const STANDING_CAPSULE_HEIGHT := 1.8
+const CROUCH_CAPSULE_HEIGHT := 1.12
+const CROUCH_SPEED_MULTIPLIER := 0.58
+const JUMP_VELOCITY := 5.1
+const JUMP_BUFFER_SECONDS := 0.14
+var player_collision_shape: CollisionShape3D
+var standing_clearance_shape: CapsuleShape3D
+var is_crouching: bool = false
+var jump_buffer_timer: float = 0.0
 var fire_cooldown: float = 0.0
 var shots_fired: int = 0
 var shots_hit: int = 0
@@ -73,10 +83,14 @@ func _ready() -> void:
 	hit_sound_stream = _make_procedural_sound(true)
 	var collision := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.36
-	capsule.height = 1.8
+	capsule.radius = PLAYER_CAPSULE_RADIUS
+	capsule.height = STANDING_CAPSULE_HEIGHT
 	collision.shape = capsule
-	collision.position.y = 0.9
+	collision.position.y = STANDING_CAPSULE_HEIGHT * 0.5
+	player_collision_shape = collision
+	standing_clearance_shape = CapsuleShape3D.new()
+	standing_clearance_shape.radius = PLAYER_CAPSULE_RADIUS
+	standing_clearance_shape.height = STANDING_CAPSULE_HEIGHT
 	add_child(collision)
 	collision_layer = 1
 	collision_mask = 1
@@ -106,12 +120,61 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+func request_jump() -> void:
+	if is_instance_valid(game_manager) and bool(game_manager.get("autopilot_enabled")):
+		return
+	jump_buffer_timer = JUMP_BUFFER_SECONDS
+
+
+func _set_crouched(active: bool) -> void:
+	if is_crouching == active:
+		return
+	is_crouching = active
+	if is_instance_valid(player_collision_shape):
+		var capsule := player_collision_shape.shape as CapsuleShape3D
+		if is_instance_valid(capsule):
+			capsule.height = CROUCH_CAPSULE_HEIGHT if active else STANDING_CAPSULE_HEIGHT
+			player_collision_shape.position.y = capsule.height * 0.5
+	if is_instance_valid(character_root):
+		# The model root is at foot level, so vertical scaling keeps the boots
+		# planted while lowering the silhouette for a readable crouch posture.
+		character_root.scale = Vector3(1.0, 0.72 if active else 1.0, 1.0)
+
+
+func _can_stand_up() -> bool:
+	if not is_instance_valid(standing_clearance_shape) or not is_inside_tree():
+		return true
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = standing_clearance_shape
+	# Lift the test capsule slightly so contact with the floor itself is not
+	# mistaken for a ceiling obstruction.
+	query.transform = global_transform * Transform3D(Basis(), Vector3(0.0, STANDING_CAPSULE_HEIGHT * 0.5 + 0.04, 0.0))
+	query.collision_mask = collision_mask
+	query.exclude = [get_rid()]
+	query.collide_with_areas = false
+	return get_world_3d().direct_space_state.intersect_shape(query, 8).is_empty()
+
+
 func _physics_process(delta: float) -> void:
 	fire_cooldown = maxf(0.0, fire_cooldown - delta)
+	jump_buffer_timer = maxf(0.0, jump_buffer_timer - delta)
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 	else:
 		velocity.y = 0.0
+
+	var crouch_requested := Input.is_action_pressed("crouch") and is_on_floor()
+	if crouch_requested:
+		_set_crouched(true)
+	elif is_crouching and _can_stand_up():
+		_set_crouched(false)
+
+	if jump_buffer_timer > 0.0 and is_on_floor():
+		if is_crouching and _can_stand_up():
+			_set_crouched(false)
+		if not is_crouching:
+			velocity.y = JUMP_VELOCITY
+			jump_buffer_timer = 0.0
 
 	# Virtual controls continue to use InputMap. Desktop WASD is tracked
 	# from individual key-down/key-up events by the game manager so two keys
@@ -139,8 +202,9 @@ func _physics_process(delta: float) -> void:
 	var sprint_requested := false
 	if is_instance_valid(game_manager) and game_manager.has_method("is_sprint_pressed"):
 		sprint_requested = bool(game_manager.call("is_sprint_pressed"))
-	is_sprinting = sprint_requested and input_strength > 0.08
-	var target_speed := move_speed * (1.5 if is_sprinting else 1.0) * input_strength
+	is_sprinting = sprint_requested and not is_crouching and input_strength > 0.08
+	var movement_multiplier := CROUCH_SPEED_MULTIPLIER if is_crouching else (1.5 if is_sprinting else 1.0)
+	var target_speed := move_speed * movement_multiplier * input_strength
 	var current_horizontal := Vector2(velocity.x, velocity.z)
 	var current_speed := current_horizontal.length()
 
@@ -1009,6 +1073,8 @@ func stop_locomotion_animation() -> void:
 	# pose so the survivor never appears to keep walking on the result screen.
 	velocity = Vector3.ZERO
 	is_sprinting = false
+	jump_buffer_timer = 0.0
+	_set_crouched(false)
 	if is_instance_valid(model_animation_player):
 		if model_animation_player.has_animation("walk"):
 			model_animation_player.play("walk")

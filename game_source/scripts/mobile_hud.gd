@@ -10,6 +10,7 @@ var end_label: Label
 var feedback_label: Label
 var joystick_touch: int = -1
 var fire_touch: int = -1
+var crouch_touch: int = -1
 var look_touch: int = -1
 var last_look_position: Vector2 = Vector2.ZERO
 var game_manager: Node
@@ -137,8 +138,8 @@ func _ready() -> void:
 		desktop_fire_button = Button.new()
 		_apply_control_font(desktop_fire_button)
 		desktop_fire_button.name = "DesktopFireButton"
-		desktop_fire_button.text = "開火  FIRE  [SPACE]"
-		desktop_fire_button.tooltip_text = "點擊射擊，也可按空白鍵或滑鼠左鍵"
+		desktop_fire_button.text = "開火  FIRE  [LEFT CLICK]"
+		desktop_fire_button.tooltip_text = "點擊射擊，也可按滑鼠左鍵；空白鍵跳躍"
 		desktop_fire_button.anchor_left = 1.0
 		desktop_fire_button.anchor_top = 1.0
 		desktop_fire_button.anchor_right = 1.0
@@ -652,10 +653,10 @@ func _build_desktop_shortcuts() -> void:
 	heading.text = "操作提示  /  QUICK CONTROLS"
 	column.add_child(heading)
 	control_hint_label = _make_label(Vector2.ZERO, 12, Color(0.86, 0.90, 0.84))
-	control_hint_label.text = "WASD 移動  ·  Shift 跑步  ·  右鍵轉視角  ·  左鍵開火"
+	control_hint_label.text = "WASD 移動  ·  Shift 跑步  ·  Ctrl 蹲下  ·  Space 跳躍"
 	column.add_child(control_hint_label)
 	var second_row := _make_label(Vector2.ZERO, 12, Color(0.86, 0.90, 0.84))
-	second_row.text = "R 換彈  ·  E 互動  ·  1/2/3 選武器  ·  Q 循環  ·  Tab 背包"
+	second_row.text = "滑鼠開火/轉視角  ·  R 換彈  ·  E 互動  ·  1–4 武器  ·  Tab 背包"
 	column.add_child(second_row)
 
 func _toggle_backpack() -> void:
@@ -1432,6 +1433,12 @@ func _make_label(position: Vector2, font_size: int, color: Color) -> Label:
 	label.add_theme_constant_override("shadow_offset_y", 2)
 	return label
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		crouch_touch = -1
+		_set_action("crouch", 0.0)
+
+
 func _process(delta: float) -> void:
 	# Refresh only while the diagnostic window is visible. This keeps the log
 	# useful when it was opened before AUTO DEMO starts, without rebuilding UI
@@ -1442,6 +1449,8 @@ func _process(delta: float) -> void:
 			autopilot_log_refresh_timer = 0.0
 			_refresh_autopilot_log_panel()
 	if is_instance_valid(game_manager) and bool(game_manager.get("game_paused")):
+		crouch_touch = -1
+		_set_action("crouch", 0.0)
 		return
 	_update_mobile_actions()
 	if feedback_timer > 0.0:
@@ -1461,6 +1470,8 @@ func _input(event: InputEvent) -> void:
 	var reload_center := Vector2(viewport_size.x - 232.0 * s, viewport_size.y - 91.0 * s)
 	var interact_center := Vector2(viewport_size.x - 359.0 * s, viewport_size.y - 91.0 * s)
 	var weapon_center := Vector2(viewport_size.x - 232.0 * s, viewport_size.y - 202.0 * s)
+	var jump_center := Vector2(viewport_size.x - 105.0 * s, viewport_size.y - 252.0 * s)
+	var crouch_center := Vector2(viewport_size.x - 359.0 * s, viewport_size.y - 202.0 * s)
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			if event.position.x < viewport_size.x * 0.43 and event.position.y > viewport_size.y * 0.38:
@@ -1479,6 +1490,11 @@ func _input(event: InputEvent) -> void:
 			elif event.position.distance_to(interact_center) < 51.0 * s:
 				if is_instance_valid(game_manager) and game_manager.has_method("request_interact"):
 					game_manager.call("request_interact")
+			elif event.position.distance_to(jump_center) < 44.0 * s:
+				if is_instance_valid(game_manager) and game_manager.has_method("request_player_jump"):
+					game_manager.call("request_player_jump")
+			elif event.position.distance_to(crouch_center) < 44.0 * s:
+				crouch_touch = event.index
 			elif event.position.x >= viewport_size.x * 0.46:
 				look_touch = event.index
 				last_look_position = event.position
@@ -1488,6 +1504,8 @@ func _input(event: InputEvent) -> void:
 				joystick_vector = Vector2.ZERO
 			if event.index == fire_touch:
 				fire_touch = -1
+			if event.index == crouch_touch:
+				crouch_touch = -1
 			if event.index == look_touch:
 				look_touch = -1
 	elif event is InputEventScreenDrag:
@@ -1517,6 +1535,7 @@ func _update_mobile_actions() -> void:
 	_set_action("move_right", maxf(0.0, joystick_vector.x))
 	_set_action("move_forward", maxf(0.0, -joystick_vector.y))
 	_set_action("move_back", maxf(0.0, joystick_vector.y))
+	_set_action("crouch", 1.0 if crouch_touch >= 0 else 0.0)
 
 func _set_action(action: String, strength: float) -> void:
 	Input.action_release(action)
@@ -1606,6 +1625,8 @@ func _draw() -> void:
 	var reload_center := Vector2(viewport_size.x - 232.0 * s, viewport_size.y - 91.0 * s)
 	var interact_center := Vector2(viewport_size.x - 359.0 * s, viewport_size.y - 91.0 * s)
 	var weapon_center := Vector2(viewport_size.x - 232.0 * s, viewport_size.y - 202.0 * s)
+	var jump_center := Vector2(viewport_size.x - 105.0 * s, viewport_size.y - 252.0 * s)
+	var crouch_center := Vector2(viewport_size.x - 359.0 * s, viewport_size.y - 202.0 * s)
 	var center := viewport_size * 0.5
 	draw_arc(center, 10.0 * s, 0.0, TAU, 24, Color(0.9, 0.92, 0.86, 0.82), 1.5 * s)
 	draw_line(center + Vector2(-17, 0) * s, center + Vector2(-7, 0) * s, Color(0.9, 0.92, 0.86, 0.82), 1.5 * s)
@@ -1636,3 +1657,9 @@ func _draw() -> void:
 	draw_circle(interact_center, 43.0 * s, Color(0.34, 0.27, 0.10, 0.72))
 	draw_arc(interact_center, 43.0 * s, 0.0, TAU, 48, Color(1.0, 0.82, 0.42, 0.9), 2.0 * s)
 	draw_string(ThemeDB.fallback_font, interact_center + Vector2(-17, 6) * s, "USE", HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(10, roundi(17.0 * s)), Color.WHITE)
+	draw_circle(jump_center, 39.0 * s, Color(0.12, 0.30, 0.34, 0.78))
+	draw_arc(jump_center, 39.0 * s, 0.0, TAU, 40, Color(0.48, 0.88, 0.90, 0.92), 2.0 * s)
+	draw_string(ThemeDB.fallback_font, jump_center + Vector2(-22, 6) * s, "JUMP", HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(10, roundi(15.0 * s)), Color.WHITE)
+	draw_circle(crouch_center, 39.0 * s, Color(0.24, 0.25, 0.18, 0.80))
+	draw_arc(crouch_center, 39.0 * s, 0.0, TAU, 40, Color(0.88, 0.78, 0.45, 0.92), 2.0 * s)
+	draw_string(ThemeDB.fallback_font, crouch_center + Vector2(-29, 6) * s, "CROUCH", HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(9, roundi(13.0 * s)), Color.WHITE)

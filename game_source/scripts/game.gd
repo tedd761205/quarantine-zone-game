@@ -376,9 +376,9 @@ func _input(event: InputEvent) -> void:
 	# deliberately left for Player._unhandled_input so GUI buttons can consume
 	# their clicks before a gameplay shot is considered.
 	if event is InputEventKey and event.pressed and not event.echo:
-		var fire_key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-		if fire_key == KEY_SPACE:
-			request_player_fire("keyboard_space")
+		var jump_key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+		if jump_key == KEY_SPACE:
+			request_player_jump()
 			get_viewport().set_input_as_handled()
 	if event is InputEventKey:
 		var key_code: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
@@ -444,6 +444,13 @@ func get_keyboard_move_vector() -> Vector2:
 
 func is_sprint_pressed() -> bool:
 	return sprint_pressed
+
+
+func request_player_jump() -> void:
+	if game_paused or game_finished or autopilot_enabled:
+		return
+	if is_instance_valid(player) and player.has_method("request_jump"):
+		player.call("request_jump")
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
@@ -2488,6 +2495,7 @@ func _setup_input_actions() -> void:
 	_add_key_action("move_back", KEY_S)
 	_add_key_action("move_back", KEY_DOWN)
 	_add_key_action("interact", KEY_E)
+	_add_key_action("crouch", KEY_CTRL)
 	_add_mouse_action("fire", MOUSE_BUTTON_LEFT)
 	_add_key_action("reload", KEY_R)
 

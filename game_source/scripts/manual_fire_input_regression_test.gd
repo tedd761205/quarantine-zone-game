@@ -41,12 +41,17 @@ func _initialize() -> void:
 		"off-screen Web infected stop updating their rig animation": 'const BROWSER_ANIMATION_NEAR_DISTANCE := 12.0' in infected_source and 'func _update_browser_animation_lod(delta: float)' in infected_source and 'rigged_animation_player.set_process(should_animate)' in infected_source and '_update_browser_animation_lod(delta)' in infected_source,
 		"death animation is re-enabled after off-screen animation sleep": 'rigged_animation_player.set_process(true)' in infected_source and '_play_rigged_animation("Death")' in infected_source,
 		"pickup fallback polling is throttled and not duplicated per pickup": 'const PICKUP_POLL_INTERVAL := 0.12' in player_source and 'pickup_poll_accumulator >= PICKUP_POLL_INTERVAL' in player_source and 'get_nodes_in_group("player")' not in pickup_source,
-		"performance heartbeat captures manual and AUTO DEMO play": 'telemetry_heartbeat_accumulator >= 5.0' in game_source and '"autopilot": autopilot_enabled' in game_source and '"max_frame_gap_ms": telemetry_last_frame_gap_ms' in game_source
+		"performance heartbeat captures manual and AUTO DEMO play": 'telemetry_heartbeat_accumulator >= 5.0' in game_source and '"autopilot": autopilot_enabled' in game_source and '"max_frame_gap_ms": telemetry_last_frame_gap_ms' in game_source,
+		"space is routed to jumping while mouse click remains the firing control": 'request_player_jump()' in game_source and 'request_player_fire("keyboard_space")' not in game_source and '_add_mouse_action("fire", MOUSE_BUTTON_LEFT)' in game_source,
+		"desktop crouch is mapped to Ctrl": '_add_key_action("crouch", KEY_CTRL)' in game_source,
+		"player jump uses a buffered upward impulse": 'func request_jump() -> void:' in player_source and 'velocity.y = JUMP_VELOCITY' in player_source,
+		"crouch changes collision height and movement speed": 'CROUCH_CAPSULE_HEIGHT := 1.12' in player_source and 'CROUCH_SPEED_MULTIPLIER := 0.58' in player_source and 'func _can_stand_up() -> bool:' in player_source,
+		"mobile HUD has touch jump and hold-to-crouch controls": 'request_player_jump' in hud_source and 'crouch_touch = event.index' in hud_source and 'crouch_touch = -1' in hud_source and '"crouch", 1.0 if crouch_touch >= 0 else 0.0' in hud_source
 	}
 	for check_name in checks:
 		if not bool(checks[check_name]):
 			push_error("MANUAL_FIRE_INPUT_TEST_FAILED: %s" % check_name)
 			quit(1)
 			return
-	print("FIRE_INPUT_ROUTING_OK: manual controls remain protected and AUTO combat has explicit fire authorization")
+	print("PLAYER_MOVEMENT_AND_FIRE_INPUT_OK: jump, crouch, mouse fire, and AUTO input routing are covered")
 	quit(0)
