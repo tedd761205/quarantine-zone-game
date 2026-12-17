@@ -65,7 +65,7 @@ const PACK_OBSTACLE_LOOKAHEAD := 1.55
 const PACK_OBSTACLE_ACTIVE_RADIUS := 16.0
 const RUNNER_FLANK_ORBIT_SPEED := 0.78
 const BROWSER_ANIMATION_LOD_INTERVAL := 0.40
-const BROWSER_ANIMATION_NEAR_DISTANCE := 10.5
+const BROWSER_ANIMATION_ALWAYS_ACTIVE_DISTANCE := 3.8
 var variant_mark: MeshInstance3D
 var elite_badge_label: Label3D
 var rally_warning_label: Label3D
@@ -1114,6 +1114,28 @@ func _update_attack_warning(delta: float) -> void:
 		var acid_pulse := 1.0 + absf(sin(attack_warning_phase * 1.25)) * 0.12
 		boss_acid_warning.scale = Vector3(acid_pulse, 1.0, acid_pulse)
 
+func _should_animate_in_browser() -> bool:
+	# Death reactions remain visible even when the camera looks elsewhere.
+	if is_dying:
+		return true
+	var active_camera: Camera3D
+	if is_instance_valid(game_manager):
+		active_camera = game_manager.get("camera") as Camera3D
+	if not is_instance_valid(active_camera):
+		active_camera = get_viewport().get_camera_3d()
+	if not is_instance_valid(active_camera):
+		return true
+	# Keep nearby threats animated for immediate combat readability. Outside
+	# this small safety radius, only animate a rig that can actually be seen.
+	if active_camera.global_position.distance_squared_to(global_position) <= BROWSER_ANIMATION_ALWAYS_ACTIVE_DISTANCE * BROWSER_ANIMATION_ALWAYS_ACTIVE_DISTANCE:
+		return true
+	var focus_point := global_position + Vector3.UP * 1.0
+	if active_camera.is_position_behind(focus_point):
+		return false
+	var screen_position := active_camera.unproject_position(focus_point)
+	return get_viewport().get_visible_rect().grow(140.0).has_point(screen_position)
+
+
 func _update_browser_animation_lod(delta: float) -> void:
 	if not OS.has_feature("web") or not rigged_model_active or not is_instance_valid(rigged_animation_player):
 		return
@@ -1121,19 +1143,7 @@ func _update_browser_animation_lod(delta: float) -> void:
 	if browser_animation_lod_timer > 0.0:
 		return
 	browser_animation_lod_timer = BROWSER_ANIMATION_LOD_INTERVAL
-	var should_animate := true
-	if not is_dying:
-		var active_camera: Camera3D
-		if is_instance_valid(game_manager):
-			active_camera = game_manager.get("camera") as Camera3D
-		if not is_instance_valid(active_camera):
-			active_camera = get_viewport().get_camera_3d()
-		if is_instance_valid(active_camera) and active_camera.global_position.distance_squared_to(global_position) > BROWSER_ANIMATION_NEAR_DISTANCE * BROWSER_ANIMATION_NEAR_DISTANCE:
-			should_animate = false
-			var focus_point := global_position + Vector3.UP * 1.0
-			if not active_camera.is_position_behind(focus_point):
-				var screen_position := active_camera.unproject_position(focus_point)
-				should_animate = get_viewport().get_visible_rect().grow(140.0).has_point(screen_position)
+	var should_animate := _should_animate_in_browser()
 	if browser_animation_active != should_animate:
 		rigged_animation_player.set_process(should_animate)
 		browser_animation_active = should_animate
