@@ -112,6 +112,9 @@ jobs:
           The model may be modified; attribution is retained in project credits.
           EOF
 
+      - name: Prepare CC0 architectural texture directory
+        run: mkdir -p quarantine_zone/assets/architecture
+
       - name: Restore CC0 architectural texture cache
         id: architecture_texture_cache
         uses: actions/cache/restore@v4
@@ -133,11 +136,10 @@ jobs:
         if: steps.architecture_texture_cache.outputs.cache-hit != 'true'
         run: |
           test -s /tmp/qz-source-artifact/QuarantineZone-Source.zip
-          mkdir -p /tmp/qz-source-snapshot quarantine_zone/assets/architecture
+          mkdir -p /tmp/qz-source-snapshot
           unzip -q -o /tmp/qz-source-artifact/QuarantineZone-Source.zip "assets/architecture/*" -d /tmp/qz-source-snapshot
           cp -a /tmp/qz-source-snapshot/assets/architecture/. quarantine_zone/assets/architecture/
           test "$(find quarantine_zone/assets/architecture -name '*.jpg' | wc -l)" -eq 12
-          ls -lh quarantine_zone/assets/architecture/
 
       - name: Save CC0 architectural texture cache
         if: steps.architecture_texture_cache.outputs.cache-hit != 'true'
@@ -151,6 +153,314 @@ jobs:
           test "$(find quarantine_zone/assets/architecture -name '*.jpg' | wc -l)" -eq 12
           test -s quarantine_zone/assets/architecture/LICENSES.txt
           ls -lh quarantine_zone/assets/architecture/
+
+      - name: Bundle Taiwan Traditional Chinese UI font
+        run: |
+          python3 -m pip install --disable-pip-version-check --no-input fonttools brotli
+          mkdir -p quarantine_zone/assets/fonts
+          curl -fL --retry 3 --retry-delay 2 --max-time 180 \
+            "https://raw.githubusercontent.com/googlefonts/noto-cjk/main/Sans/Variable/TTF/Subset/NotoSansTC-VF.ttf" \
+            -o /tmp/NotoSansTC-VF.ttf
+          curl -fL --retry 3 --retry-delay 2 --max-time 60 \
+            "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanstc/OFL.txt" \
+            -o quarantine_zone/assets/fonts/OFL.txt
+          cat game_source/scripts/*.gd > /tmp/quarantine-zone-ui-glyph-source.txt
+          python3 - <<'PY'
+          from fontTools.ttLib import TTFont
+          from fontTools.varLib.instancer import instantiateVariableFont
+          variable_font = TTFont("/tmp/NotoSansTC-VF.ttf")
+          static_font = instantiateVariableFont(variable_font, {"wght": 400}, inplace=True)
+          static_font.save("/tmp/NotoSansTC-Regular.ttf")
+          PY
+          python3 -m fontTools.subset /tmp/NotoSansTC-Regular.ttf \
+            --text-file=/tmp/quarantine-zone-ui-glyph-source.txt \
+            --output-file=quarantine_zone/assets/fonts/NotoSansTC-Regular.ttf \
+            --layout-features='*' \
+            --glyph-names --symbol-cmap --legacy-cmap \
+            --notdef-glyph --notdef-outline --recommended-glyphs
+          python3 - <<'PY'
+          from fontTools.ttLib import TTFont
+          path = "quarantine_zone/assets/fonts/NotoSansTC-Regular.ttf"
+          font = TTFont(path)
+          assert "fvar" not in font and "gvar" not in font, "Font must be static, not variable"
+          assert "glyf" in font, "Expected TrueType outlines"
+          cmap = font.getBestCmap()
+          for char in "背包醫療包散彈槍手槍門禁卡備用保險絲":
+              glyph_name = cmap.get(ord(char))
+              assert glyph_name, f"Missing glyph: {char}"
+              glyph = font["glyf"][glyph_name]
+              assert glyph.numberOfContours != 0 or glyph.components, f"Blank glyph: {char}"
+          print(f"Static TTF verified: {len(cmap)} Unicode characters, TrueType outlines present")
+          PY
+          test -s quarantine_zone/assets/fonts/NotoSansTC-Regular.ttf
+          test -s quarantine_zone/assets/fonts/OFL.txt
+          ls -lh quarantine_zone/assets/fonts/
+
+      - name: Enable Android texture compression and package Godot project
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("quarantine_zone/project.godot")
+          content = path.read_text(encoding="utf-8")
+          setting = "textures/vram_compression/import_etc2_astc=true"
+          if setting not in content:
+              if "[rendering]" in content:
+                  content = content.replace("[rendering]\n", "[rendering]\n" + setting + "\n", 1)
+              else:
+                  content += "\n[rendering]\n" + setting + "\n"
+          path.write_text(content, encoding="utf-8")
+          assert setting in path.read_text(encoding="utf-8")
+          PY
+          mkdir -p build
+          cd quarantine_zone && zip -qr ../build/QuarantineZone-Godot-Project.zip .
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-34" \
+            "build-tools;34.0.0"
+
+      - name: Set up Godot and export templates
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.3.0
+          use-dotnet: false
+          include-templates: true
+
+      - name: Prepare temporary Android debug signing key
+        run: |
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -v \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Configure Godot Android SDK paths
+        run: |
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.3.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          export/android/force_system_user = false
+          EOF
+          cat "$HOME/.config/godot/editor_settings-4.3.tres"
+
+      - name: Import and validate Godot project
+        working-directory: quarantine_zone
+        run: |
+          godot --version
+          godot --headless --editor --path . --quit
+      - name: Validate imported rigged zombie model
+        working-directory: quarantine_zone
+        run: godot --headless --path . --script res://scripts/zombie_model_inspection_test.gd
+
+
+      - name: Export Android debug APK
+        working-directory: quarantine_zone
+        run: |
+          mkdir -p build
+          godot --headless --verbose --path . --export-debug "Android Debug" build/QuarantineZone-debug.apk
+          test -s build/QuarantineZone-debug.apk
+          file build/QuarantineZone-debug.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: quarantine-zone-android-debug
+          path: quarantine_zone/build/QuarantineZone-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload Godot source project
+        uses: actions/upload-artifact@v4
+        with:
+          name: quarantine-zone-godot-project
+          path: build/QuarantineZone-Godot-Project.zip
+          if-no-files-found: error
+          retention-days: 7
+
+# The web pipeline validates hallway-to-room waypoint progression before publishing Pages.
+  build-and-deploy-web:
+    name: Export and publish browser game
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Rebuild and unpack Godot source
+        run: |
+          cat source_parts/part*.b64 | base64 --decode > quarantine-zone-source.tar.gz
+          echo "c0760e8acb60360ffc75e7b349b526a8f4f5a7d6f7003132880bd8df929241dc  quarantine-zone-source.tar.gz" | sha256sum --check -
+          tar -xzf quarantine-zone-source.tar.gz
+          mkdir -p quarantine_zone/scripts
+          cp game_source/scripts/*.gd quarantine_zone/scripts/
+          test -s quarantine_zone/scripts/pickup.gd
+          test -s quarantine_zone/project.godot
+          test -s quarantine_zone/main.tscn
+          test -s quarantine_zone/scripts/game.gd
+
+      - name: Apply browser-only 3D resolution budget
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("quarantine_zone/project.godot")
+          content = path.read_text(encoding="utf-8")
+          replacements = {
+              "window/size/viewport_width=1280": "window/size/viewport_width=1024",
+              "window/size/viewport_height=720": "window/size/viewport_height=576",
+              "window/size/window_width_override=1280": "window/size/window_width_override=1024",
+              "window/size/window_height_override=720": "window/size/window_height_override=576",
+          }
+          for old, new in replacements.items():
+              if old not in content:
+                  raise SystemExit(f"Expected viewport setting missing: {old}")
+              content = content.replace(old, new, 1)
+          path.write_text(content, encoding="utf-8")
+          assert "window/size/viewport_width=1024" in content
+          assert "window/size/viewport_height=576" in content
+          print("WEB_VIEWPORT_BUDGET_OK: 1024x576")
+          PY
+
+      - name: Download real 3D survivor character
+        run: |
+          mkdir -p quarantine_zone/assets
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://grab3d.com/dl/man-base-character-rigged/man-base-character-rigged.glb" \
+            -o quarantine_zone/assets/player_base.glb
+          test "$(stat -c%s quarantine_zone/assets/player_base.glb)" -gt 1000000
+          test "$(head -c 4 quarantine_zone/assets/player_base.glb)" = "glTF"
+          cat > quarantine_zone/assets/PLAYER_MODEL_LICENSE.txt <<'EOF'
+          Player base mesh: Grab3D, "Man Base Character" rigged GLB.
+          License: CC0 1.0 (public domain dedication); free for personal and commercial use.
+          Source: https://grab3d.com/models/characters/man-base-character/
+          Downloaded from the rigged GLB endpoint during CI:
+          https://grab3d.com/dl/man-base-character-rigged/man-base-character-rigged.glb
+          EOF
+
+      - name: Download real environment asset models
+        run: |
+          mkdir -p quarantine_zone/assets/environment
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://grab3d.com/dl/hospital-gurney/hospital-gurney.glb" \
+            -o quarantine_zone/assets/environment/hospital-gurney.glb
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://grab3d.com/dl/medical-cart/medical-cart.glb" \
+            -o quarantine_zone/assets/environment/medical-cart.glb
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://grab3d.com/dl/medicine-cabinet/medicine-cabinet.glb" \
+            -o quarantine_zone/assets/environment/medicine-cabinet.glb
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://grab3d.com/dl/iv-stand/iv-stand.glb" \
+            -o quarantine_zone/assets/environment/iv-stand.glb
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://3d-api.freegameui.net/files/models/sf-wall-panel-equipment-kit/8da084297e9f/glb.glb?dl=1" \
+            -o quarantine_zone/assets/environment/sf-wall-panel-equipment-kit.glb
+          for asset in quarantine_zone/assets/environment/*.glb; do
+            test "$(head -c 4 "$asset")" = "glTF"
+            test "$(stat -c%s "$asset")" -gt 100000
+          done
+          cat > quarantine_zone/assets/environment/LICENSES.txt <<'EOF'
+          Environment asset sources included in the exported game:
+          - Abandoned Hospital Gurney: Grab3D, CC0 1.0
+            https://grab3d.com/models/furniture/hospital-gurney/
+          - Medical Cart: Grab3D, CC0 1.0
+            https://grab3d.com/models/furniture/medical-cart/
+          - Medicine Cabinet: Grab3D, CC0 1.0
+            https://grab3d.com/models/furniture/medicine-cabinet/
+          - IV Stand: Grab3D, CC0 1.0
+            https://grab3d.com/models/props/iv-stand/
+          - SF Wall Panel Equipment Kit: Free Game 3D Assets, CC0 1.0
+            https://3d.freegameui.net/en/models/sf-wall-panel-equipment-kit
+          All listed models are CC0 1.0 public-domain assets.
+          EOF
+          ls -lh quarantine_zone/assets/environment/
+      - name: Download high-detail rigged zombie model
+        run: |
+          mkdir -p quarantine_zone/assets/enemies
+          curl -fL --retry 3 --retry-delay 2 --max-time 120 \
+            "https://vinish-models.pages.dev/zombies/zombie-walker.glb" \
+            -o quarantine_zone/assets/enemies/zombie-walker.glb
+          test "$(stat -c%s quarantine_zone/assets/enemies/zombie-walker.glb)" -gt 2500000
+          test "$(stat -c%s quarantine_zone/assets/enemies/zombie-walker.glb)" -lt 4500000
+          test "$(head -c 4 quarantine_zone/assets/enemies/zombie-walker.glb)" = "glTF"
+          cat > quarantine_zone/assets/enemies/CREDITS.txt <<'EOF'
+          Zombie Walker model by vinish.dev.
+          License: Creative Commons Attribution 4.0 International (CC BY 4.0).
+          Credit: "Zombie Walker" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0.
+          Source: https://vinish.dev/free-3d-models/zombies
+          The model may be modified; attribution is retained in project credits.
+          EOF
+
+      - name: Prepare CC0 architectural texture directory
+        run: mkdir -p quarantine_zone/assets/architecture
+
+      - name: Restore CC0 architectural texture cache
+        id: architecture_texture_cache
+        uses: actions/cache/restore@v4
+        with:
+          path: quarantine_zone/assets/architecture
+          key: qz-cc0-architecture-textures-v1
+
+      - name: Restore CC0 textures from last successful source snapshot
+        if: steps.architecture_texture_cache.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: 16981141746
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: 49760357898
+          path: /tmp/qz-source-artifact
+
+      - name: Extract and cache CC0 architectural PBR textures
+        if: steps.architecture_texture_cache.outputs.cache-hit != 'true'
+        run: |
+          test -s /tmp/qz-source-artifact/QuarantineZone-Source.zip
+          mkdir -p /tmp/qz-source-snapshot
+          unzip -q -o /tmp/qz-source-artifact/QuarantineZone-Source.zip "assets/architecture/*" -d /tmp/qz-source-snapshot
+          cp -a /tmp/qz-source-snapshot/assets/architecture/. quarantine_zone/assets/architecture/
+          test "$(find quarantine_zone/assets/architecture -name '*.jpg' | wc -l)" -eq 12
+
+      - name: Save CC0 architectural texture cache
+        if: steps.architecture_texture_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: quarantine_zone/assets/architecture
+          key: qz-cc0-architecture-textures-v1
+
+      - name: Verify cached CC0 architectural PBR textures
+        run: |
+          test "$(find quarantine_zone/assets/architecture -name '*.jpg' | wc -l)" -eq 12
+          test -s quarantine_zone/assets/architecture/LICENSES.txt
+          ls -lh quarantine_zone/assets/architecture/
+
       - name: Disable automatic LOD generation for the skinned survivor
         run: |
           cat > quarantine_zone/assets/player_base.glb.import <<'EOF'
