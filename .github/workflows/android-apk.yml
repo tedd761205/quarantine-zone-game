@@ -135,9 +135,9 @@ jobs:
       - name: Extract and cache CC0 architectural PBR textures
         if: steps.architecture_texture_cache.outputs.cache-hit != 'true'
         run: |
-          test -s /tmp/qz-source-artifact/QuarantineZone-Source.zip
+          test -s /tmp/qz-source-artifact/quarantine-zone-source-snapshot/QuarantineZone-Source.zip
           mkdir -p /tmp/qz-source-snapshot
-          unzip -q -o /tmp/qz-source-artifact/QuarantineZone-Source.zip "assets/architecture/*" -d /tmp/qz-source-snapshot
+          unzip -q -o /tmp/qz-source-artifact/quarantine-zone-source-snapshot/QuarantineZone-Source.zip "assets/architecture/*" -d /tmp/qz-source-snapshot
           cp -a /tmp/qz-source-snapshot/assets/architecture/. quarantine_zone/assets/architecture/
           test "$(find quarantine_zone/assets/architecture -name '*.jpg' | wc -l)" -eq 12
 
@@ -442,9 +442,9 @@ jobs:
       - name: Extract and cache CC0 architectural PBR textures
         if: steps.architecture_texture_cache.outputs.cache-hit != 'true'
         run: |
-          test -s /tmp/qz-source-artifact/QuarantineZone-Source.zip
+          test -s /tmp/qz-source-artifact/quarantine-zone-source-snapshot/QuarantineZone-Source.zip
           mkdir -p /tmp/qz-source-snapshot
-          unzip -q -o /tmp/qz-source-artifact/QuarantineZone-Source.zip "assets/architecture/*" -d /tmp/qz-source-snapshot
+          unzip -q -o /tmp/qz-source-artifact/quarantine-zone-source-snapshot/QuarantineZone-Source.zip "assets/architecture/*" -d /tmp/qz-source-snapshot
           cp -a /tmp/qz-source-snapshot/assets/architecture/. quarantine_zone/assets/architecture/
           test "$(find quarantine_zone/assets/architecture -name '*.jpg' | wc -l)" -eq 12
 
