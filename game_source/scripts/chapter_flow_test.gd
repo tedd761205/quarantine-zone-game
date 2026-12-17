@@ -700,7 +700,8 @@ func _run_chapter_flow_test() -> void:
 	if not is_instance_valid(backpack_grid) or backpack_grid.get_child_count() < 5:
 		push_error("TRADITIONAL_CHINESE_FONT_TEST_FAILED: backpack item grid is missing")
 		quit(1)
-		return	for slot_index in range(5):
+		return
+	for slot_index in range(5):
 		var slot := backpack_grid.get_child(slot_index) as Button
 		if not is_instance_valid(slot) or slot.get_theme_font("font") != ui_font_file:
 			push_error("TRADITIONAL_CHINESE_FONT_TEST_FAILED: backpack slot %d is not using the bundled font" % slot_index)
@@ -1399,7 +1400,8 @@ func _run_chapter_flow_test() -> void:
 		for bind_index in range(mesh_skin.get_bind_count()):
 			var bind_name: StringName = mesh_skin.get_bind_name(bind_index)
 			if not bind_name.is_empty():
-				if String(bind_name) == bone_name:					expected_bind_index = bind_index
+				if String(bind_name) == bone_name:
+					expected_bind_index = bind_index
 					break
 			elif mesh_skin.get_bind_bone(bind_index) == skeleton_bone_index:
 				expected_bind_index = bind_index
@@ -2098,7 +2100,8 @@ func _run_chapter_flow_test() -> void:
 		push_error("BOSS_ATTACK_TEST_FAILED: phase two did not select the charge attack")
 		quit(1)
 		return
-	elite_commander.call("_cancel_attack_windup")	elite_commander.set("attack_timer", 0.0)
+	elite_commander.call("_cancel_attack_windup")
+	elite_commander.set("attack_timer", 0.0)
 	elite_commander.call("take_hit", 40, false)
 	if int(elite_commander.get("boss_phase")) != 3:
 		push_error("BOSS_PHASE_TEST_FAILED: 33 percent health threshold did not enter the final phase")
@@ -2797,7 +2800,8 @@ func _run_chapter_flow_test() -> void:
 	var extraction_test_game := packed_scene.instantiate()
 	root.add_child(extraction_test_game)
 	current_scene = extraction_test_game
-	await process_frame	var extraction_test_hud := extraction_test_game.get("hud") as Control
+	await process_frame
+	var extraction_test_hud := extraction_test_game.get("hud") as Control
 	var mission_tracker := extraction_test_hud.get_node_or_null("MissionTracker") as PanelContainer if is_instance_valid(extraction_test_hud) else null
 	var mission_first_step := mission_tracker.find_child("MissionStep0", true, false) as Label if is_instance_valid(mission_tracker) else null
 	if not is_instance_valid(mission_tracker) or not mission_tracker.visible or not is_instance_valid(mission_first_step) or not mission_first_step.text.contains("TRIAGE"):
