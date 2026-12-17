@@ -23,7 +23,7 @@ const AUTOPILOT_WING_DIVIDER_Z := 1.35
 const AUTOPILOT_TARGET_LOS_GRACE := 0.65
 const AUTOPILOT_TARGET_MIN_LOCK := 1.35
 const AUTOPILOT_TRACE_LIMIT := 500
-const GAME_BUILD_ID := "qz-four-chapter-performance-probe-v6"
+const GAME_BUILD_ID := "qz-four-chapter-performance-probe-v7"
 const TELEMETRY_ENDPOINT := "https://br-floral-sky-bi7zhi5x-qztelemetry.compute.c-5.ap-southeast-1.aws.neon.tech/ingest"
 const TELEMETRY_PUBLIC_KEY := "qz-telemetry-public-ingest-v1"
 const TELEMETRY_BATCH_SIZE := 80
@@ -967,9 +967,9 @@ func _telemetry_process(delta: float) -> void:
 	if telemetry_heartbeat_accumulator >= 5.0:
 		telemetry_heartbeat_accumulator = fmod(telemetry_heartbeat_accumulator, 5.0)
 		var runtime_performance := _get_runtime_performance_snapshot()
-		_telemetry_enqueue_event("HEARTBEAT", _telemetry_elapsed_msec(), {
+		var profile_sample := {
 			"build_id": GAME_BUILD_ID,
-			"telemetry_schema_version": 2,
+			"schema": 3,
 			"chapter": chapter_id,
 			"fps": Engine.get_frames_per_second(),
 			"engine_process_ms": runtime_performance["engine_process_ms"],
@@ -979,12 +979,22 @@ func _telemetry_process(delta: float) -> void:
 			"render_primitives": runtime_performance["render_primitives"],
 			"node_count": runtime_performance["node_count"],
 			"script_profile": runtime_performance["script_profile"],
-			"max_frame_gap_ms": telemetry_last_frame_gap_ms,
-			"autopilot": autopilot_enabled,
-			"remaining_infected": remaining_infected,
+			"frame_gap_ms": telemetry_last_frame_gap_ms,
 			"render_scale": get_viewport().scaling_3d_scale if _is_browser_runtime() else 1.0,
 			"visible_details": browser_detail_visible_count if _is_browser_runtime() else -1,
-			"active_point_lights": browser_active_light_count if _is_browser_runtime() else -1
+			"active_point_lights": browser_active_light_count if _is_browser_runtime() else -1,
+			"remaining_infected": remaining_infected,
+			"autopilot": autopilot_enabled
+		}
+		_telemetry_enqueue_event("HEARTBEAT", _telemetry_elapsed_msec(), {
+			"chapter": chapter_id,
+			"fps": Engine.get_frames_per_second(),
+			"frame_gap_ms": telemetry_last_frame_gap_ms
+		})
+		# The telemetry endpoint's legacy HEARTBEAT schema only stores basic
+		# timing fields. Store extended profiling in the retained line field.
+		_telemetry_enqueue_event("PERF_SAMPLE", _telemetry_elapsed_msec(), {
+			"line": JSON.stringify(profile_sample)
 		})
 		telemetry_last_frame_gap_ms = 0.0
 	telemetry_send_accumulator += delta

@@ -37,9 +37,8 @@ func _run_chapter_flow_test() -> void:
 			quit(1)
 			return
 
-	# Exercise the actual heartbeat queue rather than only testing the snapshot
-	# helper. A null HTTPRequest keeps CI fully offline while preserving the
-	# exact payload the production sender serializes.
+	# Exercise the actual production queue. Extended metrics are encoded in the
+	# endpoint's retained generic line field instead of unknown JSON properties.
 	game.set("telemetry_session_id", "ci-runtime-performance-heartbeat")
 	game.set("telemetry_session_start_msec", Time.get_ticks_msec())
 	game.set("telemetry_http_request", null)
@@ -48,33 +47,42 @@ func _run_chapter_flow_test() -> void:
 	game.call("record_runtime_profile_sample", "ci_probe", 1250)
 	game.call("_telemetry_process", 5.0)
 	var heartbeat_found := false
-	var heartbeat_payload: Dictionary = {}
+	var perf_sample_found := false
+	var profile_payload: Dictionary = {}
 	for queued_event in pending_events:
-		if String(queued_event.get("event_type", "")) == "HEARTBEAT":
-			heartbeat_found = true
-			heartbeat_payload = queued_event.get("payload", {})
-			break
-	var script_profile: Dictionary = heartbeat_payload.get("script_profile", {})
+		var event_type := String(queued_event.get("event_type", ""))
+		var event_payload: Dictionary = queued_event.get("payload", {})
+		if event_type == "HEARTBEAT":
+			heartbeat_found = (
+				int(event_payload.get("chapter", 0)) == int(game.get("chapter_id"))
+				and event_payload.has("fps")
+				and event_payload.has("frame_gap_ms")
+			)
+		elif event_type == "PERF_SAMPLE":
+			var parsed: Variant = JSON.parse_string(String(event_payload.get("line", "")))
+			if parsed is Dictionary:
+				profile_payload = parsed
+				perf_sample_found = true
+	var script_profile: Dictionary = profile_payload.get("script_profile", {})
 	var ci_probe: Dictionary = script_profile.get("ci_probe", {})
-	var heartbeat_has_diagnostics := (
-		heartbeat_found
-		and String(heartbeat_payload.get("build_id", "")) == "qz-four-chapter-performance-probe-v6"
-		and int(heartbeat_payload.get("telemetry_schema_version", 0)) == 2
-		and heartbeat_payload.has("engine_process_ms")
-		and heartbeat_payload.has("physics_process_ms")
-		and heartbeat_payload.has("draw_calls")
-		and heartbeat_payload.has("render_objects")
-		and heartbeat_payload.has("render_primitives")
-		and heartbeat_payload.has("node_count")
+	var profile_has_metrics := (
+		String(profile_payload.get("build_id", "")) == "qz-four-chapter-performance-probe-v7"
+		and int(profile_payload.get("schema", 0)) == 3
+		and profile_payload.has("engine_process_ms")
+		and profile_payload.has("physics_process_ms")
+		and profile_payload.has("draw_calls")
+		and profile_payload.has("render_objects")
+		and profile_payload.has("render_primitives")
+		and profile_payload.has("node_count")
 		and float(ci_probe.get("total_ms", 0.0)) == 1.25
 		and int(ci_probe.get("samples", 0)) == 1
 	)
 	game.set("telemetry_enabled", telemetry_was_enabled)
-	if not heartbeat_has_diagnostics:
-		push_error("RUNTIME_PERFORMANCE_TELEMETRY_TEST_FAILED: queued heartbeat omitted its build marker or performance diagnostics")
+	if not heartbeat_found or not perf_sample_found or not profile_has_metrics:
+		push_error("RUNTIME_PERFORMANCE_TELEMETRY_TEST_FAILED: compatible HEARTBEAT or encoded PERF_SAMPLE omitted required metrics")
 		quit(1)
 		return
-	print("RUNTIME_PERFORMANCE_TELEMETRY_TEST_OK: queued heartbeat contains build id, schema version, engine/physics/render metrics and script-level timings")
+	print("RUNTIME_PERFORMANCE_TELEMETRY_TEST_OK: legacy heartbeat fields and encoded PERF_SAMPLE retain all engine/physics/render/script metrics")
 
 	# Reproduce the exact Chapter 1 doorway position from the remote stall report.
 	# The south aisle is outside both bed footprints, and the Web steering planner
