@@ -23,7 +23,7 @@ const AUTOPILOT_WING_DIVIDER_Z := 1.35
 const AUTOPILOT_TARGET_LOS_GRACE := 0.65
 const AUTOPILOT_TARGET_MIN_LOCK := 1.35
 const AUTOPILOT_TRACE_LIMIT := 500
-const GAME_BUILD_ID := "qz-four-chapter-performance-probe-v7"
+const GAME_BUILD_ID := "qz-four-chapter-clarity-profile-v8"
 const TELEMETRY_ENDPOINT := "https://br-floral-sky-bi7zhi5x-qztelemetry.compute.c-5.ap-southeast-1.aws.neon.tech/ingest"
 const TELEMETRY_PUBLIC_KEY := "qz-telemetry-public-ingest-v1"
 const TELEMETRY_BATCH_SIZE := 80
@@ -32,14 +32,14 @@ const BROWSER_DETAIL_REFRESH_INTERVAL := 0.40
 const BROWSER_DETAIL_VISIBLE_RADIUS := 9.5
 const BROWSER_LIGHT_REFRESH_INTERVAL := 0.70
 const BROWSER_MAX_ACTIVE_POINT_LIGHTS := 1
-const BROWSER_3D_RENDER_SCALE := 0.86
-const BROWSER_MIN_3D_RENDER_SCALE := 0.78
-const BROWSER_MAX_3D_RENDER_SCALE := 0.95
+const BROWSER_3D_RENDER_SCALE := 1.0
+const BROWSER_MIN_3D_RENDER_SCALE := 1.0
+const BROWSER_MAX_3D_RENDER_SCALE := 1.0
 const BROWSER_PERFORMANCE_SAMPLE_INTERVAL := 0.75
 const BROWSER_SLOW_FPS_THRESHOLD := 48
 const BROWSER_FAST_FPS_THRESHOLD := 58
-const BROWSER_RENDER_SCALE_STEP_DOWN := 0.04
-const BROWSER_RENDER_SCALE_STEP_UP := 0.02
+const BROWSER_RENDER_SCALE_STEP_DOWN := 0.0
+const BROWSER_RENDER_SCALE_STEP_UP := 0.0
 const BROWSER_FAST_SAMPLES_TO_RECOVER := 8
 const BROWSER_IMPORTED_ENVIRONMENT_MODELS: Array[String] = []
 
@@ -187,43 +187,23 @@ func _apply_browser_render_profile() -> void:
 	_cache_browser_detail_nodes()
 	var active_lights := _update_browser_light_budget(0.0, true)
 	var visible_details := _update_browser_detail_visibility(0.0, true)
-	print("[BROWSER_RENDER_PROFILE] glow=false fog=true adaptive_scale=%.2f..%.2f initial=%.2f imported_props=0 directional_shadows=false point_lights=%d details_visible=%d/%d max_fps=60" % [
-		BROWSER_MIN_3D_RENDER_SCALE, BROWSER_MAX_3D_RENDER_SCALE, BROWSER_3D_RENDER_SCALE,
+	print("[BROWSER_RENDER_PROFILE] glow=false fog=true native_scale=%.2f imported_props=0 directional_shadows=false point_lights=%d details_visible=%d/%d max_fps=60" % [
+		BROWSER_3D_RENDER_SCALE,
 		active_lights, visible_details, get_tree().get_nodes_in_group("environment_detail").size()
 	])
 
 
-func _update_browser_performance_budget(delta: float) -> void:
+func _update_browser_performance_budget(_delta: float) -> void:
 	if not _is_browser_runtime():
 		return
-	browser_performance_sample_timer += delta
-	if browser_performance_sample_timer < BROWSER_PERFORMANCE_SAMPLE_INTERVAL:
-		return
-	browser_performance_sample_timer = 0.0
-	var fps := Engine.get_frames_per_second()
-	if fps <= 0:
-		return
+	# Keep the 3D image at native resolution. Reducing the viewport to 0.78x
+	# softened the whole scene but did not remove the main-thread frame stalls.
 	var viewport := get_viewport()
-	var current_scale := viewport.scaling_3d_scale
-	var next_scale := current_scale
-	if fps < BROWSER_SLOW_FPS_THRESHOLD:
-		browser_slow_fps_samples += 1
-		browser_fast_fps_samples = 0
-		if browser_slow_fps_samples >= 1:
-			next_scale = maxf(BROWSER_MIN_3D_RENDER_SCALE, current_scale - BROWSER_RENDER_SCALE_STEP_DOWN)
-			browser_slow_fps_samples = 0
-	elif fps >= BROWSER_FAST_FPS_THRESHOLD:
-		browser_fast_fps_samples += 1
-		browser_slow_fps_samples = 0
-		if browser_fast_fps_samples >= BROWSER_FAST_SAMPLES_TO_RECOVER:
-			next_scale = minf(BROWSER_MAX_3D_RENDER_SCALE, current_scale + BROWSER_RENDER_SCALE_STEP_UP)
-			browser_fast_fps_samples = 0
-	else:
-		browser_slow_fps_samples = 0
-		browser_fast_fps_samples = 0
-	if not is_equal_approx(next_scale, current_scale):
-		viewport.scaling_3d_scale = next_scale
-		print("[BROWSER_PERFORMANCE_BUDGET] fps=%d render_scale=%.2f" % [fps, next_scale])
+	if not is_equal_approx(viewport.scaling_3d_scale, BROWSER_3D_RENDER_SCALE):
+		viewport.scaling_3d_scale = BROWSER_3D_RENDER_SCALE
+		print("[BROWSER_RENDER_CLARITY] restored_native_3d_scale=%.2f fps=%d" % [
+			BROWSER_3D_RENDER_SCALE, Engine.get_frames_per_second()
+		])
 
 
 func _update_browser_light_budget(_delta: float, _force: bool = false) -> int:
@@ -329,6 +309,7 @@ func _ready() -> void:
 		_start_autopilot_runtime()
 
 func _process(_delta: float) -> void:
+	var game_process_started_usec := Time.get_ticks_usec() if telemetry_enabled else 0
 	# A real Godot frame pulse is sent separately from the browser's own timer.
 	# The Worker can therefore tell a stopped game loop from a responsive browser.
 	if telemetry_enabled and OS.has_feature("web"):
@@ -341,22 +322,32 @@ func _process(_delta: float) -> void:
 			JavaScriptBridge.eval(game_tick_script, true)
 	_telemetry_process(_delta)
 	if game_paused:
+		_record_runtime_profile_segment("game_process", game_process_started_usec)
 		return
+	var camera_update_started_usec := Time.get_ticks_usec() if telemetry_enabled else 0
 	_normalize_camera_yaw()
 	_update_cinematic_camera(_delta)
+	_record_runtime_profile_segment("camera_process", camera_update_started_usec)
 
 	if _is_browser_runtime():
+		var browser_budget_started_usec := Time.get_ticks_usec() if telemetry_enabled else 0
 		_update_browser_detail_visibility(_delta)
 		_update_browser_performance_budget(_delta)
 		browser_light_budget_timer += _delta
 		if browser_light_budget_timer >= BROWSER_LIGHT_REFRESH_INTERVAL:
 			browser_light_budget_timer = 0.0
 			_update_browser_light_budget(_delta)
+		_record_runtime_profile_segment("browser_scene_budget", browser_budget_started_usec)
+	var autopilot_started_usec := Time.get_ticks_usec() if telemetry_enabled else 0
 	_update_autopilot(_delta)
+	_record_runtime_profile_segment("autopilot_process", autopilot_started_usec)
 	autopilot_navigation_hint_accumulator += _delta
 	if autopilot_navigation_hint_accumulator >= 0.10:
 		autopilot_navigation_hint_accumulator = 0.0
+		var navigation_hint_started_usec := Time.get_ticks_usec() if telemetry_enabled else 0
 		_update_navigation_hint()
+		_record_runtime_profile_segment("navigation_hint", navigation_hint_started_usec)
+	var interaction_scan_started_usec := Time.get_ticks_usec() if telemetry_enabled else 0
 	var next_prompt := ""
 	var nearest_index := _nearest_interaction_index(3.1)
 	if nearest_index >= 0:
@@ -365,12 +356,15 @@ func _process(_delta: float) -> void:
 		last_interaction_prompt = next_prompt
 		if is_instance_valid(hud):
 			hud.call("set_interaction_prompt", next_prompt)
+	_record_runtime_profile_segment("interaction_scan", interaction_scan_started_usec)
 
 	# Do not rely only on Area3D.body_entered: the player may already be standing
 	# in the extraction zone when the final objective is completed.
 	if not game_finished and generator_active and remaining_infected <= 0 and _player_inside_extraction_zone():
 		_finish_game(true, true)
+		_record_runtime_profile_segment("game_process", game_process_started_usec)
 		return
+	_record_runtime_profile_segment("game_process", game_process_started_usec)
 
 func _input(event: InputEvent) -> void:
 	# Keyboard shortcuts are handled during _input. World mouse clicks are
@@ -911,6 +905,11 @@ func _telemetry_enqueue_event(event_type: String, elapsed_ms: int, payload: Dict
 		"client_elapsed_ms": maxi(0, elapsed_ms),
 		"payload": safe_payload
 	})
+
+
+func _record_runtime_profile_segment(metric_name: String, started_usec: int) -> void:
+	if telemetry_enabled and started_usec > 0:
+		record_runtime_profile_sample(metric_name, Time.get_ticks_usec() - started_usec)
 
 
 func record_runtime_profile_sample(metric_name: String, elapsed_usec: int) -> void:
