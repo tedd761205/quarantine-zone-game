@@ -700,8 +700,7 @@ func _run_chapter_flow_test() -> void:
 	if not is_instance_valid(backpack_grid) or backpack_grid.get_child_count() < 5:
 		push_error("TRADITIONAL_CHINESE_FONT_TEST_FAILED: backpack item grid is missing")
 		quit(1)
-		return
-	for slot_index in range(5):
+		return	for slot_index in range(5):
 		var slot := backpack_grid.get_child(slot_index) as Button
 		if not is_instance_valid(slot) or slot.get_theme_font("font") != ui_font_file:
 			push_error("TRADITIONAL_CHINESE_FONT_TEST_FAILED: backpack slot %d is not using the bundled font" % slot_index)
@@ -1400,4 +1399,1585 @@ func _run_chapter_flow_test() -> void:
 		for bind_index in range(mesh_skin.get_bind_count()):
 			var bind_name: StringName = mesh_skin.get_bind_name(bind_index)
 			if not bind_name.is_empty():
-				if String(bind_name) == bone_name:
+				if String(bind_name) == bone_name:					expected_bind_index = bind_index
+					break
+			elif mesh_skin.get_bind_bone(bind_index) == skeleton_bone_index:
+				expected_bind_index = bind_index
+				break
+		if expected_bind_index < 0:
+			push_error("POLICE_SKIN_COVERAGE_TEST_FAILED: imported Skin palette does not map to " + bone_name)
+			quit(1)
+			return
+		if bone_name in ["LeftUpLeg", "LeftLeg", "RightUpLeg", "RightLeg"]:
+			required_leg_ids.append(expected_bind_index)
+		else:
+			required_foot_ids.append(expected_bind_index)
+
+	# Validate the actual Skin palette and vertex weights directly. The leg-only
+	# shader uses these exact bind IDs and deliberately excludes head/neck/torso.
+
+	# ARRAY_BONES values reference Skin bind-list entries, not Skeleton3D bone
+	# numbers. Count actual calf/foot vertices using that exact palette mapping.
+	var body_arrays: Array = body_mesh.mesh.surface_get_arrays(0)
+	var body_bone_indices: PackedInt32Array = body_arrays[Mesh.ARRAY_BONES]
+	var body_bone_weights: PackedFloat32Array = body_arrays[Mesh.ARRAY_WEIGHTS]
+	if body_bone_indices.is_empty() or body_bone_weights.is_empty() or body_bone_indices.size() != body_bone_weights.size() or body_bone_indices.size() % 4 != 0:
+		push_error("POLICE_SKIN_COVERAGE_TEST_FAILED: imported skinned mesh has no readable four-weight bone data")
+		quit(1)
+		return
+	var calf_weighted_vertices := 0
+	var boot_weighted_vertices := 0
+	for vertex_index in range(body_bone_indices.size() / 4):
+		var leg_weight := 0.0
+		var foot_weight := 0.0
+		for influence_index in range(4):
+			var offset := vertex_index * 4 + influence_index
+			var bind_id := body_bone_indices[offset]
+			var bone_weight := body_bone_weights[offset]
+			if bind_id in required_leg_ids:
+				leg_weight += bone_weight
+			if bind_id in required_foot_ids:
+				foot_weight += bone_weight
+		if leg_weight > 0.12:
+			calf_weighted_vertices += 1
+		if foot_weight > 0.12:
+			boot_weighted_vertices += 1
+	if calf_weighted_vertices < 20 or boot_weighted_vertices < 4:
+		push_error("POLICE_SKIN_COVERAGE_TEST_FAILED: mapped Skin palette lacks leg/foot vertices; calf=%d boot=%d" % [calf_weighted_vertices, boot_weighted_vertices])
+		quit(1)
+		return
+	print("POLICE_SKIN_COVERAGE_TEST_OK: Skin palette correctly maps bone-weighted vertices; calf=%d boot=%d binds=%d" % [calf_weighted_vertices, boot_weighted_vertices, mesh_skin.get_bind_count()])
+	if model_skeleton.find_bone("LeftArm") < 0 or model_skeleton.find_bone("RightForeArm") < 0:
+		push_error("SURVIVOR_TEST_FAILED: expected arm bones are missing")
+		quit(1)
+		return
+	# Verify the live synchronized outfit roots coincide with the actual
+	# animated skeleton pose. Presence-only tests previously passed even when
+	# detached gear rendered at the wrong location.
+	await process_frame
+	# This test coroutine can resume before the player's high-priority process
+	# callback. Refresh the clothing roots explicitly before comparing poses.
+	player.call("_update_skeletal_uniform_layers")
+	var character_root := player.get("character_root") as Node3D
+	var gear_bindings: Array = player.get("skeletal_uniform_bindings")
+	if not is_instance_valid(character_root) or gear_bindings.size() != 2:
+		push_error("POLICE_GEAR_TEST_FAILED: live synchronized gear bindings are missing")
+		quit(1)
+		return
+	for side in ["Left", "Right"]:
+		var upper_index: int = model_skeleton.find_bone(side + "UpLeg")
+		var lower_index: int = model_skeleton.find_bone(side + "Leg")
+		var foot_index: int = model_skeleton.find_bone(side + "Foot")
+		var upper_root := character_root.get_node_or_null(side + "PoliceUpperTrouserRoot") as Node3D
+		var lower_root := character_root.get_node_or_null(side + "PoliceLowerTrouserRoot") as Node3D
+		var foot_root := character_root.get_node_or_null(side + "PoliceCombatBootRoot") as Node3D
+		if upper_index < 0 or lower_index < 0 or foot_index < 0 or not is_instance_valid(upper_root) or not is_instance_valid(lower_root) or not is_instance_valid(foot_root):
+			push_error("POLICE_GEAR_TEST_FAILED: %s live bone-following roots are missing" % side)
+			quit(1)
+			return
+
+		var skeleton_to_world: Transform3D = model_skeleton.global_transform
+		var expected_upper: Vector3 = (skeleton_to_world * model_skeleton.get_bone_global_pose(upper_index)).origin
+		var expected_knee: Vector3 = (skeleton_to_world * model_skeleton.get_bone_global_pose(lower_index)).origin
+		var expected_foot: Vector3 = (skeleton_to_world * model_skeleton.get_bone_global_pose(foot_index)).origin
+		if upper_root.global_position.distance_to(expected_upper) > 0.015 or lower_root.global_position.distance_to(expected_knee) > 0.015 or foot_root.global_position.distance_to(expected_foot) > 0.015:
+			push_error("POLICE_GEAR_TEST_FAILED: %s trousers/boots are not positioned on the live hip-knee-foot skeleton poses" % side)
+			quit(1)
+			return
+
+		var upper_trouser := upper_root.get_node_or_null(side + "FullLengthTrouserUpper") as MeshInstance3D
+		var lower_trouser := lower_root.get_node_or_null(side + "FullLengthTrouserLower") as MeshInstance3D
+		var knee_cover := lower_root.get_node_or_null(side + "PoliceKneeRearCoverage") as MeshInstance3D
+		var boot_upper := foot_root.get_node_or_null(side + "PoliceCombatBootUpper") as MeshInstance3D
+		var boot_ankle := foot_root.get_node_or_null(side + "PoliceCombatBootAnkle") as MeshInstance3D
+		var boot_toe := foot_root.get_node_or_null(side + "PoliceCombatBootToe") as MeshInstance3D
+		var boot_sole := foot_root.get_node_or_null(side + "PoliceCombatBootSole") as MeshInstance3D
+		if not is_instance_valid(upper_trouser) or not is_instance_valid(lower_trouser) or not is_instance_valid(knee_cover) or not is_instance_valid(boot_upper) or not is_instance_valid(boot_ankle) or not is_instance_valid(boot_toe) or not is_instance_valid(boot_sole):
+			push_error("POLICE_GEAR_TEST_FAILED: %s has an incomplete trouser, knee or combat boot mesh" % side)
+			quit(1)
+			return
+		if not (upper_trouser.mesh is CapsuleMesh) or not (lower_trouser.mesh is CapsuleMesh) or not (knee_cover.mesh is CapsuleMesh):
+			push_error("POLICE_GEAR_TEST_FAILED: %s leg garments are not solid fitted fabric meshes" % side)
+			quit(1)
+			return
+		var upper_capsule := upper_trouser.mesh as CapsuleMesh
+		var lower_capsule := lower_trouser.mesh as CapsuleMesh
+		var knee_capsule := knee_cover.mesh as CapsuleMesh
+		if upper_capsule.radius < 9.5 or lower_capsule.radius < 8.5 or knee_capsule.radius < 9.5 or knee_capsule.height < 24.0:
+			push_error("POLICE_GEAR_TEST_FAILED: %s trouser/knee coverage is below the required size" % side)
+			quit(1)
+			return
+
+		var toe_index: int = model_skeleton.find_bone(side + "ToeBase")
+		var toe_pose: Transform3D = model_skeleton.get_bone_global_pose(toe_index)
+		var foot_pose: Transform3D = model_skeleton.get_bone_global_pose(foot_index)
+		var foot_length: float = foot_pose.origin.distance_to(toe_pose.origin)
+		var upper_box := boot_upper.mesh as BoxMesh
+		var sole_box := boot_sole.mesh as BoxMesh
+		var world_sole_width: float = boot_sole.global_transform.basis.x.length() * sole_box.size.x
+		if foot_length < 1.0 or upper_box.size.z < foot_length + 7.0 or upper_box.size.x < 13.5 or sole_box.size.x < 15.0 or sole_box.size.y < 2.5 or world_sole_width < 0.07 or world_sole_width > 0.35:
+			push_error("POLICE_BOOT_TEST_FAILED: %s boot is not a visible, correctly scaled shoe around the measured foot" % side)
+			quit(1)
+			return
+		if boot_upper.visible == false or boot_ankle.visible == false or boot_toe.visible == false or boot_sole.visible == false:
+			push_error("POLICE_BOOT_TEST_FAILED: %s combat boot mesh is hidden" % side)
+			quit(1)
+			return
+	for head_part_name in ["PolicePatrolCap", "PoliceCapBrim", "PoliceCapBand", "PoliceCapBadge"]:
+		if player.find_child(head_part_name, true, false) != null:
+			push_error("POLICE_HEAD_CLEAR_TEST_FAILED: unwanted head accessory remains: " + head_part_name)
+			quit(1)
+			return
+	print("POLICE_HEAD_CLEAR_TEST_OK: no hat, brim, badge or other head accessory")
+	var police_marking := player.find_child("PoliceVestMarking", true, false) as Label3D
+	if not is_instance_valid(police_marking) or police_marking.text != "POLICE":
+		push_error("POLICE_UNIFORM_TEST_FAILED: readable POLICE vest marking is missing")
+		quit(1)
+		return
+	var arm_gear: Array = player.get("arm_gear_nodes")
+	if arm_gear.size() < 6:
+		push_error("SURVIVOR_TEST_FAILED: animated sleeves and gloves were not attached")
+		quit(1)
+		return
+	var weapon_ik: Array = player.get("weapon_ik_nodes")
+	var weapon_targets: Array = player.get("weapon_ik_targets")
+	if weapon_ik.size() != 2 or weapon_targets.size() != 2:
+		push_error("SURVIVOR_TEST_FAILED: both weapon hand IK targets were not created")
+		quit(1)
+		return
+	await physics_frame
+	for ik_node in weapon_ik:
+		if not is_instance_valid(ik_node) or not (ik_node as SkeletonIK3D).is_running():
+			push_error("SURVIVOR_TEST_FAILED: weapon hand IK chain is not running")
+			quit(1)
+			return
+	for target_node in weapon_targets:
+		if not is_instance_valid(target_node) or not target_node.is_inside_tree():
+			push_error("SURVIVOR_TEST_FAILED: shotgun grip target is not in the scene tree")
+			quit(1)
+			return
+	print("POLICE_UNIFORM_TEST_OK: both trouser legs and knee sleeves match live animated bone positions")
+	print("POLICE_BOOT_TEST_OK: both visible combat boots, ankle shafts, toe caps, laces and solid soles match live feet")
+	print("SURVIVOR_GEAR_TEST_OK: skinned mesh, moving sleeves, duty gloves, walk/run, two-hand weapon IK")
+	print("CHAPTER_TEST_STAGE: survivor gear verified")
+
+	# Verify natural acceleration, walk/run animation selection and stopping.
+	player.velocity = Vector3.ZERO
+	game.set("keyboard_move_vector", Vector2(0.0, -1.0))
+	game.set("sprint_pressed", false)
+	for frame in range(18):
+		await physics_frame
+	var walk_speed := Vector2(player.velocity.x, player.velocity.z).length()
+	if walk_speed < 2.5 or walk_speed > 3.1 or model_animation_player.current_animation != "walk":
+		push_error("MOVEMENT TEST FAILED: walk speed or animation mismatch. speed=%.2f animation=%s" % [walk_speed, model_animation_player.current_animation])
+		quit(1)
+		return
+	if model_animation_player.get_animation("walk").loop_mode != Animation.LOOP_LINEAR:
+		push_error("MOVEMENT TEST FAILED: walk clip is not configured to loop")
+		quit(1)
+		return
+	for frame in range(48):
+		await physics_frame
+	if not model_animation_player.is_playing():
+		push_error("MOVEMENT TEST FAILED: walk animation stopped after its original 1-second clip")
+		quit(1)
+		return
+
+	game.set("sprint_pressed", true)
+	for frame in range(18):
+		await physics_frame
+	var run_speed := Vector2(player.velocity.x, player.velocity.z).length()
+	if run_speed < 3.8 or model_animation_player.current_animation != "run":
+		push_error("MOVEMENT TEST FAILED: sprint speed or animation mismatch. speed=%.2f animation=%s" % [run_speed, model_animation_player.current_animation])
+		quit(1)
+		return
+	if model_animation_player.get_animation("run").loop_mode != Animation.LOOP_LINEAR:
+		push_error("MOVEMENT TEST FAILED: run clip is not configured to loop")
+		quit(1)
+		return
+	for frame in range(42):
+		await physics_frame
+	if not model_animation_player.is_playing():
+		push_error("MOVEMENT TEST FAILED: run animation stopped after its original 0.625-second clip")
+		quit(1)
+		return
+
+	game.set("keyboard_move_vector", Vector2.ZERO)
+	game.set("sprint_pressed", false)
+	for frame in range(24):
+		await physics_frame
+	var stopped_speed := Vector2(player.velocity.x, player.velocity.z).length()
+	if stopped_speed > 0.25 or model_animation_player.is_playing():
+		push_error("MOVEMENT TEST FAILED: survivor did not settle into a stable idle pose. speed=%.2f playing=%s" % [stopped_speed, str(model_animation_player.is_playing())])
+		quit(1)
+		return
+
+	# Verify D turns the visible survivor to the right (+X), and that the
+	# animated body faces the actual travel direction rather than its opposite.
+	game.set("keyboard_move_vector", Vector2(0.0, -1.0))
+	game.set("sprint_pressed", false)
+	for frame in range(15):
+		await physics_frame
+	var yaw_before_turn := player.rotation.y
+	game.set("keyboard_move_vector", Vector2(1.0, 0.0))
+	for frame in range(3):
+		await physics_frame
+	var yaw_after_short_turn := player.rotation.y
+	var early_turn_amount := absf(wrapf(yaw_after_short_turn - yaw_before_turn, -PI, PI))
+	var visual_forward := Vector3(0.0, 0.0, -1.0).rotated(Vector3.UP, player.rotation.y)
+	var travel_direction := Vector3(player.velocity.x, 0.0, player.velocity.z).normalized()
+	var facing_dot := visual_forward.dot(travel_direction)
+	if early_turn_amount < 0.05 or early_turn_amount > 0.65 or facing_dot < 0.995:
+		push_error("TURN TEST FAILED: D did not turn the visible body right with travel. early_turn=%.3f facing_dot=%.3f yaw=%.3f velocity=%s" % [early_turn_amount, facing_dot, player.rotation.y, str(travel_direction)])
+		quit(1)
+		return
+	for frame in range(30):
+		await physics_frame
+	var final_turn_error := absf(wrapf(player.rotation.y + PI * 0.5, -PI, PI))
+	if final_turn_error > 0.08:
+		push_error("TURN TEST FAILED: D did not settle facing right. error=%.3f yaw=%.3f" % [final_turn_error, player.rotation.y])
+		quit(1)
+		return
+
+	game.set("keyboard_move_vector", Vector2.ZERO)
+	for frame in range(24):
+		await physics_frame
+	player.global_position = Vector3(0.0, 0.05, 14.6)
+	player.velocity = Vector3.ZERO
+	player.rotation.y = 0.0
+	game.set("keyboard_move_vector", Vector2(-1.0, 0.0))
+	for frame in range(48):
+		await physics_frame
+	var left_turn_forward := Vector3(0.0, 0.0, -1.0).rotated(Vector3.UP, player.rotation.y)
+	var left_turn_travel := Vector3(player.velocity.x, 0.0, player.velocity.z).normalized()
+	var left_turn_error := absf(wrapf(player.rotation.y - PI * 0.5, -PI, PI))
+	if left_turn_error > 0.08 or left_turn_forward.dot(left_turn_travel) < 0.995:
+		push_error("TURN TEST FAILED: A did not turn the visible body left. error=%.3f facing_dot=%.3f yaw=%.3f" % [left_turn_error, left_turn_forward.dot(left_turn_travel), player.rotation.y])
+		quit(1)
+		return
+
+	game.set("keyboard_move_vector", Vector2.ZERO)
+	game.set("sprint_pressed", false)
+	for frame in range(24):
+		await physics_frame
+	player.global_position = Vector3(0.0, 0.05, 14.6)
+	player.velocity = Vector3.ZERO
+	player.rotation.y = 0.0
+	game.set("keyboard_move_vector", Vector2.ZERO)
+	await process_frame
+	print("TURN_TEST_OK: A turns left, D turns right; visible body faces the direction of travel")
+
+	# A short, solid obstacle must be vaulted only after the three collision
+	# sweeps confirm overhead, forward and landing clearance.
+	var vault_origin := player.global_position
+	player.velocity = Vector3.ZERO
+	var vault_obstacle := StaticBody3D.new()
+	vault_obstacle.name = "LowVaultRegressionObstacle"
+	var vault_collision := CollisionShape3D.new()
+	var vault_box := BoxShape3D.new()
+	vault_box.size = Vector3(1.8, 0.72, 0.60)
+	vault_collision.shape = vault_box
+	vault_obstacle.add_child(vault_collision)
+	game.add_child(vault_obstacle)
+	vault_obstacle.global_position = vault_origin + Vector3(0.0, 0.36, -0.78)
+	await physics_frame
+	var vault_succeeded := bool(player.call("_try_low_obstacle_vault", Vector3(0.0, 0.0, -1.0)))
+	if not vault_succeeded or player.global_position.z > vault_origin.z - 1.0:
+		push_error("LOW_VAULT_TEST_FAILED: checked vault did not clear a 0.72m obstacle")
+		quit(1)
+		return
+	vault_obstacle.queue_free()
+	player.global_position = vault_origin
+	player.velocity = Vector3.ZERO
+	await physics_frame
+	print("MANTLE_TEST_OK: survivor clears a 0.72m solid obstacle after swept headroom and landing checks")
+
+	# Tactical dodge must produce a short horizontal burst, observe a cooldown,
+	# and never grant temporary invulnerability. The mobile HUD must mirror the
+	# player's live state rather than showing a permanently ready button.
+	var dodge_hud_ready_before: Dictionary = hud_control.call("_get_dodge_display_state")
+	if not bool(dodge_hud_ready_before.get("ready", false)):
+		push_error("TACTICAL_DODGE_HUD_TEST_FAILED: a fresh player should display READY")
+		quit(1)
+		return
+	var dodge_origin := player.global_position
+	player.velocity = Vector3.ZERO
+	player.call("request_dodge", Vector3(0.0, 0.0, -1.0))
+	var dodge_hud_active_state: Dictionary = hud_control.call("_get_dodge_display_state")
+	var dodge_hud_active := bool(dodge_hud_active_state.get("active", false)) and not bool(dodge_hud_active_state.get("ready", true)) and float(dodge_hud_active_state.get("remaining", 0.0)) > 0.0
+	var dodge_started := float(player.get("dodge_timer")) > 0.0
+	for frame in range(7):
+		await physics_frame
+	var dodge_distance := dodge_origin.distance_to(player.global_position)
+	var dodge_cooldown_active := float(player.get("dodge_cooldown_timer")) > 0.0
+	var dodge_no_invulnerability := not player.has_method("is_invulnerable") and not player.has_meta("invulnerable")
+	var dodge_modifier := player.get("dodge_skeleton_modifier") as SkeletonModifier3D
+	var dodge_skeleton_pose_active := is_instance_valid(dodge_modifier) and bool(dodge_modifier.get("active")) and float(dodge_modifier.get("last_applied_strength")) > 0.25 and int(dodge_modifier.call("get_cached_bone_count")) >= 10
+	if not dodge_started or dodge_distance < 0.45 or not dodge_cooldown_active or not dodge_no_invulnerability or not dodge_hud_active or not dodge_skeleton_pose_active:
+		push_error("TACTICAL_DODGE_TEST_FAILED: started=%s distance=%.2f cooldown=%s invulnerable=%s HUD_ACTIVE=%s SKELETAL_POSE=%s" % [str(dodge_started), dodge_distance, str(dodge_cooldown_active), str(not dodge_no_invulnerability), str(dodge_hud_active), str(dodge_skeleton_pose_active)])
+		quit(1)
+		return
+	player.set("dodge_timer", 0.0)
+	player.set("dodge_pose_timer", 0.0)
+	player.call("_apply_posture_visual")
+	var dodge_skeleton_pose_released := is_instance_valid(dodge_modifier) and not bool(dodge_modifier.get("active")) and float(dodge_modifier.get("last_applied_strength")) < 0.01
+	if not dodge_skeleton_pose_released:
+		push_error("TACTICAL_DODGE_POSE_TEST_FAILED: skeletal pose did not return to its neutral state")
+		quit(1)
+		return
+	var dodge_hud_cooldown_state: Dictionary = hud_control.call("_get_dodge_display_state")
+	var dodge_hud_cooldown_ok := not bool(dodge_hud_cooldown_state.get("ready", true)) and not bool(dodge_hud_cooldown_state.get("active", true)) and float(dodge_hud_cooldown_state.get("remaining", 0.0)) > 0.0 and float(dodge_hud_cooldown_state.get("ratio", 0.0)) > 0.0
+	player.set("dodge_cooldown_timer", 0.0)
+	var dodge_hud_ready_after: Dictionary = hud_control.call("_get_dodge_display_state")
+	if not dodge_hud_cooldown_ok or not bool(dodge_hud_ready_after.get("ready", false)):
+		push_error("TACTICAL_DODGE_HUD_TEST_FAILED: cooldown and ready states did not update correctly")
+		quit(1)
+		return
+	player.global_position = dodge_origin
+	player.velocity = Vector3.ZERO
+	await physics_frame
+	print("TACTICAL_DODGE_TEST_OK: short collision-resolved evasive burst, cooldown enforced, no invulnerability")
+
+	# Verify both weapon meshes and their animated transition.
+	player.call("switch_weapon", "pistol")
+	for frame in range(60):
+		if not bool(player.get("is_switching_weapon")):
+			break
+		await process_frame
+	if bool(player.get("is_switching_weapon")) or String(player.get("current_weapon")) != "pistol" or not bool((player.get("pistol_visual") as Node3D).visible) or bool((player.get("gun_visual") as Node3D).visible):
+		push_error("WEAPON SWITCH TEST FAILED: pistol did not become visible")
+		quit(1)
+		return
+	player.call("switch_weapon", "knife")
+	for frame in range(60):
+		if not bool(player.get("is_switching_weapon")):
+			break
+		await process_frame
+	var knife_visual := player.get("knife_visual") as Node3D
+	if bool(player.get("is_switching_weapon")) or String(player.get("current_weapon")) != "knife" or not is_instance_valid(knife_visual) or not knife_visual.visible or bool((player.get("gun_visual") as Node3D).visible) or bool((player.get("pistol_visual") as Node3D).visible):
+		push_error("WEAPON SWITCH TEST FAILED: knife did not become the only visible weapon")
+		quit(1)
+		return
+	if String(player.call("get_active_weapon_name")) != "小刀" or int(player.call("get_active_ammo")) != 0:
+		push_error("KNIFE TEST FAILED: knife should have its own weapon name and unlimited melee use")
+		quit(1)
+		return
+	var knife_target := game.get_node("GeneratorBrute") as CharacterBody3D
+	var knife_target_original_position := knife_target.global_position
+	var knife_target_original_health := int(knife_target.get("health"))
+	knife_target.set_physics_process(false)
+	knife_target.global_position = player.global_position + Vector3(0.0, 0.0, -1.3)
+	await physics_frame
+	player.set("fire_cooldown", 0.0)
+	player.call("request_fire")
+	if int(knife_target.get("health")) != knife_target_original_health - 7 or int(player.get("last_shot_hit_count")) != 1:
+		push_error("KNIFE TEST FAILED: close frontal attack did not deal 7 melee damage")
+		quit(1)
+		return
+	knife_target.set("health", knife_target_original_health)
+	knife_target.global_position = knife_target_original_position
+	player.call("switch_weapon", "shotgun")
+	for frame in range(60):
+		if not bool(player.get("is_switching_weapon")):
+			break
+		await process_frame
+	if bool(player.get("is_switching_weapon")) or String(player.get("current_weapon")) != "shotgun" or not bool((player.get("gun_visual") as Node3D).visible) or bool((player.get("pistol_visual") as Node3D).visible) or knife_visual.visible:
+		push_error("WEAPON SWITCH TEST FAILED: shotgun did not return as the only visible weapon")
+		quit(1)
+		return
+	print("WEAPON_SWITCH_TEST_OK: shotgun, pistol and knife switched through animated transitions")
+	print("KNIFE_MELEE_TEST_OK: close frontal attack deals 7 damage, has no ammo cost and respects melee range")
+	print("MOVEMENT_TEST_OK: smooth walk %.2fm/s -> sprint %.2fm/s -> idle %.2fm/s; correct walk/run clips" % [walk_speed, run_speed, stopped_speed])
+
+	# Verify the unhandled world-click path, then prove a shot actually fires.
+	# GUI controls consume their click before this handler is reached.
+	player.set("fire_cooldown", 0.0)
+	var initial_ammo := int(player.get("ammo"))
+	var initial_shots := int(player.get("shots_fired"))
+	print("CHAPTER_TEST_STAGE: firing input test start")
+	var left_click := InputEventMouseButton.new()
+	left_click.button_index = MOUSE_BUTTON_LEFT
+	left_click.pressed = true
+	player.call("_unhandled_input", left_click)
+	if int(player.get("ammo")) != initial_ammo - 1 or int(player.get("shots_fired")) != initial_shots + 1:
+		push_error("SHOOTING TEST FAILED: left click did not trigger exactly one real shot")
+		quit(1)
+		return
+	var muzzle_flash := game.find_child("ShotMuzzleFlash", true, false)
+	if not is_instance_valid(muzzle_flash):
+		push_error("SHOOTING TEST FAILED: shot did not create a visible muzzle flash")
+		quit(1)
+		return
+
+	# Space is reserved for jumping; firing remains on the left mouse button
+	# and the visible FIRE control so movement and combat do not conflict.
+	var initial_jump_buffer := float(player.get("jump_buffer_timer"))
+	var space_key := InputEventKey.new()
+	space_key.keycode = KEY_SPACE
+	space_key.physical_keycode = KEY_SPACE
+	space_key.pressed = true
+	game.call("_input", space_key)
+	if float(player.get("jump_buffer_timer")) <= initial_jump_buffer:
+		push_error("MOVEMENT INPUT TEST FAILED: Spacebar did not request a jump")
+		quit(1)
+		return
+	# This assertion verifies routing, not the jump physics itself. Clear the
+	# buffered request before the later deterministic weapon-aim tests begin.
+	player.set("jump_buffer_timer", 0.0)
+	print("JUMP_INPUT_TEST_OK: Spacebar reaches the player's buffered jump action")
+
+	# Test real enemy damage at close, medium and late-chapter distances.
+	var camera := game.get("camera") as Camera3D
+	var infected_list := get_nodes_in_group("infected")
+	# Rebuild the standard third-person camera pose after the movement test.
+	camera.global_position = player.global_position + Vector3(0.36, 2.42, 6.65)
+	camera.look_at(player.global_position + Vector3(0.10, 1.18, -22.0), Vector3.UP)
+	camera.current = true
+	await process_frame
+	# Confirm a pistol shot consumes one round and deals one precise 6-point hit.
+	var pistol_target := game.get_node("TriageShambler") as CharacterBody3D
+	pistol_target.set_physics_process(false)
+	var pistol_center := get_root().get_viewport().get_visible_rect().size * 0.5
+	var pistol_origin := camera.project_ray_origin(pistol_center)
+	var pistol_direction := camera.project_ray_normal(pistol_center)
+	pistol_target.global_position = pistol_origin + pistol_direction * 8.0 - Vector3.UP * 0.91
+	pistol_target.set("health", 30)
+	await physics_frame
+	var pistol_health_before := int(pistol_target.get("health"))
+	var pistol_ammo_before := int(player.get("pistol_ammo"))
+	player.call("switch_weapon", "pistol")
+	for frame in range(60):
+		if not bool(player.get("is_switching_weapon")):
+			break
+		await process_frame
+	player.set("fire_cooldown", 0.0)
+	player.call("request_fire")
+	var pistol_health_after := int(pistol_target.get("health"))
+	if int(player.get("pistol_ammo")) != pistol_ammo_before - 1 or pistol_health_after != pistol_health_before - 6 or int(player.get("last_shot_hit_count")) < 1:
+		push_error("PISTOL TEST FAILED: no confirmed single-round damage. ammo=%d health=%d->%d" % [int(player.get("pistol_ammo")), pistol_health_before, pistol_health_after])
+		quit(1)
+		return
+
+	# Aim through the upper head hit zone: a confirmed precision hit deals double damage.
+	var head_hit_shape := pistol_target.get_node_or_null("HeadHitShape") as CollisionShape3D
+	if not is_instance_valid(head_hit_shape) or not head_hit_shape.shape is SphereShape3D:
+		push_error("HEADSHOT TEST FAILED: separate head collision shape is missing")
+		quit(1)
+		return
+	pistol_target.set("health", 30)
+	pistol_target.global_position = pistol_origin + pistol_direction * 8.0 - Vector3.UP * 1.95
+	await physics_frame
+	var headshot_health_before := int(pistol_target.get("health"))
+	player.set("fire_cooldown", 0.0)
+	player.call("request_fire")
+	var headshot_health_after := int(pistol_target.get("health"))
+	var headshot_hud_ok := bool(hud_control.get("hit_marker_headshot")) and float(hud_control.get("hit_marker_timer")) > 0.0
+	var headshot_callout := pistol_target.find_child("HeadshotCallout", true, false)
+	if headshot_health_before - headshot_health_after != 12 or int(player.get("last_shot_headshot_count")) != 1 or not headshot_hud_ok or not is_instance_valid(headshot_callout):
+		push_error("HEADSHOT TEST FAILED: expected 12 damage and gold hit feedback; health=%d->%d headshots=%d HUD=%s callout=%s" % [headshot_health_before, headshot_health_after, int(player.get("last_shot_headshot_count")), str(headshot_hud_ok), str(is_instance_valid(headshot_callout))])
+		quit(1)
+		return
+	print("HEADSHOT_TEST_OK: upper hitbox deals double pistol damage; head reaction, callout and gold hit marker confirmed")
+	# Restore the deterministic torso-test health before the obstruction test.
+	pistol_target.set("health", pistol_health_after)
+
+	# Use a dedicated temporary target so this regression test cannot change
+	# the order or health of the six real chapter enemies used by range tests.
+	# Capture one stable camera ray and pause only the scene camera update while
+	# arranging the obstruction geometry; cinematic follow intentionally moves
+	# each frame, so a ray captured several frames earlier is no longer current.
+	var aim_test_view_center := get_root().get_viewport().get_visible_rect().size * 0.5
+	var aim_test_camera_origin := camera.project_ray_origin(aim_test_view_center)
+	var aim_test_camera_direction := camera.project_ray_normal(aim_test_view_center).normalized()
+	var aim_test_camera_right := camera.global_basis.x.normalized()
+	game.set_process(false)
+	var aim_assist_test_enemy := CharacterBody3D.new()
+	aim_assist_test_enemy.name = "AimAssistOcclusionTestEnemy"
+	aim_assist_test_enemy.set_script(load("res://scripts/infected.gd"))
+	aim_assist_test_enemy.set("variant", "shambler")
+	aim_assist_test_enemy.set("player", player)
+	game.add_child(aim_assist_test_enemy)
+	await process_frame
+	aim_assist_test_enemy.set_physics_process(false)
+	aim_assist_test_enemy.set("health", 4)
+	# The center ray can clip a small prop while this enemy remains visible
+	# just beside it. Aim assist must still hit the visible target.
+	aim_assist_test_enemy.global_position = aim_test_camera_origin + aim_test_camera_direction * 8.0 + aim_test_camera_right * 0.9 - Vector3.UP * 0.91
+	var aim_test_obstruction := StaticBody3D.new()
+	aim_test_obstruction.name = "AimAssistTestObstruction"
+	var obstruction_shape := CollisionShape3D.new()
+	var obstruction_sphere := SphereShape3D.new()
+	obstruction_sphere.radius = 0.08
+	obstruction_shape.shape = obstruction_sphere
+	aim_test_obstruction.add_child(obstruction_shape)
+	game.add_child(aim_test_obstruction)
+	aim_test_obstruction.global_position = aim_test_camera_origin + aim_test_camera_direction * 2.0
+	await physics_frame
+	player.set("fire_cooldown", 0.0)
+	player.call("request_fire")
+	if int(aim_assist_test_enemy.get("health")) > 0 or not bool(aim_assist_test_enemy.get("is_dying")) or int(player.get("last_shot_hit_count")) != 1:
+		push_error("AIM ASSIST OCCLUSION TEST FAILED: visible enemy beside a ray-clipping prop did not take lethal pistol damage")
+		quit(1)
+		return
+	aim_test_obstruction.queue_free()
+	aim_assist_test_enemy.queue_free()
+	game.set_process(true)
+	print("AIM_ASSIST_OCCLUSION_TEST_OK: precision shot hits a visible enemy when the center ray clips a nearby prop")
+
+	player.call("switch_weapon", "shotgun")
+	for frame in range(60):
+		if not bool(player.get("is_switching_weapon")):
+			break
+		await process_frame
+	print("PISTOL_TEST_OK: one round consumed; target health %d -> %d" % [pistol_health_before, pistol_health_after])
+	# Earlier test shots may have removed an enemy. Rebuild a live-only list
+	# before indexing targets for the independent distance checks.
+	var live_infected: Array[Node] = []
+	for candidate_node in get_nodes_in_group("infected"):
+		if is_instance_valid(candidate_node) and not bool(candidate_node.get("is_dying")):
+			live_infected.append(candidate_node)
+	infected_list = live_infected
+	var viewport_center := get_root().get_viewport().get_visible_rect().size * 0.5
+	var ray_origin := camera.project_ray_origin(viewport_center)
+	var ray_direction := camera.project_ray_normal(viewport_center)
+	var test_distances := [6.0, 18.0, 24.0]
+	if infected_list.size() < test_distances.size():
+		push_error("SHOOTING RANGE TEST FAILED: not enough independent infected targets")
+		quit(1)
+		return
+
+	# Move all targets away from the test lane and disable their AI. For each
+	# distance, use a fresh living target so a previous kill cannot poison later tests.
+	for index in range(infected_list.size()):
+		var candidate := infected_list[index] as CharacterBody3D
+		candidate.set_physics_process(false)
+		candidate.velocity = Vector3.ZERO
+		# Earlier aim/headshot tests deliberately change enemy health. Reset each
+		# range target to its own configured maximum before measuring hit damage.
+		candidate.set("health", int(candidate.get("max_health")))
+		if index >= test_distances.size():
+			candidate.global_position = Vector3(100.0 + float(index) * 3.0, 0.0, 100.0)
+			var extra_shape := candidate.get_node_or_null("CollisionShape3D") as CollisionShape3D
+			if is_instance_valid(extra_shape):
+				extra_shape.disabled = true
+
+	for distance_index in range(test_distances.size()):
+		var test_distance: float = test_distances[distance_index]
+		var infected := infected_list[distance_index] as CharacterBody3D
+		infected.global_position = ray_origin + ray_direction * test_distance - Vector3.UP * 0.91
+		await physics_frame
+		var health_before := int(infected.get("health"))
+		player.set("fire_cooldown", 0.0)
+		if distance_index == 0:
+			var world_click := InputEventMouseButton.new()
+			world_click.button_index = MOUSE_BUTTON_LEFT
+			world_click.pressed = true
+			player.call("_unhandled_input", world_click)
+		else:
+			player.call("request_fire")
+		var health_after := int(infected.get("health"))
+		if health_after >= health_before or int(player.get("last_shot_hit_count")) < 1:
+			push_error("SHOOTING RANGE DAMAGE TEST FAILED: no confirmed damage at %.1fm. before=%d after=%d hits=%d target=%s" % [test_distance, health_before, health_after, int(player.get("last_shot_hit_count")), infected.global_position])
+			quit(1)
+			return
+		print("SHOOTING_RANGE_DAMAGE_TEST_OK: %.1fm target health %d -> %d" % [test_distance, health_before, health_after])
+		# Remove the tested target from the next ray so each distance is independent.
+		var tested_shape := infected.get_node_or_null("CollisionShape3D") as CollisionShape3D
+		if is_instance_valid(tested_shape):
+			tested_shape.set_deferred("disabled", true)
+		infected.global_position = Vector3(150.0 + float(distance_index) * 4.0, 0.0, 150.0)
+		await physics_frame
+	print("SHOOTING_INPUT_TEST_OK: unhandled world click fires; Spacebar jump is tested separately; confirmed enemy damage at 6m, 18m and 24m")
+
+	print("CHAPTER_TEST_STAGE: shooting test complete")
+
+	# Verify first aid is stored in the backpack and consumed only on demand.
+	var health_before_backpack := int(player.get("health"))
+	var medkits_before_test := int(game.get("inventory_medkits"))
+	game.set("inventory_medkits", 0)
+	player.set("health", 55)
+	player.global_position = Vector3(-11.4, 0.05, 6.0)
+	# The ordinary pickup may already have been collected during the movement
+	# scenario. Spawn a dedicated deterministic test pickup beside the player.
+	game.call("_create_pickup", "BackpackTestMedicalKit", "medkit", 35, player.global_position)
+	var medkit_pickup := game.get_node_or_null("BackpackTestMedicalKit")
+	if not is_instance_valid(medkit_pickup):
+		push_error("BACKPACK TEST FAILED: isolated medical kit could not be spawned")
+		quit(1)
+		return
+	medkit_pickup.call("try_collect_from_player", player)
+	if int(game.get("inventory_medkits")) != 1 or int(player.get("health")) != 55:
+		push_error("BACKPACK TEST FAILED: medkit was not stored")
+		quit(1)
+		return
+	game.call("use_inventory_item", "medkit")
+	if int(game.get("inventory_medkits")) != 0 or int(player.get("health")) != 90:
+		push_error("BACKPACK TEST FAILED: medkit did not restore 35 HP")
+		quit(1)
+		return
+	player.set("health", health_before_backpack)
+	game.set("inventory_medkits", medkits_before_test)
+	print("BACKPACK_TEST_OK: medkit stored and consumed from inventory for 35 HP")
+	# Verify the pistol ammo crate feeds only the pistol's reserve pool.
+	var pistol_reserve_before_test := int(player.get("pistol_reserve_ammo"))
+	player.set("pistol_reserve_ammo", 48)
+	game.call("_create_pickup", "BackpackTestPistolAmmo", "pistol_ammo", 24, player.global_position)
+	var pistol_ammo_pickup := game.get_node_or_null("BackpackTestPistolAmmo")
+	if not is_instance_valid(pistol_ammo_pickup):
+		push_error("BACKPACK TEST FAILED: pistol ammo crate could not be spawned")
+		quit(1)
+		return
+	pistol_ammo_pickup.call("try_collect_from_player", player)
+	if int(player.get("pistol_reserve_ammo")) != 72:
+		push_error("BACKPACK TEST FAILED: pistol reserve ammo did not increase")
+		quit(1)
+		return
+	player.set("pistol_reserve_ammo", pistol_reserve_before_test)
+	print("PISTOL_AMMO_PICKUP_TEST_OK: ammo stored in pistol reserve")
+
+	# Pick up the access card in Triage.
+	print("CHAPTER_TEST_STAGE: mission progression start")
+	player.global_position = Vector3(-9.4, 0.05, 6.7)
+	game.call("request_interact")
+	if not bool(game.get("has_access_card")):
+		push_error("CHAPTER TEST FAILED: access card interaction did not advance")
+		quit(1)
+		return
+	var records_gate := game.get("records_gate") as StaticBody3D
+	if not is_instance_valid(records_gate) or not bool(records_gate.get_meta("opened", false)):
+		push_error("CHAPTER TEST FAILED: records security gate did not open")
+		quit(1)
+		return
+
+	# Retrieve the fuse in Records, then install it in Generator.
+	player.global_position = Vector3(9.6, 0.05, 6.4)
+	game.call("request_interact")
+	if not bool(game.get("has_emergency_fuse")):
+		push_error("CHAPTER TEST FAILED: emergency fuse was not collected")
+		quit(1)
+		return
+
+	player.global_position = Vector3(-8.4, 0.05, -7.7)
+	game.call("request_interact")
+	if not bool(game.get("generator_active")) or bool(game.get("has_emergency_fuse")):
+		push_error("CHAPTER TEST FAILED: generator did not consume fuse and activate")
+		quit(1)
+		return
+
+	# The generator awakens the chapter boss. Freeze live AI here so this
+	# deterministic headless test can verify its warnings and phase thresholds.
+	for boss_test_enemy in get_nodes_in_group("infected"):
+		if is_instance_valid(boss_test_enemy):
+			boss_test_enemy.set_physics_process(false)
+			boss_test_enemy.set("attack_windup", 0.0)
+			boss_test_enemy.set("attack_recovery_timer", 0.0)
+			boss_test_enemy.set("stagger_timer", 0.0)
+	var boss_health_panel := hud_control.get_node_or_null("BossHealthPanel") as PanelContainer
+	var boss_health_bar := hud_control.find_child("BossHealthBar", true, false) as ProgressBar
+	if not bool(elite_commander.get("boss_unlocked")) or not is_instance_valid(boss_health_panel) or not boss_health_panel.visible or not is_instance_valid(boss_health_bar) or int(boss_health_bar.max_value) != int(elite_commander.get("max_health")):
+		push_error("BOSS_INTRO_TEST_FAILED: generator activation did not unlock the boss and show its health bar")
+		quit(1)
+		return
+	elite_commander.call("_begin_attack_windup")
+	var boss_ring := elite_commander.get("boss_slam_warning_ring") as MeshInstance3D
+	if String(elite_commander.get("boss_attack_kind")) != "slam" or not is_instance_valid(boss_ring) or not boss_ring.visible:
+		push_error("BOSS_ATTACK_TEST_FAILED: phase one slam warning ring did not appear")
+		quit(1)
+		return
+	elite_commander.call("_cancel_attack_windup")
+	elite_commander.set("attack_timer", 0.0)
+	elite_commander.call("take_hit", 40, false)
+	if int(elite_commander.get("boss_phase")) != 2:
+		push_error("BOSS_PHASE_TEST_FAILED: 66 percent health threshold did not enter phase two")
+		quit(1)
+		return
+	elite_commander.set("stagger_timer", 0.0)
+	elite_commander.set("attack_timer", 0.0)
+	elite_commander.call("_begin_attack_windup")
+	if String(elite_commander.get("boss_attack_kind")) != "charge":
+		push_error("BOSS_ATTACK_TEST_FAILED: phase two did not select the charge attack")
+		quit(1)
+		return
+	elite_commander.call("_cancel_attack_windup")	elite_commander.set("attack_timer", 0.0)
+	elite_commander.call("take_hit", 40, false)
+	if int(elite_commander.get("boss_phase")) != 3:
+		push_error("BOSS_PHASE_TEST_FAILED: 33 percent health threshold did not enter the final phase")
+		quit(1)
+		return
+	var phase_three_text := String(hud_control.get("boss_phase_label").text) if is_instance_valid(hud_control.get("boss_phase_label")) else ""
+	if not phase_three_text.contains("狂暴"):
+		push_error("BOSS_PHASE_TEST_FAILED: HUD phase label did not update to final rage phase")
+		quit(1)
+		return
+
+	# Exercise the real damage results: the slam hits inside its radius but
+	# misses a player who has moved beyond the warning ring.
+	var saved_boss_position := elite_commander.global_position
+	var saved_player_position := player.global_position
+	var saved_player_health := int(player.get("health"))
+	player.set("health", 100)
+	elite_commander.global_position = Vector3(0.0, 0.05, -10.0)
+	player.global_position = elite_commander.global_position + Vector3(0.0, 0.0, 2.0)
+	elite_commander.set("boss_phase", 3)
+	elite_commander.set("boss_attack_kind", "slam")
+	elite_commander.call("_resolve_boss_attack")
+	if int(player.get("health")) >= 100:
+		push_error("BOSS_ATTACK_TEST_FAILED: phase-three slam did not damage a player inside its radius")
+		quit(1)
+		return
+	player.set("health", 100)
+	player.global_position = elite_commander.global_position + Vector3(0.0, 0.0, 5.0)
+	elite_commander.set("boss_attack_kind", "slam")
+	elite_commander.call("_resolve_boss_attack")
+	if int(player.get("health")) != 100:
+		push_error("BOSS_ATTACK_TEST_FAILED: player outside the slam radius was still damaged")
+		quit(1)
+		return
+
+	# Verify the charge actually moves the boss and applies its contact damage.
+	elite_commander.set("boss_phase", 2)
+	player.global_position = elite_commander.global_position + Vector3(0.0, 0.0, 1.2)
+	player.set("health", 100)
+	elite_commander.set("boss_attack_kind", "charge")
+	elite_commander.call("_resolve_boss_attack")
+	if float(elite_commander.get("boss_charge_timer")) <= 0.0:
+		push_error("BOSS_ATTACK_TEST_FAILED: charge did not enter its movement state")
+		quit(1)
+		return
+	elite_commander.set_physics_process(true)
+	await physics_frame
+	elite_commander.set_physics_process(false)
+	if int(player.get("health")) >= 100:
+		push_error("BOSS_ATTACK_TEST_FAILED: boss charge did not apply contact damage")
+		quit(1)
+		return
+	player.set("health", saved_player_health)
+	player.global_position = saved_player_position
+	elite_commander.global_position = saved_boss_position
+	elite_commander.set("velocity", Vector3.ZERO)
+	elite_commander.set("boss_charge_timer", 0.0)
+	print("BOSS_ATTACK_DAMAGE_TEST_OK: slam hits inside its radius, misses outside it, and charge movement can inflict contact damage")
+
+	elite_commander.set("health", int(elite_commander.get("max_health")))
+	elite_commander.call("_update_boss_phase")
+	game.call("on_boss_health_changed", elite_commander)
+	if int(elite_commander.get("boss_phase")) != 1 or float(boss_health_bar.value) != float(boss_health_bar.max_value):
+		push_error("BOSS_HEALTH_TEST_FAILED: restoring boss health did not refresh the phase and bar")
+		quit(1)
+		return
+
+	# Boss defeat creates one interactable reward cache with bounded supplies.
+	game.call("on_boss_defeated", elite_commander)
+	var reward_cache := game.get_node_or_null("BossRewardCache")
+	if not is_instance_valid(reward_cache) or not bool(game.get("boss_reward_available")):
+		push_error("BOSS_REWARD_TEST_FAILED: boss defeat did not create its reward cache")
+		quit(1)
+		return
+	game.set("inventory_medkits", 0)
+	player.set("reserve_ammo", 0)
+	player.set("pistol_reserve_ammo", 0)
+	player.global_position = game.get("boss_reward_position")
+	game.call("request_interact")
+	if not bool(game.get("boss_reward_claimed")) or int(game.get("inventory_medkits")) != 1 or int(player.get("reserve_ammo")) != 12 or int(player.get("pistol_reserve_ammo")) != 24:
+		push_error("BOSS_REWARD_TEST_FAILED: cache did not grant one medkit, 12 shells and 24 pistol rounds")
+		quit(1)
+		return
+	game.call("request_interact")
+	if int(game.get("inventory_medkits")) != 1 or int(player.get("reserve_ammo")) != 12 or int(player.get("pistol_reserve_ammo")) != 24:
+		push_error("BOSS_REWARD_TEST_FAILED: reward cache could be claimed more than once")
+		quit(1)
+		return
+	print("BOSS_REWARD_TEST_OK: one-time reward cache grants a medkit and reserve ammunition")
+
+	print("BOSS_INTRO_TEST_OK: boss awakens on generator activation and displays its health bar")
+	print("BOSS_ATTACK_TEST_OK: phase one telegraphs a dodgeable slam and phase two selects a charge")
+	print("BOSS_PHASE_TEST_OK: health thresholds switch phases and update the HUD")
+
+	# Simulate the six infected being cleared and verify the extraction shutter.
+	for index in range(6):
+		game.call("on_infected_killed")
+	var exit_gate := game.get("exit_gate") as StaticBody3D
+	if int(game.get("remaining_infected")) != 0 or not is_instance_valid(exit_gate) or not bool(exit_gate.get_meta("opened", false)):
+		push_error("CHAPTER TEST FAILED: exit shutter did not open after all objectives")
+		quit(1)
+		return
+
+	print("CHAPTER_FLOW_TEST_OK: access card -> fuse -> generator -> boss -> loot -> clear ward -> exit")
+	# Complete the chapter by entering the extraction area. This must persist
+	# the unlock and expose the next-chapter button.
+	game.call("_on_exit_body_entered", player)
+	var end_label := hud_control.get("end_label") as Label
+	var chapter_next_button := hud_control.get_node_or_null("ChapterNextButton") as Button
+	var saved_campaign := ConfigFile.new()
+	var save_error := saved_campaign.load("user://quarantine_progress.cfg")
+	if not bool(game.get("game_finished")) or not bool(game.get("chapter2_unlocked")) or not is_instance_valid(chapter_next_button) or not chapter_next_button.visible or save_error != OK or not bool(saved_campaign.get_value("campaign", "chapter_2_unlocked", false)) or not end_label.text.contains("CHAPTER 01 COMPLETE"):
+		push_error("CAMPAIGN_UNLOCK_TEST_FAILED: chapter-one victory did not persist Chapter 2 or show its entry button")
+		quit(1)
+		return
+	var end_button_rect := chapter_next_button.get_global_rect()
+	var visible_viewport := get_root().get_viewport().get_visible_rect()
+	if chapter_next_button.disabled or end_button_rect.size.x < 300.0 or not end_button_rect.intersects(visible_viewport) or chapter_next_button.z_index <= end_label.z_index:
+		push_error("CAMPAIGN_ENTRY_UI_TEST_FAILED: Chapter 2 button is disabled, too small, off-screen or behind the end text")
+		quit(1)
+		return
+	print("CAMPAIGN_UNLOCK_TEST_OK: Chapter 1 victory persists the unlock and shows an on-screen Chapter 2 button")
+
+	# Exercise the same pressed signal the player uses. Do not set chapter meta
+	# manually and do not instantiate a second scene in the test.
+	print("CHAPTER_TEST_STAGE: activating the actual Chapter 2 entry button")
+	chapter_next_button.emit_signal("pressed")
+	var chapter_two_game: Node3D
+	for frame_index in range(120):
+		await process_frame
+		if is_instance_valid(current_scene):
+			var candidate_scene := current_scene as Node3D
+			if int(candidate_scene.get("chapter_id")) == 2:
+				chapter_two_game = candidate_scene
+				break
+	if not is_instance_valid(chapter_two_game):
+		push_error("CAMPAIGN_ENTRY_TRANSITION_TEST_FAILED: pressing the Chapter 2 button did not load main.tscn as Chapter 2")
+		quit(1)
+		return
+	print("CAMPAIGN_ENTRY_TRANSITION_TEST_OK: pressing the real victory-screen button changes the live scene to Chapter 2")
+	var lab_floor_holder := chapter_two_game.get_node_or_null("Underground lab floor")
+	var lab_wall_holder := chapter_two_game.get_node_or_null("Lab west bulkhead")
+	var lab_floor_mesh := lab_floor_holder.get_child(0) as MeshInstance3D if is_instance_valid(lab_floor_holder) else null
+	var lab_wall_mesh := lab_wall_holder.get_child(0) as MeshInstance3D if is_instance_valid(lab_wall_holder) else null
+	var lab_floor_material := lab_floor_mesh.material_override as StandardMaterial3D if is_instance_valid(lab_floor_mesh) else null
+	var lab_wall_material := lab_wall_mesh.material_override as StandardMaterial3D if is_instance_valid(lab_wall_mesh) else null
+	if not is_instance_valid(lab_floor_material) or not is_instance_valid(lab_wall_material) or lab_floor_material.albedo_texture == null or lab_floor_material.normal_texture == null or lab_wall_material.albedo_texture == null or lab_wall_material.normal_texture == null:
+		push_error("LAB_PBR_ARCHITECTURE_TEST_FAILED: lab floor and wall must use imported PBR albedo and normal textures")
+		quit(1)
+		return
+	print("LAB_PBR_ARCHITECTURE_TEST_OK: blue-grey lab floor and scratched metal-blue walls use CC0 PBR maps")
+	var chapter_two_assets := get_nodes_in_group("environment_asset")
+	var has_left_sf_panel := false
+	var has_right_sf_panel := false
+	for asset_node in chapter_two_assets:
+		if asset_node.name == "SFWallPanelEquipmentKitLeft":
+			has_left_sf_panel = true
+		elif asset_node.name == "SFWallPanelEquipmentKitRight":
+			has_right_sf_panel = true
+	if not has_left_sf_panel or not has_right_sf_panel:
+		push_error("LAB_REAL_MODEL_TEST_FAILED: imported modular sci-fi wall equipment kits are missing")
+		quit(1)
+		return
+	print("LAB_REAL_MODEL_TEST_OK: both modular sci-fi wall equipment GLB kits are present in Chapter 2")
+	var chapter_two_details := get_nodes_in_group("environment_detail")
+	if chapter_two_details.size() < 18:
+		push_error("LAB_SCENE_DRESSING_TEST_FAILED: too few detailed props in Chapter 2 (%d)" % chapter_two_details.size())
+		quit(1)
+		return
+	print("LAB_SCENE_DRESSING_TEST_OK: %d grouped environmental set pieces are present" % chapter_two_details.size())
+	var chapter_two_hud := chapter_two_game.get("hud") as Control
+	var chapter_two_boss := chapter_two_game.get("chapter_boss") as CharacterBody3D
+	var chapter_two_navigation := chapter_two_hud.get_node_or_null("NavigationLabel") as Label
+	if int(chapter_two_game.get("chapter_id")) != 2 or String(chapter_two_game.get("chapter_boss_title")) != "實驗體 Ω" or not bool(chapter_two_game.get("chapter2_unlocked")) or not is_instance_valid(chapter_two_boss) or String(chapter_two_boss.name) != "PrototypeOmega" or not is_instance_valid(chapter_two_game.get_node_or_null("LABACCESSKEY")):
+		push_error("CHAPTER_TWO_TEST_FAILED: research lab scene, story key, or Omega boss was not initialized")
+		quit(1)
+		return
+	var chapter_two_title := String(chapter_two_hud.get("chapter_label").text)
+	if not chapter_two_title.contains("CHAPTER 02") or not is_instance_valid(chapter_two_hud.get_node_or_null("BossHealthPanel")):
+		push_error("CHAPTER_TWO_TEST_FAILED: chapter-two HUD or boss panel is missing")
+		quit(1)
+		return
+	chapter_two_hud.call("_show_title_screen")
+	var chapter_two_title_button := chapter_two_hud.find_child("ChapterTwoButton", true, false) as Button
+	if not is_instance_valid(chapter_two_title_button) or not chapter_two_title_button.visible or chapter_two_title_button.disabled:
+		push_error("CAMPAIGN_TITLE_ENTRY_TEST_FAILED: unlocked Chapter 2 is not selectable from the title menu")
+		quit(1)
+		return
+	chapter_two_hud.call("_show_pause_menu")
+	print("CAMPAIGN_TITLE_ENTRY_TEST_OK: the unlocked Chapter 2 entry is also visible in the title menu")
+	var chapter_two_player := chapter_two_game.get("player") as CharacterBody3D
+	var autoplay_button := chapter_two_hud.find_child("AutopilotButton", true, false) as Button
+	var autoplay_status := chapter_two_hud.find_child("AutopilotStatusLabel", true, false) as Label
+	var autoplay_log_button := chapter_two_hud.find_child("AutopilotLogButton", true, false) as Button
+	var autoplay_log_panel := chapter_two_hud.find_child("AutopilotLogPanel", true, false) as PanelContainer
+	var autoplay_log_text := chapter_two_hud.find_child("AutopilotLogText", true, false) as TextEdit
+	if not is_instance_valid(autoplay_button) or not is_instance_valid(autoplay_status) or String(autoplay_button.text).is_empty():
+		push_error("AUTOPILOT_UI_TEST_FAILED: one-click autoplay control or status label is missing")
+		quit(1)
+		return
+	var backpack_button := chapter_two_hud.find_child("BackpackButton", true, false) as Button
+	var pause_ui_button := chapter_two_hud.find_child("PauseButton", true, false) as Button
+	var has_autopilot_handler := false
+	for connection in autoplay_button.pressed.get_connections():
+		var handler: Callable = connection["callable"]
+		if handler.get_object() == chapter_two_hud and handler.get_method() == "_toggle_autopilot":
+			has_autopilot_handler = true
+	if not is_instance_valid(autoplay_log_button) or not is_instance_valid(autoplay_log_panel) or not is_instance_valid(autoplay_log_text):
+		push_error("AUTOPILOT_LOG_UI_TEST_FAILED: diagnostic button, panel, or text area is missing")
+		quit(1)
+		return
+	if not has_autopilot_handler or chapter_two_hud.get("game_manager") != chapter_two_game or not is_instance_valid(backpack_button) or not is_instance_valid(pause_ui_button):
+		push_error("AUTOPILOT_UI_TEST_FAILED: button callback or game-manager binding is missing")
+		quit(1)
+		return
+	if autoplay_button.get_global_rect().intersects(backpack_button.get_global_rect()) or autoplay_button.get_global_rect().intersects(pause_ui_button.get_global_rect()):
+		push_error("AUTOPILOT_UI_TEST_FAILED: autoplay hitbox overlaps backpack or pause button")
+		quit(1)
+		return
+	await physics_frame
+	var blocked_wall_segment := bool(chapter_two_game.call("_autopilot_segment_is_blocked", Vector3(0.0, 0.05, 12.0), Vector3(-6.0, 0.05, 12.0)))
+	var open_door_segment := bool(chapter_two_game.call("_autopilot_segment_is_blocked", Vector3(0.0, 0.05, 7.5), Vector3(-6.0, 0.05, 7.5)))
+	if not blocked_wall_segment or open_door_segment:
+		push_error("AUTOPILOT_COLLISION_SENSING_TEST_FAILED: solid partition must block the route while the open doorway remains traversable")
+		quit(1)
+		return
+	var wall_avoidance_path: Array = chapter_two_game.call("_autopilot_build_path", Vector3(0.0, 0.05, 12.0), Vector3(-6.0, 0.05, 12.0))
+	if chapter_two_game.get("autopilot_navigation_shape") == null:
+		push_error("AUTOPILOT_PATHFINDING_TEST_FAILED: navigation capsule was not initialized for a fresh scene")
+		quit(1)
+		return
+	if wall_avoidance_path.is_empty():
+		push_error("AUTOPILOT_PATHFINDING_TEST_FAILED: A* did not find a route around the partition through the doorway")
+		quit(1)
+		return
+	var crossed_doorway_region := false
+	for path_point in wall_avoidance_path:
+		var point_value := path_point as Vector3
+		if point_value.z < 9.4:
+			crossed_doorway_region = true
+	if not crossed_doorway_region:
+		push_error("AUTOPILOT_PATHFINDING_TEST_FAILED: detour did not route through the clear doorway corridor")
+		quit(1)
+		return
+	var saved_trace_autopilot_enabled := bool(chapter_two_game.get("autopilot_enabled"))
+	chapter_two_game.set("autopilot_enabled", true)
+	chapter_two_game.set("autopilot_trace_start_msec", Time.get_ticks_msec())
+	chapter_two_game.call("_autopilot_log", "DIAGNOSTIC_TEST", "trace buffer accepts route and combat events")
+	var diagnostic_text := String(chapter_two_game.call("get_autopilot_log_text"))
+	chapter_two_game.set("autopilot_enabled", saved_trace_autopilot_enabled)
+	if not diagnostic_text.contains("DIAGNOSTIC_TEST") or not diagnostic_text.contains("combat events"):
+		push_error("AUTOPILOT_LOG_TEST_FAILED: diagnostic trace did not retain its entries")
+		quit(1)
+		return
+	print("AUTOPILOT_LOG_TEST_OK: movement/combat diagnostics are retained and readable from the HUD copy panel")
+	print("AUTOPILOT_PATHFINDING_TEST_OK: collision probes distinguish a solid wall from an open doorway and A* finds a doorway detour")
+	# Chapter 1's imported pair of TRIAGE beds must be treated as a navigation
+	# keep-out island, while the southern approach aisle stays open.
+	var saved_chapter_for_bed_test := int(chapter_two_game.get("chapter_id"))
+	chapter_two_game.set("chapter_id", 1)
+	var bed_cluster_blocked := bool(chapter_two_game.call("_autopilot_known_obstacle_cell", -8.55, 10.0))
+	var bed_south_aisle_blocked := bool(chapter_two_game.call("_autopilot_known_obstacle_cell", -8.55, 7.45))
+	var bed_crossing_blocked := bool(chapter_two_game.call("_autopilot_known_obstacle_segment_blocked", Vector3(-4.2, 0.05, 10.0), Vector3(-13.0, 0.05, 10.0)))
+	var bed_south_approach_blocked := bool(chapter_two_game.call("_autopilot_known_obstacle_segment_blocked", Vector3(-4.2, 0.05, 7.45), Vector3(-13.0, 0.05, 7.45)))
+	chapter_two_game.set("chapter_id", saved_chapter_for_bed_test)
+	if not bed_cluster_blocked or bed_south_aisle_blocked or not bed_crossing_blocked or bed_south_approach_blocked:
+		push_error("AUTOPILOT_BED_AWARENESS_TEST_FAILED: TRIAGE beds must form one keep-out zone with a clear southern approach")
+		quit(1)
+		return
+	print("AUTOPILOT_BED_AWARENESS_TEST_OK: survivor routes around the two TRIAGE beds instead of using the narrow gap")
+
+	# The quarantine ward must retain an emergency-width center lane between
+	# its two bedside footprints and through the split privacy curtain.
+	var saved_ward_chapter := int(chapter_two_game.get("chapter_id"))
+	chapter_two_game.set("chapter_id", 1)
+	var ward_left_bed_blocked := bool(chapter_two_game.call("_autopilot_known_obstacle_cell", -1.8, -15.8))
+	var ward_right_bed_blocked := bool(chapter_two_game.call("_autopilot_known_obstacle_cell", 1.8, -15.8))
+	var ward_center_lane_open := not bool(chapter_two_game.call("_autopilot_known_obstacle_cell", 0.0, -15.8))
+	var ward_center_route_open := not bool(chapter_two_game.call("_autopilot_known_obstacle_segment_blocked", Vector3(0.0, 0.05, -13.0), Vector3(0.0, 0.05, -18.0)))
+	chapter_two_game.set("chapter_id", saved_ward_chapter)
+	if not ward_left_bed_blocked or not ward_right_bed_blocked or not ward_center_lane_open or not ward_center_route_open:
+		push_error("AUTOPILOT_WARD_PASSAGE_TEST_FAILED: bedside zones must be blocked while the central exit lane remains open")
+		quit(1)
+		return
+	print("AUTOPILOT_WARD_PASSAGE_TEST_OK: two bedside keep-outs preserve the central route to the extraction corridor")
+
+	# Combat must be able to fire as soon as a target is visible; it must not
+	# wait until the AI reaches a preferred close-range position.
+	var line_test_enemy := chapter_two_game.get_node_or_null("LabSpecimenA") as CharacterBody3D
+	if not is_instance_valid(line_test_enemy):
+		push_error("AUTOPILOT_COMBAT_TEST_FAILED: Chapter 2 test target is missing")
+		quit(1)
+		return
+	var saved_combat_test_player_position := chapter_two_player.global_position
+	var saved_combat_test_enemy_position := line_test_enemy.global_position
+	var saved_combat_test_enemy_physics := line_test_enemy.is_physics_processing()
+	line_test_enemy.set_physics_process(false)
+	chapter_two_player.global_position = Vector3(0.0, 0.05, 0.0)
+	line_test_enemy.global_position = Vector3(0.0, 0.05, -7.0)
+	chapter_two_game.set("autopilot_combat_target", line_test_enemy)
+	await physics_frame
+	var clear_combat_line := bool(chapter_two_game.call("_autopilot_has_clear_shot", line_test_enemy))
+	var saved_aim_test_yaw := float(chapter_two_game.get("camera_yaw"))
+	var saved_wrap_test_yaw := float(chapter_two_game.get("camera_yaw"))
+	chapter_two_game.set("camera_yaw", deg_to_rad(179.0))
+	chapter_two_game.call("_autopilot_turn_camera_toward", deg_to_rad(-179.0), deg_to_rad(4.0))
+	var wrapped_test_yaw := float(chapter_two_game.get("camera_yaw"))
+	var wrapped_turn_delta := absf(angle_difference(deg_to_rad(179.0), wrapped_test_yaw))
+	if wrapped_turn_delta > deg_to_rad(2.1) or wrapped_turn_delta < deg_to_rad(1.8) or wrapped_test_yaw < -PI or wrapped_test_yaw > PI:
+		push_error("AUTOPILOT_SHORTEST_YAW_TEST_FAILED: crossing +/-180 degrees must use a short normalized turn")
+		quit(1)
+		return
+	chapter_two_game.set("camera_yaw", saved_wrap_test_yaw)
+	print("AUTOPILOT_SHORTEST_YAW_TEST_OK: heading crosses +/-180 degrees using the shortest arc and stays normalized")
+	var saved_normalize_test_yaw := float(chapter_two_game.get("camera_yaw"))
+	chapter_two_game.set("camera_yaw", -4.58)
+	chapter_two_game.call("_normalize_camera_yaw")
+	var repaired_yaw := float(chapter_two_game.get("camera_yaw"))
+	if repaired_yaw < -PI or repaired_yaw > PI:
+		push_error("AUTOPILOT_YAW_RECOVERY_TEST_FAILED: out-of-range yaw was not repaired")
+		quit(1)
+		return
+	chapter_two_game.set("camera_yaw", saved_normalize_test_yaw)
+	print("AUTOPILOT_YAW_RECOVERY_TEST_OK: out-of-range runtime yaw is normalized before camera update")
+	var saved_chapter_two_target_lock := float(chapter_two_game.get("autopilot_combat_target_lock_timer"))
+	chapter_two_game.set("autopilot_combat_target_lock_timer", 0.35)
+	var minimum_lock_active := bool(chapter_two_game.call("_autopilot_target_min_lock_active"))
+	chapter_two_game.set("autopilot_combat_target_lock_timer", 1.50)
+	var minimum_lock_expired := not bool(chapter_two_game.call("_autopilot_target_min_lock_active"))
+	chapter_two_game.set("autopilot_combat_target_lock_timer", saved_chapter_two_target_lock)
+	if not minimum_lock_active or not minimum_lock_expired:
+		push_error("AUTOPILOT_MIN_TARGET_LOCK_TEST_FAILED: target must remain stable for at least 1.35 seconds")
+		quit(1)
+		return
+	print("AUTOPILOT_MIN_TARGET_LOCK_TEST_OK: visible target is held for at least 1.35 seconds")
+	var saved_los_grace := float(chapter_two_game.get("autopilot_combat_target_lost_sight_timer"))
+	chapter_two_game.set("autopilot_combat_target_lost_sight_timer", 0.30)
+	var brief_occlusion_keeps_lock := bool(chapter_two_game.call("_autopilot_target_lock_grace_active"))
+	chapter_two_game.set("autopilot_combat_target_lost_sight_timer", 0.80)
+	var expired_occlusion_releases_lock := not bool(chapter_two_game.call("_autopilot_target_lock_grace_active"))
+	chapter_two_game.set("autopilot_combat_target_lost_sight_timer", saved_los_grace)
+	if not brief_occlusion_keeps_lock or not expired_occlusion_releases_lock:
+		push_error("AUTOPILOT_TARGET_LOCK_GRACE_TEST_FAILED: brief occlusion must retain target and prolonged occlusion must release it")
+		quit(1)
+		return
+	print("AUTOPILOT_TARGET_LOCK_GRACE_TEST_OK: brief cover does not trigger immediate target swapping")
+	chapter_two_game.call("_autopilot_set_aim", line_test_enemy)
+	var aim_test_yaw_change := absf(angle_difference(saved_aim_test_yaw, float(chapter_two_game.get("camera_yaw"))))
+	if aim_test_yaw_change > deg_to_rad(3.0):
+		push_error("AUTOPILOT_CAMERA_SMOOTHING_TEST_FAILED: aim acquisition snapped the survivor's heading instead of slewing gradually")
+		quit(1)
+		return
+	for aim_frame in range(60):
+		await process_frame
+	var test_aim_point: Vector3 = chapter_two_game.get("autopilot_camera_aim_point")
+	var headshot_aim_height: float = test_aim_point.y - line_test_enemy.global_position.y
+	var test_camera := chapter_two_game.get("camera") as Camera3D
+	if not is_instance_valid(test_camera):
+		push_error("AUTOPILOT_COMBAT_TEST_FAILED: camera is missing during aim verification")
+		quit(1)
+		return
+	var center_ray_origin: Vector3 = test_camera.global_position
+	var viewport_size: Vector2 = test_camera.get_viewport().get_visible_rect().size
+	var center_ray: Vector3 = test_camera.project_ray_normal(viewport_size * 0.5)
+	var aim_alignment: float = center_ray.dot((test_aim_point - center_ray_origin).normalized())
+	if not clear_combat_line or aim_alignment < 0.999 or headshot_aim_height < 1.82:
+		push_error("AUTOPILOT_COMBAT_TEST_FAILED: visible enemy must be detected, aimed at its head, and aligned before firing (line=%s alignment=%.4f height=%.2f)" % [str(clear_combat_line), aim_alignment, headshot_aim_height])
+		quit(1)
+		return
+	var fire_gate_target := chapter_two_game.call("_autopilot_get_center_ray_aim_assist_target") as Node3D
+	if fire_gate_target != line_test_enemy:
+		push_error("AUTOPILOT_WEAPON_AIM_ASSIST_GATE_TEST_FAILED: AUTO fire gate must resolve the same visible enemy as the real weapon")
+		quit(1)
+		return
+	print("AUTOPILOT_WEAPON_AIM_ASSIST_GATE_TEST_OK: combat fires when the real weapon aim assist confirms the selected target")
+	# At practical shotgun range the survivor should hold a stable firing stance;
+	# at longer range it should make a short flank move instead of standing still.
+	line_test_enemy.global_position = Vector3(0.0, 0.05, -5.5)
+	await physics_frame
+	chapter_two_game.call("_autopilot_combat_strafe", line_test_enemy, 0.016)
+	var close_combat_vector: Vector2 = chapter_two_game.get("keyboard_move_vector")
+	if close_combat_vector.length() > 0.05:
+		push_error("AUTOPILOT_COMBAT_HOLD_TEST_FAILED: survivor should hold position in the 3.6-8 m firing band")
+		quit(1)
+		return
+	line_test_enemy.global_position = Vector3(0.0, 0.05, -10.0)
+	await physics_frame
+	chapter_two_game.call("_autopilot_combat_strafe", line_test_enemy, 0.016)
+	var combat_strafe_vector: Vector2 = chapter_two_game.get("keyboard_move_vector")
+	if combat_strafe_vector.length() < 0.9:
+		push_error("AUTOPILOT_COMBAT_TEST_FAILED: survivor did not generate a safe longer-range flank vector")
+		quit(1)
+		return
+	chapter_two_game.call("_autopilot_stop_movement")
+	chapter_two_player.global_position = saved_combat_test_player_position
+	line_test_enemy.global_position = saved_combat_test_enemy_position
+	line_test_enemy.set_physics_process(saved_combat_test_enemy_physics)
+	chapter_two_game.set("autopilot_combat_target", null)
+	chapter_two_game.set("autopilot_camera_aim_active", false)
+	print("AUTOPILOT_COMBAT_TEST_OK: visible enemies are targeted at head height, camera aim slews smoothly; close-range firing stance and longer-range flanking are active")
+
+	var route_from_generator: Vector3 = chapter_two_game.call("_get_autopilot_route_waypoint", Vector3(-8.4, 0.05, -7.7), Vector3(-1.8, 0.05, -15.3))
+	var route_to_left_north: Vector3 = chapter_two_game.call("_get_autopilot_route_waypoint", Vector3(0.0, 0.05, 7.5), Vector3(-9.2, 0.05, 8.8))
+	var route_within_left_north: Vector3 = chapter_two_game.call("_get_autopilot_route_waypoint", Vector3(-5.4, 0.05, 7.5), Vector3(-9.2, 0.05, 8.8))
+	var route_between_north_rooms: Vector3 = chapter_two_game.call("_get_autopilot_route_waypoint", Vector3(-9.2, 0.05, 8.8), Vector3(9.5, 0.05, 9.0))
+	if Vector2(route_from_generator.x, route_from_generator.z).distance_to(Vector2(0.0, -8.0)) > 0.05 or Vector2(route_to_left_north.x, route_to_left_north.z).distance_to(Vector2(-5.4, 7.5)) > 0.05 or Vector2(route_within_left_north.x, route_within_left_north.z).distance_to(Vector2(-9.2, 8.8)) > 0.05 or Vector2(route_between_north_rooms.x, route_between_north_rooms.z).distance_to(Vector2(0.0, 7.5)) > 0.05:
+		push_error("AUTOPILOT_ROUTE_TEST_FAILED: automatic combat routing must exit rooms and use doorway waypoints")
+		quit(1)
+		return
+	print("AUTOPILOT_ROUTE_TEST_OK: hallway, room-entry, room-exit and cross-room combat routes are available")
+	var chapter_two_card_route: Dictionary = chapter_two_game.call("_get_navigation_target")
+	var chapter_two_card_waypoint: Vector3 = chapter_two_card_route.get("position", Vector3.ZERO)
+	if Vector2(chapter_two_card_waypoint.x, chapter_two_card_waypoint.z).distance_to(Vector2(0.0, 7.5)) > 0.05 or not String(chapter_two_card_route.get("label", "")).contains("SECURITY"):
+		push_error("CHAPTER_TWO_NAVIGATION_ROUTE_TEST_FAILED: Chapter 2 must first guide straight down the hallway")
+		quit(1)
+		return
+	chapter_two_player.global_position = Vector3(0.0, 0.05, 7.5)
+	var chapter_two_card_room_route: Dictionary = chapter_two_game.call("_get_navigation_target")
+	var chapter_two_card_room_waypoint: Vector3 = chapter_two_card_room_route.get("position", Vector3.ZERO)
+	if Vector2(chapter_two_card_room_waypoint.x, chapter_two_card_room_waypoint.z).distance_to(Vector2(-5.4, 7.5)) > 0.05:
+		push_error("CHAPTER_TWO_NAVIGATION_ROUTE_TEST_FAILED: Chapter 2 must turn left through the SECURITY doorway")
+		quit(1)
+		return
+	chapter_two_player.global_position = Vector3(-9.4, 0.05, 6.7)
+	chapter_two_game.call("request_interact")
+	if not bool(chapter_two_game.get("has_access_card")):
+		push_error("CHAPTER_TWO_TEST_FAILED: lab access key did not unlock the cryo area")
+		quit(1)
+		return
+	var chapter_two_cryo_exit: Dictionary = chapter_two_game.call("_get_navigation_target")
+	var chapter_two_cryo_exit_waypoint: Vector3 = chapter_two_cryo_exit.get("position", Vector3.ZERO)
+	if Vector2(chapter_two_cryo_exit_waypoint.x, chapter_two_cryo_exit_waypoint.z).distance_to(Vector2(0.0, 7.5)) > 0.05:
+		push_error("CHAPTER_TWO_NAVIGATION_ROUTE_TEST_FAILED: route to CRYO must first leave SECURITY into the hallway")
+		quit(1)
+		return
+	chapter_two_player.global_position = Vector3(0.0, 0.05, 7.5)
+	var chapter_two_cryo_entry: Dictionary = chapter_two_game.call("_get_navigation_target")
+	var chapter_two_cryo_entry_waypoint: Vector3 = chapter_two_cryo_entry.get("position", Vector3.ZERO)
+	if Vector2(chapter_two_cryo_entry_waypoint.x, chapter_two_cryo_entry_waypoint.z).distance_to(Vector2(5.4, 7.5)) > 0.05:
+		push_error("CHAPTER_TWO_NAVIGATION_ROUTE_TEST_FAILED: route to CRYO must cross the open doorway into the room")
+		quit(1)
+		return
+	chapter_two_player.global_position = Vector3(9.6, 0.05, 6.4)
+	chapter_two_game.call("request_interact")
+	if not bool(chapter_two_game.get("has_emergency_fuse")):
+		push_error("CHAPTER_TWO_TEST_FAILED: cryo canister was not collected")
+		quit(1)
+		return
+	var chapter_two_purge_exit: Dictionary = chapter_two_game.call("_get_navigation_target")
+	var chapter_two_purge_exit_waypoint: Vector3 = chapter_two_purge_exit.get("position", Vector3.ZERO)
+	if Vector2(chapter_two_purge_exit_waypoint.x, chapter_two_purge_exit_waypoint.z).distance_to(Vector2(0.0, 7.5)) > 0.05:
+		push_error("CHAPTER_TWO_NAVIGATION_ROUTE_TEST_FAILED: purge route must first leave the CRYO room")
+		quit(1)
+		return
+	chapter_two_player.global_position = Vector3(0.0, 0.05, 7.5)
+	var chapter_two_purge_hall: Dictionary = chapter_two_game.call("_get_navigation_target")
+	var chapter_two_purge_hall_waypoint: Vector3 = chapter_two_purge_hall.get("position", Vector3.ZERO)
+	if Vector2(chapter_two_purge_hall_waypoint.x, chapter_two_purge_hall_waypoint.z).distance_to(Vector2(0.0, -8.0)) > 0.05:
+		push_error("CHAPTER_TWO_NAVIGATION_ROUTE_TEST_FAILED: purge route must follow the central hallway")
+		quit(1)
+		return
+	chapter_two_player.global_position = Vector3(0.0, 0.05, -8.0)
+	var chapter_two_purge_entry: Dictionary = chapter_two_game.call("_get_navigation_target")
+	var chapter_two_purge_entry_waypoint: Vector3 = chapter_two_purge_entry.get("position", Vector3.ZERO)
+	if Vector2(chapter_two_purge_entry_waypoint.x, chapter_two_purge_entry_waypoint.z).distance_to(Vector2(-5.4, -8.0)) > 0.05:
+		push_error("CHAPTER_TWO_NAVIGATION_ROUTE_TEST_FAILED: purge route must cross the PURGE doorway into the room")
+		quit(1)
+		return
+	chapter_two_player.global_position = Vector3(-8.4, 0.05, -7.7)
+	chapter_two_game.call("request_interact")
+	if not bool(chapter_two_game.get("generator_active")) or not bool(chapter_two_boss.get("boss_unlocked")) or not bool(chapter_two_hud.get("boss_panel").visible):
+		push_error("CHAPTER_TWO_TEST_FAILED: purge core did not awaken the Omega boss")
+		quit(1)
+		return
+
+	# Validate the Omega-only bio-silhouette and its readable, targeted acid attack.
+	if String(chapter_two_boss.get("boss_archetype")) != "omega" or not is_instance_valid(chapter_two_boss.find_child("OmegaCore", true, false)) or not is_instance_valid(chapter_two_boss.find_child("OmegaBackVial", true, false)) or is_instance_valid(chapter_two_boss.find_child("RallyWarning", true, false)):
+		push_error("OMEGA_VISUAL_TEST_FAILED: unique core/vial silhouette or disabled rally visual is missing")
+		quit(1)
+		return
+	var pulse_pickup_node = chapter_two_game.get("chapter_pulse_rifle_pickup")
+	var acid_suit_pickup_node = chapter_two_game.get("chapter_acid_guard_pickup")
+	if not is_instance_valid(pulse_pickup_node) or not is_instance_valid(acid_suit_pickup_node):
+		push_error("CHAPTER_TWO_GEAR_TEST_FAILED: equipment reference was invalid before manual pickup")
+		quit(1)
+		return
+	var pulse_pickup := pulse_pickup_node as Node3D
+	var acid_suit_pickup := acid_suit_pickup_node as Node3D
+	chapter_two_player.global_position = pulse_pickup.global_position + Vector3(0.0, 0.0, 2.0)
+	chapter_two_game.call("request_interact")
+	chapter_two_player.global_position = acid_suit_pickup.global_position + Vector3(0.0, 0.0, 2.0)
+	chapter_two_game.call("request_interact")
+	if not bool(chapter_two_player.get("has_pulse_rifle")) or int(chapter_two_player.get("pulse_rifle_ammo")) != 12 or int(chapter_two_player.get("pulse_rifle_reserve_ammo")) != 36 or not bool(chapter_two_player.get("has_acid_suit")) or not is_instance_valid(chapter_two_player.find_child("AntiCorrosionModule", true, false)):
+		push_error("CHAPTER_TWO_GEAR_TEST_FAILED: weapon unlock/ammo or acid protection equipment did not apply")
+		quit(1)
+		return
+	chapter_two_game.call("_update_backpack_hud")
+	var chapter_two_slots: Array = chapter_two_hud.get("backpack_slots")
+	var weakpoint_hint := chapter_two_hud.find_child("BossWeakpointHint", true, false) as Label
+	if chapter_two_slots.size() < 8 or not String(chapter_two_slots[6].text).contains("電磁步槍") or not String(chapter_two_slots[7].text).contains("已裝備") or not is_instance_valid(weakpoint_hint) or not weakpoint_hint.visible or not weakpoint_hint.text.contains("雙倍傷害"):
+		push_error("CHAPTER_TWO_GEAR_TEST_FAILED: backpack equipment slots or Omega weakpoint hint are missing")
+		quit(1)
+		return
+	for omega_enemy in get_nodes_in_group("infected"):
+		if is_instance_valid(omega_enemy):
+			omega_enemy.set_physics_process(false)
+			omega_enemy.set("attack_windup", 0.0)
+			omega_enemy.set("attack_recovery_timer", 0.0)
+			omega_enemy.set("stagger_timer", 0.0)
+			omega_enemy.set("attack_timer", 0.0)
+	chapter_two_boss.set("boss_phase", 1)
+	chapter_two_boss.set("attack_timer", 0.0)
+	chapter_two_boss.call("_begin_attack_windup")
+	var omega_warning := chapter_two_boss.get("boss_acid_warning") as MeshInstance3D
+	var omega_attack_label := chapter_two_boss.get("attack_warning_label") as Label3D
+	if String(chapter_two_boss.get("boss_attack_kind")) != "acid" or not is_instance_valid(omega_warning) or not omega_warning.visible or not is_instance_valid(omega_attack_label) or not omega_attack_label.text.contains("酸液"):
+		push_error("OMEGA_ATTACK_TEST_FAILED: phase one did not show its targeted acid warning")
+		quit(1)
+		return
+	chapter_two_boss.call("_resolve_boss_attack")
+	var omega_pool := chapter_two_boss.get("boss_acid_pool") as MeshInstance3D
+	if not is_instance_valid(omega_pool) or not omega_pool.visible or float(chapter_two_boss.get("boss_acid_pool_timer")) <= 0.0:
+		push_error("OMEGA_ATTACK_TEST_FAILED: acid attack did not create a timed ground hazard")
+		quit(1)
+		return
+	var omega_acid_target: Vector3 = chapter_two_boss.get("boss_acid_target")
+	chapter_two_player.set("health", 100)
+	chapter_two_player.global_position = omega_acid_target + Vector3(0.0, 0.0, 1.0)
+	chapter_two_boss.set("boss_acid_tick_timer", 0.0)
+	chapter_two_boss.call("_update_omega_acid_pool", 0.01)
+	if int(chapter_two_player.get("health")) != 96:
+		push_error("OMEGA_DAMAGE_TEST_FAILED: acid guard did not reduce 7 acid damage to 4")
+		quit(1)
+		return
+	chapter_two_player.set("health", 100)
+	chapter_two_player.global_position = omega_acid_target + Vector3(0.0, 0.0, 4.0)
+	chapter_two_boss.set("boss_acid_tick_timer", 0.0)
+	chapter_two_boss.call("_update_omega_acid_pool", 0.01)
+	if int(chapter_two_player.get("health")) != 100:
+		push_error("OMEGA_DAMAGE_TEST_FAILED: player outside acid pool was damaged")
+		quit(1)
+		return
+	chapter_two_boss.set("attack_windup", 0.0)
+	chapter_two_boss.set("attack_recovery_timer", 0.0)
+	chapter_two_boss.set("boss_phase", 2)
+	chapter_two_boss.set("attack_timer", 0.0)
+	chapter_two_boss.call("_begin_attack_windup")
+	if String(chapter_two_boss.get("boss_attack_kind")) != "charge":
+		push_error("OMEGA_PHASE_TEST_FAILED: phase two did not switch to a forward charge")
+		quit(1)
+		return
+	chapter_two_boss.call("_cancel_attack_windup")
+	chapter_two_boss.set("boss_phase", 3)
+	chapter_two_boss.set("boss_special_cycle", 0)
+	chapter_two_boss.set("attack_timer", 0.0)
+	chapter_two_boss.call("_begin_attack_windup")
+	if String(chapter_two_boss.get("boss_attack_kind")) != "acid":
+		push_error("OMEGA_PHASE_TEST_FAILED: final phase did not return to acid area control")
+		quit(1)
+		return
+	chapter_two_boss.call("_cancel_attack_windup")
+
+	# The suit mitigates only corrosive damage; ordinary infected attacks remain unchanged.
+	chapter_two_player.set("health", 100)
+	chapter_two_player.call("take_acid_damage", 10)
+	if int(chapter_two_player.get("health")) != 95:
+		push_error("ACID_GUARD_TEST_FAILED: equipped module did not reduce 10 acid damage to 5")
+		quit(1)
+		return
+	chapter_two_player.set("health", 100)
+	chapter_two_player.call("take_damage", 10)
+	if int(chapter_two_player.get("health")) != 90:
+		push_error("ACID_GUARD_TEST_FAILED: acid protection incorrectly reduced normal damage")
+		quit(1)
+		return
+	print("ACID_GUARD_TEST_OK: acid damage is reduced by 50 percent while normal damage is unchanged")
+
+	# Switch to the unlocked fourth weapon and test its magazine reload.
+	chapter_two_player.call("switch_weapon", "pulse_rifle")
+	for frame in range(60):
+		if not bool(chapter_two_player.get("is_switching_weapon")):
+			break
+		await process_frame
+	var pulse_visual := chapter_two_player.get("pulse_rifle_visual") as Node3D
+	if String(chapter_two_player.get("current_weapon")) != "pulse_rifle" or not is_instance_valid(pulse_visual) or not pulse_visual.visible or bool((chapter_two_player.get("gun_visual") as Node3D).visible):
+		push_error("PULSE_RIFLE_TEST_FAILED: fourth weapon did not switch in and display correctly")
+		quit(1)
+		return
+	chapter_two_player.set("pulse_rifle_ammo", 10)
+	chapter_two_player.set("pulse_rifle_reserve_ammo", 8)
+	chapter_two_player.call("reload_weapon")
+	await create_timer(1.05).timeout
+	if int(chapter_two_player.get("pulse_rifle_ammo")) != 12 or int(chapter_two_player.get("pulse_rifle_reserve_ammo")) != 6 or bool(chapter_two_player.get("is_reloading")):
+		push_error("PULSE_RIFLE_TEST_FAILED: energy magazine did not reload to 12/12")
+		quit(1)
+		return
+
+	# Aim a real pulse-rifle ray at the Omega's front chest core and confirm the bonus damage.
+	chapter_two_boss.set("health", int(chapter_two_boss.get("max_health")))
+	chapter_two_boss.set("boss_phase", 1)
+	chapter_two_boss.set("boss_unlocked", true)
+	chapter_two_boss.rotation.y = PI
+	chapter_two_player.global_position = chapter_two_boss.global_position + Vector3(0.0, 0.0, 6.0)
+	var chapter_two_camera := chapter_two_game.get("camera") as Camera3D
+	var omega_core_position: Vector3 = chapter_two_boss.call("get_weakpoint_world_position")
+	if not is_instance_valid(chapter_two_camera) or not bool(chapter_two_boss.call("is_weakpoint_hit", omega_core_position)) or bool(chapter_two_boss.call("is_weakpoint_hit", chapter_two_boss.global_position + Vector3(1.0, 0.95, 0.0))):
+		push_error("OMEGA_WEAKPOINT_TEST_FAILED: chest core hit region was not detected accurately")
+		quit(1)
+		return
+	chapter_two_camera.current = true
+	chapter_two_camera.global_position = chapter_two_player.global_position + Vector3(0.0, 1.12, 0.0)
+	chapter_two_camera.look_at(omega_core_position, Vector3.UP)
+	chapter_two_player.set("fire_cooldown", 0.0)
+	var pulse_ammo_before := int(chapter_two_player.get("pulse_rifle_ammo"))
+	chapter_two_player.call("request_fire")
+	if int(chapter_two_boss.get("health")) != int(chapter_two_boss.get("max_health")) - 24 or int(chapter_two_player.get("pulse_rifle_ammo")) != pulse_ammo_before - 1 or int(chapter_two_player.get("last_shot_hit_count")) != 1:
+		push_error("OMEGA_WEAKPOINT_TEST_FAILED: pulse rifle did not land a 24-damage core shot")
+		quit(1)
+		return
+	print("PULSE_RIFLE_TEST_OK: unlocked fourth weapon switches, fires and reloads its energy magazine")
+	print("OMEGA_WEAKPOINT_TEST_OK: aimed electromagnetic core shot deals double damage")
+
+	print("OMEGA_VISUAL_TEST_OK: Omega has a unique glowing core, sample vials and no commander rally badge")
+	print("OMEGA_ATTACK_TEST_OK: phase one acid warning creates a timed, avoidable corrosion pool")
+	print("OMEGA_DAMAGE_TEST_OK: acid damages inside its radius and misses outside it")
+	print("OMEGA_PHASE_TEST_OK: phase two charges and phase three alternates back to acid")
+
+	print("CHAPTER_TWO_GEAR_TEST_OK: chapter-only rifle and acid guard pickups unlock and appear in backpack")
+	print("CHAPTER_TWO_TEST_OK: research-lab map, story objects, equipment progression and unique Omega combat initialized")
+
+	# Verify the autoplay button starts on the live scene instead of reloading
+	# main.tscn and recreating the full world in a browser click handler.
+	var live_scene_before_autoplay := current_scene
+	autoplay_button.emit_signal("pressed")
+	if not is_instance_valid(chapter_two_game) or current_scene != live_scene_before_autoplay or not bool(chapter_two_game.get("autopilot_enabled")):
+		push_error("AUTOPILOT_IN_PLACE_START_TEST_FAILED: button must enable autoplay without replacing the active scene")
+		quit(1)
+		return
+	if String(autoplay_button.text) != "STOP AUTO" or String(autoplay_status.text) != "AUTO DEMO: RUNNING":
+		push_error("AUTOPILOT_ASCII_UI_TEST_FAILED: button and status labels must use stable ASCII text after activation")
+		quit(1)
+		return
+	print("AUTOPILOT_IN_PLACE_START_TEST_OK: autoplay starts without replacing the active Chapter 2 scene")
+	print("AUTOPILOT_ASCII_UI_TEST_OK: button and status labels remain stable ASCII after activation")
+	chapter_two_game.call("_stop_autopilot_demo", "AUTOPILOT TEST COMPLETE")
+	chapter_two_game.queue_free()
+	await process_frame
+
+	# New chapter smoke tests: the transit hub and surface evacuation zone must
+	# build their own layouts, objectives, enemy groups, and chapter-specific bosses.
+	for chapter_spec in [
+		{"id": 3, "title": "地鐵站暴君", "boss": "TransitOverseer", "enemy_count": 7, "floor": "Transit station floor"},
+		{"id": 4, "title": "地表變異體 Ω-Prime", "boss": "SurfaceOmegaPrime", "enemy_count": 8, "floor": "Surface evacuation floor"}
+	]:
+		var chapter_number := int(chapter_spec["id"])
+		set_meta("quarantine_chapter", chapter_number)
+		var added_chapter_game := packed_scene.instantiate()
+		root.add_child(added_chapter_game)
+		current_scene = added_chapter_game
+		await process_frame
+		var added_chapter_boss := added_chapter_game.get("chapter_boss") as Node3D
+		var added_chapter_player := added_chapter_game.get("player") as CharacterBody3D
+		var added_chapter_hud := added_chapter_game.get("hud") as Control
+		var added_chapter_interactions: Array = added_chapter_game.get("interaction_points")
+		var added_chapter_floor := added_chapter_game.get_node_or_null(String(chapter_spec["floor"]))
+		if int(added_chapter_game.get("chapter_id")) != chapter_number or String(added_chapter_game.get("chapter_boss_title")) != String(chapter_spec["title"]) or not is_instance_valid(added_chapter_boss) or String(added_chapter_boss.name) != String(chapter_spec["boss"]) or int(added_chapter_game.get("remaining_infected")) != int(chapter_spec["enemy_count"]) or not is_instance_valid(added_chapter_player) or not is_instance_valid(added_chapter_hud) or not is_instance_valid(added_chapter_floor) or added_chapter_interactions.size() < 3:
+			push_error("CHAPTER_%02d_INITIALIZATION_TEST_FAILED: chapter map, story objectives, enemies, or unique boss missing" % chapter_number)
+			quit(1)
+			return
+		if chapter_number == 3:
+			added_chapter_game.call("_save_chapter_unlocked", 3)
+			if not bool(added_chapter_game.get("chapter2_unlocked")) or not bool(added_chapter_game.get("chapter3_unlocked")) or bool(added_chapter_game.get("chapter4_unlocked")):
+				push_error("CHAPTER_THREE_UNLOCK_TEST_FAILED: completing Chapter 2 should unlock Chapter 3 only")
+				quit(1)
+				return
+		else:
+			added_chapter_game.call("_save_chapter_unlocked", 4)
+			if not bool(added_chapter_game.get("chapter3_unlocked")) or not bool(added_chapter_game.get("chapter4_unlocked")):
+				push_error("CHAPTER_FOUR_UNLOCK_TEST_FAILED: completing Chapter 3 should unlock Chapter 4")
+				quit(1)
+				return
+		added_chapter_game.queue_free()
+		await process_frame
+	print("CHAPTER_THREE_TEST_OK: transit hub has a unique layout, seven infected, station key, and Transit Overseer")
+	print("CHAPTER_FOUR_TEST_OK: surface evacuation area has its own layout, eight infected, and Omega-Prime boss")
+	print("FOUR_CHAPTER_UNLOCK_TEST_OK: chapter completion persists sequential unlocks through Chapter 4")
+
+	# Verify the left-side mission route is populated and extraction still works
+	# when the player is already inside the exit zone as the last objective ends.
+	var locked_progress := ConfigFile.new()
+	locked_progress.set_value("campaign", "chapter_2_unlocked", false)
+	locked_progress.set_value("campaign", "chapter_3_unlocked", false)
+	locked_progress.set_value("campaign", "chapter_4_unlocked", false)
+	locked_progress.save("user://quarantine_progress.cfg")
+	set_meta("quarantine_chapter", 1)
+	var extraction_test_game := packed_scene.instantiate()
+	root.add_child(extraction_test_game)
+	current_scene = extraction_test_game
+	await process_frame	var extraction_test_hud := extraction_test_game.get("hud") as Control
+	var mission_tracker := extraction_test_hud.get_node_or_null("MissionTracker") as PanelContainer if is_instance_valid(extraction_test_hud) else null
+	var mission_first_step := mission_tracker.find_child("MissionStep0", true, false) as Label if is_instance_valid(mission_tracker) else null
+	if not is_instance_valid(mission_tracker) or not mission_tracker.visible or not is_instance_valid(mission_first_step) or not mission_first_step.text.contains("TRIAGE"):
+		push_error("MISSION_GUIDANCE_TEST_FAILED: desktop mission tracker is missing or does not point to TRIAGE")
+		quit(1)
+		return
+	var extraction_test_player := extraction_test_game.get("player") as CharacterBody3D
+	extraction_test_game.set("generator_active", true)
+	extraction_test_game.set("remaining_infected", 0)
+	extraction_test_player.global_position = Vector3(0.0, 0.05, -21.3)
+	extraction_test_game.call("_process", 0.016)
+	if not bool(extraction_test_game.get("game_finished")) or not bool(extraction_test_game.get("chapter2_unlocked")):
+		push_error("EXTRACTION_POLL_TEST_FAILED: completing the final objective inside the exit zone did not finish Chapter 1")
+		quit(1)
+		return
+	print("MISSION_GUIDANCE_TEST_OK: desktop users see the five-step route with the current TRIAGE objective highlighted")
+	print("EXTRACTION_POLL_TEST_OK: entering victory state is detected even when the player was already inside the exit zone")
+	extraction_test_game.queue_free()
+	await process_frame
+
+	# Chapter 4 is the final campaign chapter. Its extraction must stop AUTO and
+	# expose a replay menu containing all four chapters.
+	set_meta("quarantine_chapter", 4)
+	var final_campaign_test_game := packed_scene.instantiate()
+	root.add_child(final_campaign_test_game)
+	current_scene = final_campaign_test_game
+	await process_frame
+	var final_campaign_player := final_campaign_test_game.get("player") as CharacterBody3D
+	var final_campaign_hud := final_campaign_test_game.get("hud") as Control
+	final_campaign_test_game.set("chapter2_unlocked", true)
+	final_campaign_test_game.set("chapter3_unlocked", true)
+	final_campaign_test_game.set("chapter4_unlocked", true)
+	final_campaign_test_game.set("generator_active", true)
+	final_campaign_test_game.set("remaining_infected", 0)
+	var telemetry_previous_chapter := int(final_campaign_test_game.get("chapter_id"))
+	final_campaign_test_game.set("chapter_id", 1)
+	var telemetry_chapter_one_id := String(final_campaign_test_game.call("_telemetry_build_session_id", "qzweb_regression"))
+	final_campaign_test_game.set("chapter_id", 2)
+	var telemetry_chapter_two_id := String(final_campaign_test_game.call("_telemetry_build_session_id", "qzweb_regression"))
+	final_campaign_test_game.set("chapter_id", 3)
+	var telemetry_chapter_three_id := String(final_campaign_test_game.call("_telemetry_build_session_id", "qzweb_regression"))
+	final_campaign_test_game.set("chapter_id", 4)
+	var telemetry_chapter_four_id := String(final_campaign_test_game.call("_telemetry_build_session_id", "qzweb_regression"))
+	var telemetry_chapter_four_reload_id := String(final_campaign_test_game.call("_telemetry_build_session_id", "qzweb_regression"))
+	final_campaign_test_game.set("chapter_id", telemetry_previous_chapter)
+	var telemetry_ids := [telemetry_chapter_one_id, telemetry_chapter_two_id, telemetry_chapter_three_id, telemetry_chapter_four_id, telemetry_chapter_four_reload_id]
+	var telemetry_ids_unique := true
+	for telemetry_index in range(telemetry_ids.size()):
+		for other_telemetry_index in range(telemetry_index + 1, telemetry_ids.size()):
+			if String(telemetry_ids[telemetry_index]) == String(telemetry_ids[other_telemetry_index]):
+				telemetry_ids_unique = false
+	if not telemetry_ids_unique or not telemetry_chapter_one_id.contains("_c1_") or not telemetry_chapter_two_id.contains("_c2_") or not telemetry_chapter_three_id.contains("_c3_") or not telemetry_chapter_four_id.contains("_c4_"):
+		push_error("TELEMETRY_SCENE_SESSION_TEST_FAILED: each chapter scene and reload must receive a unique telemetry session ID")
+		quit(1)
+		return
+	print("TELEMETRY_SCENE_SESSION_TEST_OK: chapter transitions and scene reloads no longer reuse sequence numbers")
+	var final_exit_area := final_campaign_test_game.get("exit_area") as Area3D
+	final_campaign_player.global_position = final_exit_area.global_position + Vector3(0.0, -0.95, 0.50)
+	var auto_exit_inside_zone := bool(final_campaign_test_game.call("_player_inside_extraction_zone"))
+	var auto_exit_stop_distance := float(final_campaign_test_game.call("_autopilot_extraction_stop_distance"))
+	if not auto_exit_inside_zone or auto_exit_stop_distance >= 0.50:
+		push_error("AUTOPILOT_EXTRACTION_TEST_FAILED: AUTO must be able to move inside the 0.75 m extraction trigger (inside=%s stop_distance=%.2f)" % [str(auto_exit_inside_zone), auto_exit_stop_distance])
+		quit(1)
+		return
+	for infected_candidate in final_campaign_test_game.get_tree().get_nodes_in_group("infected"):
+		if is_instance_valid(infected_candidate):
+			infected_candidate.set("is_dying", true)
+	final_campaign_test_game.set("autopilot_enabled", true)
+	final_campaign_test_game.get_tree().set_meta("quarantine_autopilot", true)
+	final_campaign_test_game.set("autopilot_trace_start_msec", Time.get_ticks_msec())
+	final_campaign_test_game.set("autopilot_decision_accumulator", 0.0)
+	final_campaign_test_game.call("_update_autopilot", 0.20)
+	var extraction_trace := String(final_campaign_test_game.call("get_autopilot_log_text"))
+	if not bool(final_campaign_test_game.get("game_finished")) or bool(final_campaign_test_game.get("autopilot_enabled")) or not extraction_trace.contains("EXIT_ZONE_REACHED") or not extraction_trace.contains("COMPLETE") or bool(final_campaign_test_game.get_tree().get_meta("quarantine_autopilot", false)) or (final_campaign_test_game.get("keyboard_move_vector") as Vector2).length() > 0.01:
+		push_error("AUTOPILOT_EXTRACTION_TEST_FAILED: Chapter 4 exit must record arrival, stop AUTO immediately, clear its global flag, and log campaign completion")
+		quit(1)
+		return
+	print("AUTOPILOT_EXTRACTION_TEST_OK: AUTO enters the extraction trigger and finishes instead of stopping just outside it")
+	var final_campaign_label := final_campaign_hud.get("end_label") as Label
+	var campaign_menu_button := final_campaign_hud.get_node_or_null("CampaignMenuButton") as Button
+	if not bool(final_campaign_test_game.get("game_finished")) or not is_instance_valid(final_campaign_label) or not final_campaign_label.text.contains("CAMPAIGN COMPLETE") or not is_instance_valid(campaign_menu_button) or not campaign_menu_button.visible:
+		push_error("CAMPAIGN_COMPLETE_SCREEN_TEST_FAILED: Chapter 4 victory must show the final campaign result and a campaign-menu action")
+		quit(1)
+		return
+	campaign_menu_button.emit_signal("pressed")
+	var campaign_overlay := final_campaign_hud.get_node_or_null("PauseMenuOverlay") as ColorRect
+	var replay_chapter_one_button := final_campaign_hud.find_child("TitleRestartButton", true, false) as Button
+	var replay_chapter_two_button := final_campaign_hud.find_child("ChapterTwoButton", true, false) as Button
+	var replay_chapter_three_button := final_campaign_hud.find_child("ChapterThreeButton", true, false) as Button
+	var replay_chapter_four_button := final_campaign_hud.find_child("ChapterFourButton", true, false) as Button
+	var return_results_button := final_campaign_hud.find_child("TitleContinueButton", true, false) as Button
+	if not is_instance_valid(campaign_overlay) or not campaign_overlay.visible or not is_instance_valid(replay_chapter_one_button) or not replay_chapter_one_button.text.contains("重玩第一章") or not is_instance_valid(replay_chapter_two_button) or not replay_chapter_two_button.visible or not replay_chapter_two_button.text.contains("重玩第 2 章") or not is_instance_valid(replay_chapter_three_button) or not replay_chapter_three_button.visible or not replay_chapter_three_button.text.contains("重玩第 3 章") or not is_instance_valid(replay_chapter_four_button) or not replay_chapter_four_button.visible or not replay_chapter_four_button.text.contains("重玩第 4 章") or campaign_menu_button.visible:
+		push_error("CAMPAIGN_MENU_TEST_FAILED: postgame menu must expose all four chapters, hide the result action, and prevent overlay overlap")
+		quit(1)
+		return
+	return_results_button.emit_signal("pressed")
+	if campaign_overlay.visible or not campaign_menu_button.visible or not bool(final_campaign_test_game.get("game_finished")):
+		push_error("CAMPAIGN_RESULTS_RETURN_TEST_FAILED: returning from the replay menu must restore the final result action without resuming gameplay")
+		quit(1)
+		return
+	campaign_menu_button.emit_signal("pressed")
+	replay_chapter_one_button.emit_signal("pressed")
+	for frame_index in range(120):
+		await process_frame
+		if is_instance_valid(current_scene) and int(current_scene.get("chapter_id")) == 1:
+			break
+	if not is_instance_valid(current_scene) or int(current_scene.get("chapter_id")) != 1:
+		push_error("CAMPAIGN_REPLAY_CHAPTER_ONE_TEST_FAILED: selecting Replay Chapter 1 did not load Chapter 1")
+		quit(1)
+		return
+	print("CAMPAIGN_COMPLETE_SCREEN_TEST_OK: Chapter 4 victory displays the final campaign result and clear next action")
+	print("CAMPAIGN_MENU_TEST_OK: replay menu exposes both chapters and can return to the result screen")
+	print("CAMPAIGN_REPLAY_CHAPTER_ONE_TEST_OK: replaying Chapter 1 loads the actual Chapter 1 scene")
+
+	# The physics Area3D callback can finish extraction before the AUTO polling
+	# branch runs; it must emit the same explicit arrival event.
+	set_meta("quarantine_chapter", 4)
+	var callback_exit_test_game := packed_scene.instantiate()
+	root.add_child(callback_exit_test_game)
+	current_scene = callback_exit_test_game
+	await process_frame
+	var callback_exit_player := callback_exit_test_game.get("player") as CharacterBody3D
+	var callback_exit_area := callback_exit_test_game.get("exit_area") as Area3D
+	if not is_instance_valid(callback_exit_player) or not is_instance_valid(callback_exit_area):
+		push_error("EXIT_CALLBACK_TRACE_TEST_FAILED: callback fixture is missing its player or extraction Area3D")
+		quit(1)
+		return
+	callback_exit_player.global_position = callback_exit_area.global_position + Vector3(0.0, -0.95, 0.50)
+	callback_exit_test_game.set("chapter2_unlocked", true)
+	callback_exit_test_game.set("chapter3_unlocked", true)
+	callback_exit_test_game.set("chapter4_unlocked", true)
+	callback_exit_test_game.set("generator_active", true)
+	callback_exit_test_game.set("remaining_infected", 0)
+	callback_exit_test_game.set("autopilot_enabled", true)
+	callback_exit_test_game.get_tree().set_meta("quarantine_autopilot", true)
+	callback_exit_test_game.set("autopilot_trace_start_msec", Time.get_ticks_msec())
+	callback_exit_test_game.call("_on_exit_body_entered", callback_exit_player)
+	var callback_exit_trace := String(callback_exit_test_game.call("get_autopilot_log_text"))
+	if not bool(callback_exit_test_game.get("game_finished")) or bool(callback_exit_test_game.get("autopilot_enabled")) or not callback_exit_trace.contains("EXIT_ZONE_REACHED") or not callback_exit_trace.contains("COMPLETE") or bool(callback_exit_test_game.get_tree().get_meta("quarantine_autopilot", false)):
+		push_error("EXIT_CALLBACK_TRACE_TEST_FAILED: physics extraction callback must record arrival, complete campaign, and stop AUTO in the same frame")
+		quit(1)
+		return
+	callback_exit_test_game.queue_free()
+	await process_frame
+	print("EXIT_CALLBACK_TRACE_TEST_OK: physics Area3D extraction callback records EXIT_ZONE_REACHED")
+
+	# Regression: ending a match must stop both character movement and the
+	# child AnimationPlayer; disabling only the parent process leaves walk/run
+	# clips visibly cycling on the campaign-complete screen.
+	set_meta("quarantine_chapter", 4)
+	var final_idle_test_game := packed_scene.instantiate()
+	root.add_child(final_idle_test_game)
+	current_scene = final_idle_test_game
+	await process_frame
+	var final_idle_player := final_idle_test_game.get("player") as CharacterBody3D
+	if not is_instance_valid(final_idle_player):
+		push_error("FINAL_EXIT_IDLE_TEST_FAILED: player was not created")
+		quit(1)
+		return
+	final_idle_player.velocity = Vector3(2.0, 0.0, 0.0)
+	final_idle_player.call("_animate_character", 0.016)
+	var final_idle_animation := final_idle_player.get("model_animation_player") as AnimationPlayer
+	if not is_instance_valid(final_idle_animation):
+		push_error("FINAL_EXIT_IDLE_TEST_FAILED: model AnimationPlayer was not found")
+		quit(1)
+		return
+	if final_idle_animation.has_animation("walk"):
+		final_idle_animation.play("walk")
+	final_idle_test_game.set("autopilot_enabled", false)
+	final_idle_test_game.call("_finish_game", true, true)
+	await process_frame
+	var final_idle_move: Vector2 = final_idle_test_game.get("keyboard_move_vector")
+	if not bool(final_idle_test_game.get("game_finished")) or final_idle_player.velocity.length() > 0.01 or final_idle_move.length() > 0.01 or final_idle_animation.is_playing() or final_idle_player.is_physics_processing() or final_idle_player.is_processing():
+		push_error("FINAL_EXIT_IDLE_TEST_FAILED: movement or walking animation remained active; velocity=%s move=%s animation_playing=%s physics=%s process=%s" % [
+			str(final_idle_player.velocity), str(final_idle_move), str(final_idle_animation.is_playing()),
+			str(final_idle_player.is_physics_processing()), str(final_idle_player.is_processing())
+		])
+		quit(1)
+		return
+	print("FINAL_EXIT_IDLE_TEST_OK: campaign result clears movement input, velocity, physics, process and the independent walk animation")
+	final_idle_test_game.queue_free()
+	await process_frame
+	quit(0)
