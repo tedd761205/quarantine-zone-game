@@ -3299,10 +3299,15 @@ func _run_chapter_flow_test() -> void:
 		push_error("FINAL_CHOICE_PROMPT_TEST_FAILED: director hologram, both touch buttons or the locked result menu was not displayed")
 		quit(1)
 		return
-	# Drive the actual connected Button signal for the destruction branch.
+	# Drive the actual connected Button signal for the destruction branch and its full end sequence.
 	destroy_choice_button.emit_signal("pressed")
-	if String(secret_chapter_end_label.text).find("THE LAST LOCK") < 0 or not secret_chapter_menu_button.visible or String(secret_chapter_test_game.call("get_final_choice")) != "destroy":
-		push_error("FINAL_CHOICE_DESTROY_TEST_FAILED: destroy button did not persist and display its ending")
+	var destroy_ending_overlay := secret_chapter_hud.get("branch_ending_overlay") as ColorRect
+	var destroy_ending_header := secret_chapter_hud.get("branch_ending_header") as Label
+	var destroy_ending_message := secret_chapter_hud.get("branch_ending_message") as Label
+	var destroy_ending_continue := secret_chapter_hud.get("branch_ending_continue_button") as Button
+	var destroy_ending_skip := secret_chapter_hud.get("branch_ending_skip_button") as Button
+	if String(secret_chapter_end_label.text).find("THE LAST LOCK") < 0 or String(secret_chapter_test_game.call("get_final_choice")) != "destroy" or not is_instance_valid(destroy_ending_overlay) or not destroy_ending_overlay.visible or not is_instance_valid(destroy_ending_header) or not destroy_ending_header.text.contains("CORE DESTRUCTION") or not is_instance_valid(destroy_ending_message) or not is_instance_valid(destroy_ending_continue) or not is_instance_valid(destroy_ending_skip) or secret_chapter_menu_button.visible:
+		push_error("FINAL_CHOICE_DESTROY_CINEMATIC_TEST_FAILED: destroy branch did not launch its distinct ending scene")
 		quit(1)
 		return
 	var destroy_archive: Array = secret_chapter_test_game.call("get_chapter_evidence_archive")
@@ -3311,7 +3316,19 @@ func _run_chapter_flow_test() -> void:
 		push_error("FINAL_CHOICE_ARCHIVE_TEST_FAILED: selected ending was not recorded in the evidence archive")
 		quit(1)
 		return
-	# CI resets the local file between branches to verify both endings; production UI never offers a reset.
+	destroy_ending_continue.emit_signal("pressed")
+	destroy_ending_continue.emit_signal("pressed")
+	destroy_ending_continue.emit_signal("pressed")
+	if not destroy_ending_header.text.contains("END CREDITS") or not destroy_ending_message.text.contains("THE SYSTEM IS GONE") or destroy_ending_skip.visible or not destroy_ending_continue.text.contains("CLOSE"):
+		push_error("FINAL_CHOICE_DESTROY_CREDITS_TEST_FAILED: destruction route did not reveal its unique credit roll")
+		quit(1)
+		return
+	destroy_ending_continue.emit_signal("pressed")
+	if destroy_ending_overlay.visible or not secret_chapter_end_label.visible or not secret_chapter_menu_button.visible:
+		push_error("FINAL_CHOICE_DESTROY_CLOSE_TEST_FAILED: destruction credits did not return to the result screen")
+		quit(1)
+		return
+	# CI clears the local choice between branches; production UI never offers a reset.
 	var clear_choice_for_branch_test := ConfigFile.new()
 	clear_choice_for_branch_test.set_value("ending", "choice", "")
 	if clear_choice_for_branch_test.save("user://quarantine_final_choice.cfg") != OK:
@@ -3324,14 +3341,36 @@ func _run_chapter_flow_test() -> void:
 		quit(1)
 		return
 	takeover_choice_button.emit_signal("pressed")
-	if String(secret_chapter_end_label.text).find("THE NEW ARCHIVIST") < 0 or String(secret_chapter_test_game.call("get_final_choice")) != "takeover":
-		push_error("FINAL_CHOICE_TAKEOVER_TEST_FAILED: takeover button did not persist and display its ending")
+	var takeover_ending_header := secret_chapter_hud.get("branch_ending_header") as Label
+	var takeover_ending_message := secret_chapter_hud.get("branch_ending_message") as Label
+	var takeover_ending_continue := secret_chapter_hud.get("branch_ending_continue_button") as Button
+	var takeover_ending_skip := secret_chapter_hud.get("branch_ending_skip_button") as Button
+	if String(secret_chapter_end_label.text).find("THE NEW ARCHIVIST") < 0 or String(secret_chapter_test_game.call("get_final_choice")) != "takeover" or not destroy_ending_overlay.visible or not takeover_ending_header.text.contains("ROOT TRANSFER") or not takeover_ending_message.text.contains("新的 ROOT 身分") or secret_chapter_menu_button.visible:
+		push_error("FINAL_CHOICE_TAKEOVER_CINEMATIC_TEST_FAILED: takeover branch did not launch its distinct ending scene")
+		quit(1)
+		return
+	takeover_ending_skip.emit_signal("pressed")
+	if not takeover_ending_header.text.contains("END CREDITS") or not takeover_ending_message.text.contains("CONTROL TRANSFERRED") or takeover_ending_skip.visible or not takeover_ending_continue.text.contains("CLOSE"):
+		push_error("FINAL_CHOICE_TAKEOVER_CREDITS_TEST_FAILED: takeover route did not reveal its unique credit roll")
+		quit(1)
+		return
+	takeover_ending_continue.emit_signal("pressed")
+	if destroy_ending_overlay.visible or not secret_chapter_end_label.visible or not secret_chapter_menu_button.visible:
+		push_error("FINAL_CHOICE_TAKEOVER_CLOSE_TEST_FAILED: takeover credits did not return to the result screen")
 		quit(1)
 		return
 	if bool(secret_chapter_test_game.call("save_final_choice", "destroy")) or String(secret_chapter_test_game.call("get_final_choice")) != "takeover":
 		push_error("FINAL_CHOICE_IMMUTABLE_TEST_FAILED: an existing ending choice was unexpectedly overwritten")
 		quit(1)
 		return
+	# Existing local choice must replay only its matching branch when the result is revisited.
+	secret_chapter_hud.call("_show_final_choice_prompt")
+	if not destroy_ending_overlay.visible or String(secret_chapter_hud.get("branch_ending_choice")) != "takeover" or final_choice_overlay.visible:
+		push_error("FINAL_CHOICE_REPLAY_TEST_FAILED: saved ending did not replay the selected branch")
+		quit(1)
+		return
+	takeover_ending_skip.emit_signal("pressed")
+	takeover_ending_continue.emit_signal("pressed")
 	secret_chapter_test_game.queue_free()
 	await process_frame
 	set_meta("quarantine_investigation_mode", false)

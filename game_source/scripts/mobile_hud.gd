@@ -75,6 +75,19 @@ var final_choice_overlay: ColorRect
 var final_choice_status_label: Label
 var final_choice_destroy_button: Button
 var final_choice_takeover_button: Button
+var branch_ending_overlay: ColorRect
+var branch_ending_header: Label
+var branch_ending_message: Label
+var branch_ending_counter: Label
+var branch_ending_continue_button: Button
+var branch_ending_skip_button: Button
+var branch_ending_scene_card: PanelContainer
+var branch_ending_scene_status: Label
+var branch_ending_scene_core: Label
+var branch_ending_scene_footer: Label
+var branch_ending_choice: String = ""
+var branch_ending_step: int = 0
+var branch_ending_active: bool = false
 var autopilot_button: Button
 var autopilot_status_label: Label
 var autopilot_log_button: Button
@@ -2038,15 +2051,315 @@ func _select_final_choice(choice: String) -> void:
 	_display_final_choice_ending(choice)
 
 func _display_final_choice_ending(choice: String) -> void:
+	if choice != "destroy" and choice != "takeover":
+		return
 	if is_instance_valid(final_choice_overlay):
 		final_choice_overlay.visible = false
 	if is_instance_valid(end_label):
-		end_label.visible = true
 		end_label.add_theme_font_size_override("font_size", 20)
 		if choice == "destroy":
 			end_label.text = "FINAL ENDING  /  THE LAST LOCK\n你選擇摧毀 ARCHIVIST。研究主管親手解除最後一道授權，\n你切斷主控核心，所有自動培養與遠端指令永久停止。\n原始證據已送往公開頻道；沒有人能再重啟這場實驗。\n\nTHE SYSTEM IS GONE  /  THE RECORDS REMAIN"
 		else:
 			end_label.text = "FINAL ENDING  /  THE NEW ARCHIVIST\n你選擇接管 ARCHIVIST。研究主管交出最後的管理金鑰，\n你凍結所有實驗與自動指令，並接管原始封存資料。\n系統停止了，但管理權限仍在你手中；下一個決定，\n將由新的 ARCHIVIST 作出。\n\nCONTROL TRANSFERRED  /  THE WATCH CONTINUES"
+	_start_branch_ending_sequence(choice)
+
+func _build_branch_ending_overlay() -> void:
+	branch_ending_overlay = ColorRect.new()
+	branch_ending_overlay.name = "BranchEndingCinematic"
+	branch_ending_overlay.color = Color(0.004, 0.009, 0.018, 0.992)
+	branch_ending_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	branch_ending_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	branch_ending_overlay.z_index = 300
+	add_child(branch_ending_overlay)
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 18)
+	margin.add_theme_constant_override("margin_top", 16)
+	margin.add_theme_constant_override("margin_right", 18)
+	margin.add_theme_constant_override("margin_bottom", 16)
+	branch_ending_overlay.add_child(margin)
+
+	var panel := PanelContainer.new()
+	panel.name = "BranchEndingPanel"
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.012, 0.025, 0.043, 0.99)
+	panel_style.border_color = Color(0.32, 0.72, 0.82, 0.92)
+	panel_style.set_border_width_all(2)
+	panel_style.set_corner_radius_all(12)
+	panel_style.content_margin_left = 20.0
+	panel_style.content_margin_top = 18.0
+	panel_style.content_margin_right = 20.0
+	panel_style.content_margin_bottom = 18.0
+	panel.add_theme_stylebox_override("panel", panel_style)
+	margin.add_child(panel)
+
+	var content := VBoxContainer.new()
+	content.name = "BranchEndingContent"
+	content.alignment = BoxContainer.ALIGNMENT_CENTER
+	content.add_theme_constant_override("separation", 12)
+	panel.add_child(content)
+
+	var top_spacer := Control.new()
+	top_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content.add_child(top_spacer)
+
+	var kicker := Label.new()
+	kicker.text = "QUARANTINE ZONE  /  FINAL SEQUENCE"
+	kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	kicker.add_theme_color_override("font_color", Color(0.55, 0.68, 0.76))
+	kicker.add_theme_font_size_override("font_size", 12)
+	content.add_child(kicker)
+
+	branch_ending_header = Label.new()
+	branch_ending_header.name = "BranchEndingHeader"
+	branch_ending_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	branch_ending_header.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	branch_ending_header.add_theme_color_override("font_color", Color(0.96, 0.82, 0.53))
+	branch_ending_header.add_theme_font_size_override("font_size", 23)
+	content.add_child(branch_ending_header)
+
+	branch_ending_scene_card = PanelContainer.new()
+	branch_ending_scene_card.name = "BranchEndingScenePlate"
+	branch_ending_scene_card.custom_minimum_size = Vector2(0.0, 112.0)
+	var scene_style := StyleBoxFlat.new()
+	scene_style.bg_color = Color(0.025, 0.055, 0.075, 0.96)
+	scene_style.border_color = Color(0.30, 0.78, 0.88, 0.90)
+	scene_style.set_border_width_all(1)
+	scene_style.set_corner_radius_all(8)
+	scene_style.content_margin_left = 14.0
+	scene_style.content_margin_top = 12.0
+	scene_style.content_margin_right = 14.0
+	scene_style.content_margin_bottom = 12.0
+	branch_ending_scene_card.add_theme_stylebox_override("panel", scene_style)
+	content.add_child(branch_ending_scene_card)
+
+	var scene_row := HBoxContainer.new()
+	scene_row.add_theme_constant_override("separation", 12)
+	branch_ending_scene_card.add_child(scene_row)
+
+	var left_column := VBoxContainer.new()
+	left_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_column.alignment = BoxContainer.ALIGNMENT_CENTER
+	scene_row.add_child(left_column)
+	var left_kicker := Label.new()
+	left_kicker.text = "CORE / AUTHORITY"
+	left_kicker.add_theme_color_override("font_color", Color(0.52, 0.69, 0.78))
+	left_kicker.add_theme_font_size_override("font_size", 10)
+	left_column.add_child(left_kicker)
+	branch_ending_scene_status = Label.new()
+	branch_ending_scene_status.name = "BranchEndingSceneStatus"
+	branch_ending_scene_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	branch_ending_scene_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	branch_ending_scene_status.add_theme_color_override("font_color", Color(0.96, 0.78, 0.58))
+	branch_ending_scene_status.add_theme_font_size_override("font_size", 13)
+	left_column.add_child(branch_ending_scene_status)
+
+	var core_panel := PanelContainer.new()
+	core_panel.name = "BranchEndingCoreGlyphPanel"
+	core_panel.custom_minimum_size = Vector2(76.0, 76.0)
+	var core_style := StyleBoxFlat.new()
+	core_style.bg_color = Color(0.055, 0.09, 0.12, 1.0)
+	core_style.border_color = Color(0.95, 0.42, 0.28, 0.95)
+	core_style.set_border_width_all(2)
+	core_style.set_corner_radius_all(38)
+	core_panel.add_theme_stylebox_override("panel", core_style)
+	scene_row.add_child(core_panel)
+	branch_ending_scene_core = Label.new()
+	branch_ending_scene_core.name = "BranchEndingSceneCore"
+	branch_ending_scene_core.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	branch_ending_scene_core.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	branch_ending_scene_core.add_theme_color_override("font_color", Color(1.0, 0.62, 0.42))
+	branch_ending_scene_core.add_theme_font_size_override("font_size", 38)
+	core_panel.add_child(branch_ending_scene_core)
+
+	var right_column := VBoxContainer.new()
+	right_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_column.alignment = BoxContainer.ALIGNMENT_CENTER
+	scene_row.add_child(right_column)
+	var right_kicker := Label.new()
+	right_kicker.text = "NETWORK / SYSTEM"
+	right_kicker.add_theme_color_override("font_color", Color(0.52, 0.69, 0.78))
+	right_kicker.add_theme_font_size_override("font_size", 10)
+	right_column.add_child(right_kicker)
+	branch_ending_scene_footer = Label.new()
+	branch_ending_scene_footer.name = "BranchEndingSceneFooter"
+	branch_ending_scene_footer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	branch_ending_scene_footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	branch_ending_scene_footer.add_theme_color_override("font_color", Color(0.82, 0.88, 0.92))
+	branch_ending_scene_footer.add_theme_font_size_override("font_size", 12)
+	right_column.add_child(branch_ending_scene_footer)
+
+	branch_ending_message = Label.new()
+	branch_ending_message.name = "BranchEndingMessage"
+	branch_ending_message.custom_minimum_size = Vector2(0.0, 132.0)
+	branch_ending_message.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	branch_ending_message.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	branch_ending_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	branch_ending_message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	branch_ending_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	branch_ending_message.add_theme_color_override("font_color", Color(0.87, 0.91, 0.93))
+	branch_ending_message.add_theme_font_size_override("font_size", 18)
+	content.add_child(branch_ending_message)
+
+	branch_ending_counter = Label.new()
+	branch_ending_counter.name = "BranchEndingCounter"
+	branch_ending_counter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	branch_ending_counter.add_theme_color_override("font_color", Color(0.54, 0.67, 0.74))
+	branch_ending_counter.add_theme_font_size_override("font_size", 11)
+	content.add_child(branch_ending_counter)
+
+	var bottom_spacer := Control.new()
+	bottom_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content.add_child(bottom_spacer)
+
+	var actions := HBoxContainer.new()
+	actions.name = "BranchEndingActions"
+	actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	actions.add_theme_constant_override("separation", 10)
+	content.add_child(actions)
+
+	branch_ending_skip_button = _make_pause_button("略過片尾  /  SKIP", Callable(self, "_skip_branch_ending"))
+	branch_ending_skip_button.name = "BranchEndingSkipButton"
+	branch_ending_skip_button.custom_minimum_size = Vector2(126.0, 50.0)
+	actions.add_child(branch_ending_skip_button)
+
+	branch_ending_continue_button = _make_pause_button("繼續  /  CONTINUE", Callable(self, "_advance_branch_ending"))
+	branch_ending_continue_button.name = "BranchEndingContinueButton"
+	branch_ending_continue_button.custom_minimum_size = Vector2(170.0, 50.0)
+	actions.add_child(branch_ending_continue_button)
+
+	var footer := Label.new()
+	footer.text = "LOCAL ENDING RECORD  /  SAVED ON THIS DEVICE"
+	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	footer.add_theme_color_override("font_color", Color(0.38, 0.50, 0.58))
+	footer.add_theme_font_size_override("font_size", 10)
+	content.add_child(footer)
+
+func _start_branch_ending_sequence(choice: String) -> void:
+	if choice != "destroy" and choice != "takeover":
+		return
+	if not is_instance_valid(branch_ending_overlay):
+		_build_branch_ending_overlay()
+	branch_ending_choice = choice
+	branch_ending_step = 0
+	branch_ending_active = true
+	branch_ending_overlay.visible = true
+	if is_instance_valid(end_label):
+		end_label.visible = false
+	if is_instance_valid(final_choice_overlay):
+		final_choice_overlay.visible = false
+	if is_instance_valid(campaign_menu_button):
+		campaign_menu_button.visible = false
+	_refresh_branch_ending_page()
+
+func _refresh_branch_ending_page() -> void:
+	if not is_instance_valid(branch_ending_header) or not is_instance_valid(branch_ending_message):
+		return
+	var destroying := branch_ending_choice == "destroy"
+	var accent := Color(0.97, 0.42, 0.27) if destroying else Color(0.28, 0.82, 0.92)
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.012, 0.025, 0.043, 0.99)
+	panel_style.border_color = accent
+	panel_style.set_border_width_all(2)
+	panel_style.set_corner_radius_all(12)
+	panel_style.content_margin_left = 20.0
+	panel_style.content_margin_top = 18.0
+	panel_style.content_margin_right = 20.0
+	panel_style.content_margin_bottom = 18.0
+	var main_panel := branch_ending_overlay.get_node_or_null("MarginContainer/BranchEndingPanel") as PanelContainer
+	if is_instance_valid(main_panel):
+		main_panel.add_theme_stylebox_override("panel", panel_style)
+	var scene_style := StyleBoxFlat.new()
+	scene_style.bg_color = Color(0.055, 0.025, 0.025, 0.96) if destroying else Color(0.018, 0.075, 0.09, 0.96)
+	scene_style.border_color = accent
+	scene_style.set_border_width_all(1)
+	scene_style.set_corner_radius_all(8)
+	scene_style.content_margin_left = 14.0
+	scene_style.content_margin_top = 12.0
+	scene_style.content_margin_right = 14.0
+	scene_style.content_margin_bottom = 12.0
+	branch_ending_scene_card.add_theme_stylebox_override("panel", scene_style)
+	var core_panel := branch_ending_scene_core.get_parent() as PanelContainer
+	var core_style := StyleBoxFlat.new()
+	core_style.bg_color = Color(0.15, 0.035, 0.025, 1.0) if destroying else Color(0.025, 0.12, 0.16, 1.0)
+	core_style.border_color = accent
+	core_style.set_border_width_all(2)
+	core_style.set_corner_radius_all(38)
+	if is_instance_valid(core_panel):
+		core_panel.add_theme_stylebox_override("panel", core_style)
+	branch_ending_scene_core.add_theme_color_override("font_color", accent)
+	branch_ending_scene_core.text = "×" if destroying else "Ω"
+	branch_ending_scene_status.add_theme_color_override("font_color", accent)
+	branch_ending_scene_status.text = "CORE STATUS  /  MELTDOWN" if destroying else "AUTHORITY  /  ROOT ACCEPTED"
+	branch_ending_scene_footer.text = "NETWORK  /  ALL NODES OFFLINE" if destroying else "EXPERIMENTS  /  FROZEN"
+	branch_ending_header.add_theme_color_override("font_color", accent)
+	if destroying:
+		match branch_ending_step:
+			0:
+				branch_ending_header.text = "THE LAST LOCK  /  CORE DESTRUCTION"
+				branch_ending_message.text = "倒數歸零。研究主管解除最後一道安全鎖，你將核心輸入端與外部培養鏈一併切斷。\n紅色警示燈逐一熄滅，ARCHIVIST 的最後一個程序停止回應。"
+				branch_ending_counter.text = "FINAL SEQUENCE  ·  01 / 04"
+			1:
+				branch_ending_header.text = "NETWORK COLLAPSE  /  ALL NODES OFFLINE"
+				branch_ending_message.text = "秘密設施的伺服器逐區失去供電。所有外部連線中斷，培養艙解除生命維持。\n你確認沒有任何自動備援可以重啟 ARCHIVIST。"
+				branch_ending_counter.text = "FINAL SEQUENCE  ·  02 / 04"
+			2:
+				branch_ending_header.text = "DAWN AFTER THE BLACK SITE"
+				branch_ending_message.text = "求救與證據副本抵達公開頻道。研究主管留在設施，陪你確認最後一座主機停止運作。\n你離開封鎖區，這次沒有新的指令追上來。"
+				branch_ending_counter.text = "FINAL SEQUENCE  ·  03 / 04"
+			_:
+				branch_ending_header.text = "END CREDITS  /  THE LAST LOCK"
+				branch_ending_message.text = "封鎖區：零號病房\n\n故事與遊戲設計：封鎖區開發小組\n特別感謝：每一位找回真相並選擇終止 ARCHIVIST 的倖存者\n\nTHE SYSTEM IS GONE  /  THE RECORDS REMAIN"
+				branch_ending_counter.text = "FINAL CREDIT ROLL  ·  DESTROY ROUTE"
+	else:
+		match branch_ending_step:
+			0:
+				branch_ending_header.text = "THE NEW ARCHIVIST  /  ROOT TRANSFER"
+				branch_ending_message.text = "身分金鑰完成交接。舊管理者權限撤銷，你以新的 ROOT 身分接收主控台。\n所有實驗流程立即凍結，封存資料轉入唯讀保護。"
+				branch_ending_counter.text = "FINAL SEQUENCE  ·  01 / 04"
+			1:
+				branch_ending_header.text = "CONTAINMENT PROTOCOL  /  EXPERIMENTS FROZEN"
+				branch_ending_message.text = "新的管理指令封鎖全部培養艙與實驗排程。原始資料完成雜湊封存，任何人都無法暗中修改。\nARCHIVIST 仍在，但只能依照你的授權讀取紀錄。"
+				branch_ending_counter.text = "FINAL SEQUENCE  ·  02 / 04"
+			2:
+				branch_ending_header.text = "A NEW WATCH BEGINS"
+				branch_ending_message.text = "封鎖區恢復安靜。你掌握整個系統的唯一管理金鑰，也承擔守護資料的責任。\n主控台最後顯示：下一筆指令，等待新管理者。"
+				branch_ending_counter.text = "FINAL SEQUENCE  ·  03 / 04"
+			_:
+				branch_ending_header.text = "END CREDITS  /  THE NEW ARCHIVIST"
+				branch_ending_message.text = "封鎖區：零號病房\n\n故事與遊戲設計：封鎖區開發小組\n特別感謝：每一位選擇接下 ARCHIVIST 責任的倖存者\n\nCONTROL TRANSFERRED  /  THE WATCH CONTINUES"
+				branch_ending_counter.text = "FINAL CREDIT ROLL  ·  TAKEOVER ROUTE"
+	var scale := clampf(minf(get_viewport_rect().size.x / 960.0, get_viewport_rect().size.y / 640.0), 0.72, 1.0)
+	branch_ending_header.add_theme_font_size_override("font_size", maxi(15, roundi(23.0 * scale)))
+	branch_ending_message.add_theme_font_size_override("font_size", maxi(14, roundi(18.0 * scale)))
+	branch_ending_counter.add_theme_font_size_override("font_size", maxi(10, roundi(11.0 * scale)))
+	branch_ending_skip_button.visible = branch_ending_step < 3
+	branch_ending_continue_button.text = "返回結局  /  CLOSE" if branch_ending_step >= 3 else "繼續  /  CONTINUE"
+
+func _advance_branch_ending() -> void:
+	if not branch_ending_active:
+		return
+	if branch_ending_step >= 3:
+		_close_branch_ending_sequence()
+		return
+	branch_ending_step += 1
+	_refresh_branch_ending_page()
+
+func _skip_branch_ending() -> void:
+	if not branch_ending_active:
+		return
+	branch_ending_step = 3
+	_refresh_branch_ending_page()
+
+func _close_branch_ending_sequence() -> void:
+	branch_ending_active = false
+	if is_instance_valid(branch_ending_overlay):
+		branch_ending_overlay.visible = false
+	if is_instance_valid(end_label):
+		end_label.visible = true
 	if is_instance_valid(campaign_menu_button):
 		campaign_menu_button.visible = true
 		campaign_menu_button.text = "戰役選單  /  CAMPAIGN MENU"
