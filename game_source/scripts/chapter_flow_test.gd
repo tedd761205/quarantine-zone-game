@@ -3082,8 +3082,28 @@ func _run_chapter_flow_test() -> void:
 	true_ending_test_game.call("_finish_game", true, true)
 	var true_ending_hud := true_ending_test_game.get("hud") as Control
 	var true_ending_label := true_ending_hud.get("end_label") as Label if is_instance_valid(true_ending_hud) else null
-	if not is_instance_valid(true_ending_label) or not true_ending_label.text.contains("TRUE ENDING") or not true_ending_label.text.contains("研究主管") or not bool(true_ending_test_game.get("game_finished")):
-		push_error("TRUE_ENDING_RESULT_TEST_FAILED: all four recovered records did not display the hidden final ending")
+	var true_ending_overlay := true_ending_hud.get("true_ending_overlay") as ColorRect if is_instance_valid(true_ending_hud) else null
+	var true_ending_message := true_ending_hud.get("true_ending_message") as Label if is_instance_valid(true_ending_hud) else null
+	var true_ending_continue := true_ending_hud.get("true_ending_continue_button") as Button if is_instance_valid(true_ending_hud) else null
+	var true_ending_skip := true_ending_hud.get("true_ending_skip_button") as Button if is_instance_valid(true_ending_hud) else null
+	var true_ending_campaign_button := true_ending_hud.get("campaign_menu_button") as Button if is_instance_valid(true_ending_hud) else null
+	if not is_instance_valid(true_ending_label) or not true_ending_label.text.contains("TRUE ENDING") or not true_ending_label.text.contains("研究主管") or not bool(true_ending_test_game.get("game_finished")) or not is_instance_valid(true_ending_overlay) or not true_ending_overlay.visible or not is_instance_valid(true_ending_message) or not true_ending_message.text.contains("四份紀錄") or not is_instance_valid(true_ending_continue) or not is_instance_valid(true_ending_skip) or not is_instance_valid(true_ending_campaign_button):
+		push_error("TRUE_ENDING_RESULT_TEST_FAILED: the hidden ending did not launch its research-director cinematic with usable controls")
+		quit(1)
+		return
+	true_ending_continue.emit_signal("pressed")
+	if int(true_ending_hud.get("true_ending_step")) != 1 or not true_ending_message.text.contains("Ω 培養計畫"):
+		push_error("TRUE_ENDING_CINEMATIC_TEST_FAILED: Continue did not advance to the Omega revelation")
+		quit(1)
+		return
+	true_ending_skip.emit_signal("pressed")
+	if int(true_ending_hud.get("true_ending_step")) != 4 or not true_ending_message.text.contains("故事與遊戲設計") or true_ending_skip.visible:
+		push_error("TRUE_ENDING_CREDITS_TEST_FAILED: Skip did not reveal the hidden end credits")
+		quit(1)
+		return
+	true_ending_continue.emit_signal("pressed")
+	if true_ending_overlay.visible or not true_ending_label.visible or not true_ending_campaign_button.visible:
+		push_error("TRUE_ENDING_CLOSE_TEST_FAILED: closing the credits did not restore the result screen and campaign menu")
 		quit(1)
 		return
 	true_ending_test_game.queue_free()
@@ -3112,8 +3132,9 @@ func _run_chapter_flow_test() -> void:
 	regular_ending_test_game.call("_finish_game", true, true)
 	var regular_ending_hud := regular_ending_test_game.get("hud") as Control
 	var regular_ending_label := regular_ending_hud.get("end_label") as Label if is_instance_valid(regular_ending_hud) else null
-	if not is_instance_valid(regular_ending_label) or not regular_ending_label.text.contains("CAMPAIGN COMPLETE") or regular_ending_label.text.contains("TRUE ENDING"):
-		push_error("TRUE_ENDING_FALLBACK_TEST_FAILED: missing evidence did not keep the standard campaign ending")
+	var regular_ending_overlay := regular_ending_hud.get("true_ending_overlay") as ColorRect if is_instance_valid(regular_ending_hud) else null
+	if not is_instance_valid(regular_ending_label) or not regular_ending_label.text.contains("CAMPAIGN COMPLETE") or regular_ending_label.text.contains("TRUE ENDING") or (is_instance_valid(regular_ending_overlay) and regular_ending_overlay.visible):
+		push_error("TRUE_ENDING_FALLBACK_TEST_FAILED: missing evidence did not keep the standard campaign ending without the secret cinematic")
 		quit(1)
 		return
 	regular_ending_test_game.queue_free()

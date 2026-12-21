@@ -60,6 +60,14 @@ var title_continue_button: Button
 var title_restart_button: Button
 var title_back_button: Button
 var campaign_menu_is_postgame: bool = false
+var true_ending_overlay: ColorRect
+var true_ending_header: Label
+var true_ending_message: Label
+var true_ending_counter: Label
+var true_ending_continue_button: Button
+var true_ending_skip_button: Button
+var true_ending_step: int = 0
+var true_ending_active: bool = false
 var autopilot_button: Button
 var autopilot_status_label: Label
 var autopilot_log_button: Button
@@ -1755,6 +1763,187 @@ func show_end_screen(victory: bool, chapter: int = 1, chapter_two_unlocked: bool
 	if is_instance_valid(campaign_menu_button):
 		campaign_menu_button.visible = victory and chapter == 4
 		campaign_menu_button.disabled = false
+	if victory and chapter == 4 and secret_ending_unlocked:
+		_start_true_ending_sequence()
+
+func _build_true_ending_overlay() -> void:
+	true_ending_overlay = ColorRect.new()
+	true_ending_overlay.name = "TrueEndingCinematic"
+	true_ending_overlay.color = Color(0.008, 0.014, 0.018, 0.985)
+	true_ending_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	true_ending_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	true_ending_overlay.z_index = 260
+	add_child(true_ending_overlay)
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 16)
+	margin.add_theme_constant_override("margin_top", 16)
+	margin.add_theme_constant_override("margin_right", 16)
+	margin.add_theme_constant_override("margin_bottom", 16)
+	true_ending_overlay.add_child(margin)
+
+	var panel := PanelContainer.new()
+	panel.name = "TrueEndingPanel"
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.025, 0.043, 0.046, 0.98)
+	panel_style.border_color = Color(0.70, 0.56, 0.31, 0.85)
+	panel_style.set_border_width_all(2)
+	panel_style.set_corner_radius_all(12)
+	panel_style.content_margin_left = 22.0
+	panel_style.content_margin_top = 22.0
+	panel_style.content_margin_right = 22.0
+	panel_style.content_margin_bottom = 22.0
+	panel.add_theme_stylebox_override("panel", panel_style)
+	margin.add_child(panel)
+
+	var content := VBoxContainer.new()
+	content.name = "TrueEndingContent"
+	content.alignment = BoxContainer.ALIGNMENT_CENTER
+	content.add_theme_constant_override("separation", 14)
+	panel.add_child(content)
+
+	var top_spacer := Control.new()
+	top_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content.add_child(top_spacer)
+
+	var kicker := Label.new()
+	kicker.name = "TrueEndingKicker"
+	kicker.text = "QUARANTINE ZONE  /  CLASSIFIED CHANNEL"
+	kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	kicker.add_theme_color_override("font_color", Color(0.62, 0.76, 0.69))
+	kicker.add_theme_font_size_override("font_size", 12)
+	content.add_child(kicker)
+
+	true_ending_header = Label.new()
+	true_ending_header.name = "TrueEndingHeader"
+	true_ending_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	true_ending_header.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	true_ending_header.add_theme_color_override("font_color", Color(0.96, 0.82, 0.53))
+	true_ending_header.add_theme_font_size_override("font_size", 20)
+	content.add_child(true_ending_header)
+
+	true_ending_message = Label.new()
+	true_ending_message.name = "TrueEndingMessage"
+	true_ending_message.custom_minimum_size = Vector2(0.0, 170.0)
+	true_ending_message.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	true_ending_message.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	true_ending_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	true_ending_message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	true_ending_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	true_ending_message.add_theme_color_override("font_color", Color(0.88, 0.91, 0.86))
+	true_ending_message.add_theme_font_size_override("font_size", 19)
+	content.add_child(true_ending_message)
+
+	true_ending_counter = Label.new()
+	true_ending_counter.name = "TrueEndingCounter"
+	true_ending_counter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	true_ending_counter.add_theme_color_override("font_color", Color(0.55, 0.67, 0.62))
+	true_ending_counter.add_theme_font_size_override("font_size", 12)
+	content.add_child(true_ending_counter)
+
+	var bottom_spacer := Control.new()
+	bottom_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content.add_child(bottom_spacer)
+
+	var actions := HBoxContainer.new()
+	actions.name = "TrueEndingActions"
+	actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	actions.add_theme_constant_override("separation", 10)
+	content.add_child(actions)
+
+	true_ending_skip_button = _make_pause_button("略過  /  SKIP", Callable(self, "_skip_true_ending"))
+	true_ending_skip_button.name = "TrueEndingSkipButton"
+	true_ending_skip_button.custom_minimum_size = Vector2(112.0, 50.0)
+	true_ending_skip_button.visible = true
+	actions.add_child(true_ending_skip_button)
+
+	true_ending_continue_button = _make_pause_button("繼續  /  CONTINUE", Callable(self, "_advance_true_ending"))
+	true_ending_continue_button.name = "TrueEndingContinueButton"
+	true_ending_continue_button.custom_minimum_size = Vector2(156.0, 50.0)
+	actions.add_child(true_ending_continue_button)
+
+	var footer := Label.new()
+	footer.text = "原始證據已封存  /  EVIDENCE PRESERVED"
+	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	footer.add_theme_color_override("font_color", Color(0.42, 0.53, 0.50))
+	footer.add_theme_font_size_override("font_size", 10)
+	content.add_child(footer)
+
+
+func _start_true_ending_sequence() -> void:
+	if not is_instance_valid(true_ending_overlay):
+		_build_true_ending_overlay()
+	true_ending_step = 0
+	true_ending_active = true
+	true_ending_overlay.visible = true
+	if is_instance_valid(end_label):
+		end_label.visible = false
+	_refresh_true_ending_page()
+
+
+func _refresh_true_ending_page() -> void:
+	if not is_instance_valid(true_ending_header) or not is_instance_valid(true_ending_message):
+		return
+	match true_ending_step:
+		0:
+			true_ending_header.text = "INCOMING TRANSMISSION  /  RESEARCH DIRECTOR"
+			true_ending_message.text = "「如果你正在聽這段訊息，代表四份紀錄已經重新拼合。\n我沒能阻止封鎖，但你至少找到了事件真正的起點。」"
+			true_ending_counter.text = "DIRECTOR'S LAST MESSAGE  ·  01 / 04"
+		1:
+			true_ending_header.text = "THE OMEGA PROJECT"
+			true_ending_message.text = "「Ω 培養計畫早於零號病患被發現。\n病患不是感染源頭；那份最初的通報，早已被寫進另一個故事裡。」"
+			true_ending_counter.text = "DIRECTOR'S LAST MESSAGE  ·  02 / 04"
+		2:
+			true_ending_header.text = "PLATFORM FOUR"
+			true_ending_message.text = "「第四月台的改道與最終撤離授權，都出自同一條指令鏈。\n不要再把它們當成事故中的巧合。」"
+			true_ending_counter.text = "DIRECTOR'S LAST MESSAGE  ·  03 / 04"
+		3:
+			true_ending_header.text = "THE LAST INSTRUCTION"
+			true_ending_message.text = "「把原始紀錄送往公開頻道。\n只要真相還在，就沒有人能替這場災難寫下唯一版本。」"
+			true_ending_counter.text = "DIRECTOR'S LAST MESSAGE  ·  04 / 04"
+		_:
+			true_ending_header.text = "THE LAST RECORD  /  END CREDITS"
+			true_ending_message.text = "封鎖區：零號病房\n\n故事與遊戲設計：封鎖區開發小組\n特別感謝：每一位找回四份機密紀錄的倖存者\n\nTHE END\nSIGNAL TRANSMITTED"
+			true_ending_counter.text = "CAMPAIGN ARCHIVE  ·  FINAL CREDIT ROLL"
+	var scale := clampf(minf(get_viewport_rect().size.x / 960.0, get_viewport_rect().size.y / 640.0), 0.72, 1.0)
+	true_ending_header.add_theme_font_size_override("font_size", maxi(14, roundi(20.0 * scale)))
+	true_ending_message.add_theme_font_size_override("font_size", maxi(15, roundi(19.0 * scale)))
+	true_ending_counter.add_theme_font_size_override("font_size", maxi(10, roundi(12.0 * scale)))
+	var showing_credits := true_ending_step >= 4
+	true_ending_skip_button.visible = not showing_credits
+	true_ending_continue_button.text = "返回結局  /  CLOSE" if showing_credits else "繼續  /  CONTINUE"
+
+
+func _advance_true_ending() -> void:
+	if not true_ending_active:
+		return
+	if true_ending_step >= 4:
+		_close_true_ending_sequence()
+		return
+	true_ending_step += 1
+	_refresh_true_ending_page()
+
+
+func _skip_true_ending() -> void:
+	if not true_ending_active:
+		return
+	true_ending_step = 4
+	_refresh_true_ending_page()
+
+
+func _close_true_ending_sequence() -> void:
+	true_ending_active = false
+	if is_instance_valid(true_ending_overlay):
+		true_ending_overlay.visible = false
+	if is_instance_valid(end_label):
+		end_label.visible = true
+	if is_instance_valid(campaign_menu_button):
+		campaign_menu_button.visible = true
+
+
 func _draw() -> void:
 	var viewport_size := get_viewport_rect().size
 	var s := responsive_scale
