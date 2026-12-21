@@ -3071,19 +3071,22 @@ func _run_chapter_flow_test() -> void:
 	await process_frame
 	print("CHAPTER_EVIDENCE_ARCHIVE_TEST_OK: pause menu opens the scrollable archive and restores all four collected stories")
 	# Four recovered records reveal the hidden ending only after final extraction.
-	if not bool(evidence_archive_test_game.call("has_all_chapter_evidence")):
+	var true_ending_test_game := packed_scene.instantiate()
+	root.add_child(true_ending_test_game)
+	current_scene = true_ending_test_game
+	await process_frame
+	if not bool(true_ending_test_game.call("has_all_chapter_evidence")):
 		push_error("TRUE_ENDING_GATE_TEST_FAILED: all four recovered records were not recognized")
 		quit(1)
 		return
-	evidence_archive_test_game.call("set_game_paused", false)
-	evidence_archive_test_game.call("_finish_game", true, true)
-	var true_ending_hud := evidence_archive_test_game.get("hud") as Control
+	true_ending_test_game.call("_finish_game", true, true)
+	var true_ending_hud := true_ending_test_game.get("hud") as Control
 	var true_ending_label := true_ending_hud.get("end_label") as Label if is_instance_valid(true_ending_hud) else null
-	if not is_instance_valid(true_ending_label) or not true_ending_label.text.contains("TRUE ENDING") or not true_ending_label.text.contains("研究主管") or not bool(evidence_archive_test_game.get("game_finished")):
+	if not is_instance_valid(true_ending_label) or not true_ending_label.text.contains("TRUE ENDING") or not true_ending_label.text.contains("研究主管") or not bool(true_ending_test_game.get("game_finished")):
 		push_error("TRUE_ENDING_RESULT_TEST_FAILED: all four recovered records did not display the hidden final ending")
 		quit(1)
 		return
-	evidence_archive_test_game.queue_free()
+	true_ending_test_game.queue_free()
 	await process_frame
 
 	# Removing any single record must keep the regular campaign ending.
