@@ -54,6 +54,7 @@ var boss_hint_label: Label
 var chapter_two_button: Button
 var chapter_three_button: Button
 var chapter_four_button: Button
+var chapter_five_button: Button
 var chapter_next_button: Button
 var campaign_menu_button: Button
 var title_continue_button: Button
@@ -600,13 +601,21 @@ func set_mission_progress(chapter: int, has_access_card: bool, has_fuse: bool, g
 				"擊敗地鐵站暴君與月台感染者",
 				"走廊盡頭：前往地表出口"
 			]
-		_:
+		4:
 			steps = [
 				"左側 COMMAND：取得撤離授權卡",
 				"右側 FUEL DEPOT：取回裝甲車電池",
 				"左側 EVAC GATE：啟動撤離閘門",
 				"擊敗地表變異體與封鎖線感染者",
 				"走廊盡頭：進入最終撤離區"
+			]
+		_:
+			steps = [
+				"左側 IDENTITY CONTROL：取得身分金鑰",
+				"右側 SPECIMEN VAULT：取回電源核心",
+				"左側 POWER RELAY：啟動 ARCHIVIST 主控台",
+				"擊敗 ARCHIVIST 核心守衛與哨兵",
+				"深層核心室：取得最終封存紀錄"
 			]
 	var completed: Array[bool] = [
 		has_access_card,
@@ -942,6 +951,13 @@ func _build_pause_overlay() -> void:
 	chapter_four_button.visible = false
 	column.add_child(chapter_four_button)
 	title_action_buttons.append(chapter_four_button)
+
+	chapter_five_button = _make_pause_button("秘密章節  /  DIRECTOR BLACK SITE", _start_chapter_five)
+	chapter_five_button.name = "ChapterFiveButton"
+	chapter_five_button.visible = false
+	chapter_five_button.add_theme_color_override("font_color", Color(0.82, 0.76, 1.0))
+	column.add_child(chapter_five_button)
+	title_action_buttons.append(chapter_five_button)
 
 	title_back_button = _make_pause_button("返回暫停選單  /  BACK", _show_pause_menu)
 	title_back_button.name = "TitleBackButton"
@@ -1283,7 +1299,8 @@ func _refresh_campaign_chapter_buttons(postgame: bool) -> void:
 	var chapter_buttons: Array[Dictionary] = [
 		{"button": chapter_two_button, "chapter": 2, "unlocked_field": "chapter2_unlocked", "title": "UNDERGROUND LAB"},
 		{"button": chapter_three_button, "chapter": 3, "unlocked_field": "chapter3_unlocked", "title": "TRANSIT HUB"},
-		{"button": chapter_four_button, "chapter": 4, "unlocked_field": "chapter4_unlocked", "title": "SURFACE EVACUATION"}
+		{"button": chapter_four_button, "chapter": 4, "unlocked_field": "chapter4_unlocked", "title": "SURFACE EVACUATION"},
+		{"button": chapter_five_button, "chapter": 5, "unlocked_field": "chapter5_unlocked", "title": "DIRECTOR BLACK SITE"}
 	]
 	for entry in chapter_buttons:
 		var chapter_button := entry["button"] as Button
@@ -1293,7 +1310,9 @@ func _refresh_campaign_chapter_buttons(postgame: bool) -> void:
 		chapter_button.visible = unlocked
 		var chapter_number := int(entry["chapter"])
 		var title := String(entry["title"])
-		if postgame and investigation_mode_selected:
+		if chapter_number == 5:
+			chapter_button.text = "秘密章節  /  DIRECTOR BLACK SITE"
+		elif postgame and investigation_mode_selected:
 			chapter_button.text = "調查回訪第 %d 章  /  INVESTIGATE" % chapter_number
 		elif postgame or current_chapter == chapter_number:
 			chapter_button.text = "重玩第 %d 章  /  REPLAY %s" % [chapter_number, title]
@@ -1360,8 +1379,15 @@ func _start_chapter_three() -> void:
 func _start_chapter_four() -> void:
 	_start_campaign_chapter(4)
 
+func _start_chapter_five() -> void:
+	_start_campaign_chapter(5)
+
 func _start_campaign_chapter(chapter: int) -> void:
 	if not is_instance_valid(game_manager):
+		return
+	if chapter == 5:
+		if game_manager.has_method("start_secret_chapter"):
+			game_manager.call("start_secret_chapter")
 		return
 	if campaign_menu_is_postgame and investigation_mode_selected:
 		if game_manager.has_method("start_investigation_chapter"):
@@ -1773,7 +1799,7 @@ func show_end_screen(victory: bool, chapter: int = 1, chapter_two_unlocked: bool
 		mission_panel.visible = false
 	if is_instance_valid(end_label):
 		end_label.visible = true
-		end_label.add_theme_font_size_override("font_size", 22 if secret_ending_unlocked else 34)
+		end_label.add_theme_font_size_override("font_size", 22 if (secret_ending_unlocked or chapter == 5) else 34)
 		if victory and chapter == 4 and secret_ending_unlocked:
 			end_label.text = "TRUE ENDING  /  THE LAST RECORD\n四份機密紀錄已完整拼合：零號病患並非感染源頭。\nΩ 培養計畫早於封鎖事件；列車改道與最終撤離授權，\n都指向那位已失聯的研究主管。\n你將原始證據隨求救訊號送出，這場災難再也無法\n被掩蓋成一場意外。"
 		elif victory and chapter < 4:
@@ -1784,6 +1810,8 @@ func show_end_screen(victory: bool, chapter: int = 1, chapter_two_unlocked: bool
 					end_label.text = "CHAPTER 02 COMPLETE\n淨化核心已完成\n地鐵轉運站座標已解密"
 				3:
 					end_label.text = "CHAPTER 03 COMPLETE\n列車軌道封鎖已解除\n地表撤離區座標已解密"
+		elif victory and chapter == 5:
+			end_label.text = "SECRET CHAPTER COMPLETE  /  THE ARCHIVIST PROTOCOL\n你已進入研究主管的深層秘密設施，並解除 ARCHIVIST 核心守衛。\n封存主機顯示：ARCHIVIST 不是接收端名稱，而是一組仍在運作的管理權限。\n研究主管的授權仍有效；最後一筆指令時間戳記：此刻。"
 		elif victory:
 			end_label.text = "CAMPAIGN COMPLETE\n四個章節任務全部完成\n地表撤離成功，求救訊號已送出"
 		else:
@@ -1806,7 +1834,7 @@ func show_end_screen(victory: bool, chapter: int = 1, chapter_two_unlocked: bool
 			3:
 				chapter_next_button.text = "進入第四章  /  SURFACE EVACUATION"
 	if is_instance_valid(campaign_menu_button):
-		campaign_menu_button.visible = victory and chapter == 4
+		campaign_menu_button.visible = victory and (chapter == 4 or chapter == 5)
 		campaign_menu_button.disabled = false
 	if victory and chapter == 4 and secret_ending_unlocked:
 		_start_true_ending_sequence()

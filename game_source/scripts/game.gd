@@ -81,6 +81,7 @@ var chapter_boss_title: String = "病房統領"
 var chapter2_unlocked: bool = false
 var chapter3_unlocked: bool = false
 var chapter4_unlocked: bool = false
+var chapter5_unlocked: bool = false
 var chapter_boss_defeated: bool = false
 var boss_reward_available: bool = false
 var boss_reward_claimed: bool = false
@@ -276,7 +277,7 @@ func _update_browser_detail_visibility(delta: float, force: bool = false) -> int
 
 
 func _ready() -> void:
-	chapter_id = clampi(int(get_tree().get_meta("quarantine_chapter", 1)), 1, 4)
+	chapter_id = clampi(int(get_tree().get_meta("quarantine_chapter", 1)), 1, 5)
 	investigation_mode = bool(get_tree().get_meta("quarantine_investigation_mode", false))
 	get_tree().set_meta("quarantine_investigation_mode", investigation_mode)
 	chapter_evidence_found = _load_chapter_evidence_found(chapter_id)
@@ -318,6 +319,8 @@ func _ready() -> void:
 				_set_feedback("解除月台封鎖；維修區另有站務調度紀錄可供回收", 5.0)
 			4:
 				_set_feedback("啟動地表撤離閘門；野戰補給區藏有指揮紀錄", 5.0)
+			5:
+				_set_feedback("你已進入研究主管的秘密設施。取得身分金鑰與電源核心，解除 ARCHIVIST 封存。", 6.5)
 	autopilot_enabled = bool(get_tree().get_meta("quarantine_autopilot", false))
 	if autopilot_enabled:
 		_start_autopilot_runtime()
@@ -686,6 +689,7 @@ func _refresh_campaign_unlocks() -> void:
 	chapter2_unlocked = _load_chapter_unlocked(2)
 	chapter3_unlocked = chapter2_unlocked and _load_chapter_unlocked(3)
 	chapter4_unlocked = chapter3_unlocked and _load_chapter_unlocked(4)
+	chapter5_unlocked = has_all_chapter_investigation_records()
 
 func _save_chapter_unlocked(chapter: int) -> void:
 	if chapter < 2 or chapter > 4:
@@ -707,8 +711,10 @@ func _get_chapter_boss_title() -> String:
 			return "實驗體 Ω"
 		3:
 			return "地鐵站暴君"
-		_:
+		4:
 			return "地表變異體 Ω-Prime"
+		_:
+			return "ARCHIVIST 核心守衛"
 func toggle_autopilot() -> void:
 	if autopilot_enabled:
 		_stop_autopilot_demo("自動演示已停止，可接手操作")
@@ -2076,6 +2082,9 @@ func start_chapter_three() -> void:
 func start_chapter_four() -> void:
 	_start_unlocked_chapter(4)
 
+func start_secret_chapter() -> void:
+	_start_unlocked_chapter(5)
+
 func start_next_chapter() -> void:
 	_start_unlocked_chapter(chapter_id + 1)
 
@@ -2084,11 +2093,14 @@ func start_investigation_chapter(target_chapter: int) -> void:
 
 func _start_unlocked_chapter(target_chapter: int, open_investigation_mode: bool = false) -> void:
 	_refresh_campaign_unlocks()
-	if target_chapter < 1 or target_chapter > 4:
+	if target_chapter < 1 or target_chapter > 5:
 		return
-	var unlocked := target_chapter == 1 or (target_chapter == 2 and chapter2_unlocked) or (target_chapter == 3 and chapter3_unlocked) or (target_chapter == 4 and chapter4_unlocked)
+	var unlocked := target_chapter == 1 or (target_chapter == 2 and chapter2_unlocked) or (target_chapter == 3 and chapter3_unlocked) or (target_chapter == 4 and chapter4_unlocked) or (target_chapter == 5 and chapter5_unlocked and not open_investigation_mode)
 	if not unlocked:
-		_set_feedback("第 %d 章尚未解鎖 — 請先完成前一章撤離任務" % target_chapter, 2.6)
+		if target_chapter == 5:
+			_set_feedback("秘密章節尚未解鎖 — 必須先收集四個章節的調查附錄", 3.4)
+		else:
+			_set_feedback("第 %d 章尚未解鎖 — 請先完成前一章撤離任務" % target_chapter, 2.6)
 		return
 	var scene_tree := get_tree()
 	scene_tree.set_meta("quarantine_difficulty", difficulty_id)
@@ -2649,6 +2661,12 @@ func _build_environment() -> void:
 			environment.ambient_light_energy = 1.18
 			environment.fog_light_color = Color(0.58, 0.39, 0.24)
 			environment.fog_density = 0.0018
+		5:
+			environment.background_color = Color(0.018, 0.014, 0.035)
+			environment.ambient_light_color = Color(0.48, 0.52, 0.72)
+			environment.ambient_light_energy = 0.90
+			environment.fog_light_color = Color(0.22, 0.19, 0.46)
+			environment.fog_density = 0.0034
 		_:
 			environment.background_color = Color(0.022, 0.030, 0.032)
 			environment.ambient_light_color = Color(0.68, 0.74, 0.71)
@@ -2678,6 +2696,9 @@ func _build_environment() -> void:
 		4:
 			sun.light_color = Color(1.0, 0.72, 0.42)
 			sun.light_energy = 0.92
+		5:
+			sun.light_color = Color(0.54, 0.56, 0.92)
+			sun.light_energy = 0.38
 		_:
 			sun.light_color = Color(0.78, 0.88, 0.84)
 			sun.light_energy = 0.68
@@ -2694,6 +2715,9 @@ func _build_chapter_layout() -> void:
 			return
 		4:
 			_build_surface_evacuation_layout()
+			return
+		5:
+			_build_secret_facility_layout()
 			return
 	var floor_material := Color(0.17, 0.19, 0.18)
 	var wall_material := Color(0.105, 0.13, 0.13)
@@ -2933,6 +2957,65 @@ func _decorate_surface_evacuation_environment() -> void:
 		var barrier_root := _detail_root("Surface checkpoint sandbag detail", Vector3(5.2 + float(index) * 1.25, 0.0, -15.8))
 		_detail_box(barrier_root, "Sandbag stack", Vector3(0.84, 0.48, 0.46), Vector3.ZERO, Color(0.36, 0.34, 0.25))
 		_detail_box(barrier_root, "Sandbag top layer", Vector3(0.72, 0.24, 0.42), Vector3(0.0, 0.34, 0.0), Color(0.42, 0.39, 0.29))
+
+
+func _build_secret_facility_layout() -> void:
+	var floor_color := Color(0.075, 0.080, 0.125)
+	var wall_color := Color(0.035, 0.040, 0.075)
+	var trim_color := Color(0.24, 0.25, 0.42)
+	var violet := Color(0.68, 0.52, 1.0)
+	var cyan := Color(0.25, 0.88, 0.98)
+	var amber := Color(0.98, 0.63, 0.28)
+	var dark := Color(0.018, 0.024, 0.050)
+	_build_extended_chapter_shell("Director black-site", floor_color, wall_color, trim_color, Color(0.28, 0.24, 0.52), true)
+	_make_room_sign("DIRECTOR BLACK SITE  /  研究主管秘密設施", Vector3(0.0, 3.2, 19.3), violet)
+
+	_make_room_sign("IDENTITY CONTROL  /  身分授權室", Vector3(-9.0, 3.0, 11.7), cyan)
+	_make_box("Director authorization desk", Vector3(3.4, 0.88, 1.0), Vector3(-9.0, 0.46, 9.8), dark, false)
+	_make_box("Authorization console", Vector3(1.5, 0.72, 0.10), Vector3(-9.0, 1.22, 9.22), Color(0.035, 0.10, 0.22), false)
+	_make_emissive_box("Authorization identity strip", Vector3(0.95, 0.055, 0.025), Vector3(-9.0, 1.26, 9.15), cyan, 2.0)
+	_add_wall_monitor(Vector3(-13.9, 2.05, 11.0), violet)
+	for index in range(3):
+		_make_box("Identity token rack", Vector3(0.48, 1.65, 0.62), Vector3(-13.5 + float(index) * 0.85, 0.82, 6.2), dark, false)
+		_make_emissive_box("Identity token light", Vector3(0.24, 0.045, 0.025), Vector3(-13.5 + float(index) * 0.85, 1.42, 5.88), cyan, 1.5)
+
+	_make_room_sign("PRE-INCIDENT SPECIMENS  /  事前樣本庫", Vector3(9.0, 3.0, 11.7), violet)
+	for pod_index in range(3):
+		var pod_x := 7.0 + float(pod_index) * 2.4
+		_add_sample_tank(Vector3(pod_x, 0.0, 8.6), violet if pod_index == 2 else cyan)
+		_make_emissive_box("Specimen pod floor marker", Vector3(1.05, 0.025, 0.08), Vector3(pod_x, 0.02, 7.35), violet, 1.1)
+
+	_make_room_sign("POWER RELAY  /  深層供電站", Vector3(-9.0, 3.0, -3.7), amber)
+	_make_box("Black-site power unit", Vector3(2.8, 1.6, 1.45), Vector3(-10.7, 0.80, -9.4), Color(0.10, 0.11, 0.19), false)
+	_make_box("Power relay console", Vector3(0.95, 1.12, 0.18), Vector3(-8.5, 0.92, -9.3), dark, false)
+	_make_emissive_box("Power relay warning", Vector3(0.66, 0.06, 0.03), Vector3(-8.5, 1.55, -9.18), amber, 2.0)
+
+	_make_room_sign("SERVER VAULT  /  封存主機庫", Vector3(9.0, 3.0, -3.7), cyan)
+	for rack_index in range(4):
+		var rack_x := 7.5 + float(rack_index) * 1.75
+		_make_box("Archive server rack", Vector3(0.78, 2.25, 0.78), Vector3(rack_x, 1.12, -8.3), dark, false)
+		_make_emissive_box("Archive rack activity", Vector3(0.38, 0.055, 0.025), Vector3(rack_x, 1.72, -8.72), cyan if rack_index % 2 == 0 else violet, 1.7)
+		_make_emissive_box("Archive rack lower status", Vector3(0.18, 0.035, 0.025), Vector3(rack_x, 0.72, -8.72), amber, 1.1)
+
+	_make_room_sign("ARCHIVIST CHAMBER  /  檔案守衛核心室", Vector3(0.0, 3.35, -13.2), violet)
+	_make_box("Archivist core dais", Vector3(4.8, 0.34, 3.5), Vector3(0.0, 0.18, -15.6), trim_color, false)
+	_make_box("Archivist master console", Vector3(2.2, 1.45, 0.42), Vector3(0.0, 0.90, -17.2), dark, false)
+	_make_emissive_box("Archivist master console face", Vector3(1.45, 0.72, 0.035), Vector3(0.0, 1.05, -17.44), violet, 1.9)
+	_make_emissive_box("Black-site exit line", Vector3(7.0, 0.025, 0.18), Vector3(0.0, 0.02, -18.0), cyan, 1.6)
+	for z_pos in [17.0, 10.0, 2.0, -6.0, -13.0]:
+		_make_emissive_box("Black-site ceiling light", Vector3(1.8, 0.035, 0.44), Vector3(0.0, 4.08, z_pos), violet if int(z_pos) < 0 else cyan, 1.55)
+		_add_point_light(Vector3(0.0, 3.42, z_pos), Color(0.44, 0.48, 0.88) if int(z_pos) < 0 else Color(0.22, 0.72, 0.96), 0.92, 8.0)
+	for z_pos in [16.8, 8.0, -1.0, -10.5]:
+		_add_caution_light(Vector3(-3.1, 2.35, z_pos), violet if int(z_pos) < 0 else cyan)
+		_add_caution_light(Vector3(3.1, 2.35, z_pos), violet if int(z_pos) < 0 else amber)
+	_make_room_sign("01 / IDENTITY", Vector3(-3.0, 2.55, 8.7), cyan)
+	_make_room_sign("02 / SPECIMENS", Vector3(3.0, 2.55, 8.7), violet)
+	_make_room_sign("03 / POWER", Vector3(-3.0, 2.55, -4.2), amber)
+	_make_room_sign("04 / SERVER VAULT", Vector3(3.0, 2.55, -4.2), cyan)
+	_make_room_sign("FINAL ARCHIVE  →", Vector3(0.0, 3.20, -17.8), violet)
+	_add_ceiling_pipe_bundle(Vector3(0.0, 3.64, -0.75), 42.0, violet)
+	_add_wall_monitor(Vector3(-14.45, 2.05, -4.2), cyan)
+	_add_wall_monitor(Vector3(14.45, 2.05, 11.8), violet)
 
 func _build_research_lab_layout() -> void:
 	var floor_material := Color(0.105, 0.15, 0.17)
@@ -3601,6 +3684,16 @@ func _spawn_infected() -> void:
 				{"name": "TrackCrawler", "position": Vector3(1.7, 0.05, -16.5), "variant": "shambler"},
 				{"name": "TransitOverseer", "position": Vector3(0.0, 0.05, -12.8), "variant": "brute", "elite": true, "boss": true}
 			]
+		5:
+			enemy_specs = [
+				{"name": "IdentityGuard", "position": Vector3(-9.2, 0.05, 8.8), "variant": "shambler"},
+				{"name": "SpecimenRunner", "position": Vector3(9.5, 0.05, 9.0), "variant": "runner"},
+				{"name": "ServerSentinelA", "position": Vector3(9.3, 0.05, -8.0), "variant": "brute"},
+				{"name": "ServerSentinelB", "position": Vector3(-9.0, 0.05, -8.7), "variant": "shambler"},
+				{"name": "ArchiveRunnerA", "position": Vector3(-1.8, 0.05, -15.3), "variant": "runner"},
+				{"name": "ArchiveRunnerB", "position": Vector3(1.7, 0.05, -16.5), "variant": "runner"},
+				{"name": "ArchivistSentinel", "position": Vector3(0.0, 0.05, -12.8), "variant": "brute", "elite": true, "boss": true, "boss_archetype": "omega"}
+			]
 		_:
 			enemy_specs = [
 				{"name": "CommandShambler", "position": Vector3(-9.2, 0.05, 8.8), "variant": "shambler"},
@@ -3646,6 +3739,11 @@ func _spawn_pickups() -> void:
 		_create_pickup("FieldAmmoCache", "ammo", 32, Vector3(12.0, 0.0, -12.0))
 		chapter_pulse_rifle_pickup = _create_special_equipment_prop("SurfacePulseRifle", "pulse_rifle", "領取電磁步槍", Vector3(-13.4, 0.05, 5.1))
 		chapter_acid_guard_pickup = _create_special_equipment_prop("SurfaceAcidGuard", "acid_suit", "裝備防腐蝕模組", Vector3(13.5, 0.05, 5.1))
+	elif chapter_id == 5:
+		_create_pickup("BlackSiteMedicalCache", "medkit", 40, Vector3(-12.0, 0.0, 13.0))
+		_create_pickup("BlackSiteAmmoCache", "ammo", 36, Vector3(12.0, 0.0, -12.0))
+		chapter_pulse_rifle_pickup = _create_special_equipment_prop("ArchivistPulseRifle", "pulse_rifle", "領取電磁步槍", Vector3(-13.4, 0.05, 5.1))
+		chapter_acid_guard_pickup = _create_special_equipment_prop("ArchivistAcidGuard", "acid_suit", "裝備防腐蝕模組", Vector3(13.5, 0.05, 5.1))
 func _create_pickup(item_name: String, supply_type: String, amount: int, spawn_position: Vector3, auto_collect: bool = true) -> Area3D:
 	var pickup := Area3D.new()
 	pickup.name = item_name
@@ -3759,11 +3857,22 @@ func _spawn_story_items() -> void:
 			_spawn_story_prop("security_card", "EVAC AUTHORIZATION", "取得地表撤離授權卡", Vector3(-9.4, 0.95, 6.7), Color(0.40, 0.78, 0.46))
 			_spawn_story_prop("emergency_fuse", "ARMORED SHUTTLE BATTERY", "取回裝甲撤離車電池", Vector3(9.6, 0.88, 6.4), Color(0.98, 0.58, 0.18))
 			_spawn_story_prop("generator", "EVAC GATE CONTROL", "安裝電池並啟動地表撤離閘門", Vector3(-8.4, 0.82, -7.7), Color(0.96, 0.34, 0.14))
-	_spawn_chapter_evidence()
+		5:
+			_spawn_story_prop("security_card", "DIRECTOR IDENTITY KEY", "取得研究主管身分金鑰", Vector3(-9.4, 0.95, 6.7), Color(0.44, 0.78, 1.0))
+			_spawn_story_prop("emergency_fuse", "ARCHIVE POWER CELL", "取回封存主機電源核心", Vector3(9.6, 0.88, 6.4), Color(0.72, 0.56, 1.0))
+			_spawn_story_prop("generator", "ARCHIVIST MASTER CONSOLE", "安裝電源核心並啟動 ARCHIVIST 主控台", Vector3(-8.4, 0.82, -7.7), Color(0.98, 0.58, 0.26))
+	if chapter_id <= 4:
+		_spawn_chapter_evidence()
 
 func has_all_chapter_evidence() -> bool:
 	for target_chapter in range(1, 5):
 		if not _load_chapter_evidence_found(target_chapter):
+			return false
+	return true
+
+func has_all_chapter_investigation_records() -> bool:
+	for target_chapter in range(1, 5):
+		if not _load_chapter_investigation_found(target_chapter):
 			return false
 	return true
 
@@ -3830,6 +3939,8 @@ func _save_chapter_investigation_found(target_chapter: int) -> void:
 	var save_error := progress.save(CHAPTER_INVESTIGATION_SAVE_PATH)
 	if save_error != OK:
 		push_warning("Could not save investigation progress: %s" % error_string(save_error))
+		return
+	_refresh_campaign_unlocks()
 
 func _spawn_investigation_clue() -> void:
 	if _load_chapter_investigation_found(chapter_id):
@@ -4048,6 +4159,8 @@ func _open_exit_if_ready() -> void:
 				exit_message = "軌道封鎖解除 — 通往地表的月台出口已開啟！"
 			4:
 				exit_message = "最終封鎖解除 — 裝甲撤離區已開啟！"
+			5:
+				exit_message = "ARCHIVIST 核心已失效 — 原始封存主機艙門已開啟！"
 		_set_feedback(exit_message, 3.0)
 func on_player_status_changed() -> void:
 	_update_hud()
@@ -4114,6 +4227,8 @@ func _update_hud() -> void:
 			chapter_title = "CHAPTER 03  /  TRANSIT HUB"
 		4:
 			chapter_title = "CHAPTER 04  /  SURFACE EVACUATION"
+		5:
+			chapter_title = "CHAPTER 05  /  DIRECTOR BLACK SITE"
 	if investigation_mode:
 		chapter_title += "  /  INVESTIGATION"
 	hud.call("set_chapter", chapter_title + "  ·  " + get_difficulty_name())
@@ -4132,6 +4247,8 @@ func _update_hud() -> void:
 				objective = "任務 1：進入 STAFF CONTROL 站務室，尋找站務控制鑰匙"
 			4:
 				objective = "任務 1：進入 COMMAND 撤離指揮所，取得撤離授權卡"
+			5:
+				objective = "任務 1：進入 IDENTITY CONTROL，取得研究主管身分金鑰"
 	elif not has_emergency_fuse and not generator_active:
 		match chapter_id:
 			1:
@@ -4142,6 +4259,8 @@ func _update_hud() -> void:
 				objective = "任務 2：進入 PLATFORM 月台電源庫，取回列車牽引電源"
 			4:
 				objective = "任務 2：進入 FUEL DEPOT 補給區，取回裝甲撤離車電池"
+			5:
+				objective = "任務 2：進入 PRE-INCIDENT SPECIMENS，取回封存主機電源核心"
 	elif has_emergency_fuse:
 		match chapter_id:
 			1:
@@ -4152,6 +4271,8 @@ func _update_hud() -> void:
 				objective = "任務 3：前往 SIGNAL CONTROL 軌道訊號室，解除封鎖"
 			4:
 				objective = "任務 3：前往 EVAC GATE CONTROL，啟動地表撤離閘門"
+			5:
+				objective = "任務 3：前往 POWER RELAY，啟動 ARCHIVIST 主控台"
 	elif generator_active and remaining_infected > 0:
 		match chapter_id:
 			1:
@@ -4162,6 +4283,8 @@ func _update_hud() -> void:
 				objective = "任務 4：擊敗地鐵站暴君並清除月台感染者（剩餘 %d）" % remaining_infected
 			4:
 				objective = "任務 4：擊敗地表變異體 Ω-Prime 並清除封鎖線感染者（剩餘 %d）" % remaining_infected
+			5:
+				objective = "任務 4：擊敗 ARCHIVIST 核心守衛與所有伺服器哨兵（剩餘 %d）" % remaining_infected
 	elif generator_active and remaining_infected <= 0:
 		match chapter_id:
 			1:
@@ -4172,6 +4295,8 @@ func _update_hud() -> void:
 				objective = "任務 5：軌道封鎖已解除，前往地表出口"
 			4:
 				objective = "任務 5：最終撤離閘門已開啟，進入裝甲撤離區"
+			5:
+				objective = "任務 5：走廊盡頭，進入原始封存主機艙"
 	hud.call("set_objective", objective)
 	hud.call("set_mission_progress", chapter_id, has_access_card, has_emergency_fuse, generator_active, remaining_infected, game_finished)
 	_update_backpack_hud()

@@ -3203,5 +3203,94 @@ func _run_chapter_flow_test() -> void:
 	await process_frame
 	set_meta("quarantine_investigation_mode", false)
 	print("INVESTIGATION_MODE_TEST_OK: postgame safe exploration suppresses combat and extraction; chapter appendix persists in the archive")
+
+	# The hidden fifth chapter must remain locked while even one investigation
+	# appendix is missing. A direct request must not change the active chapter.
+	var partial_appendix_progress := ConfigFile.new()
+	for appendix_chapter in range(1, 5):
+		partial_appendix_progress.set_value("investigation", "chapter_%d_found" % appendix_chapter, appendix_chapter < 4)
+	if partial_appendix_progress.save("user://quarantine_investigation.cfg") != OK:
+		push_error("SECRET_CHAPTER_GATE_TEST_FAILED: could not save the incomplete appendix state")
+		quit(1)
+		return
+	set_meta("quarantine_chapter", 4)
+	set_meta("quarantine_investigation_mode", false)
+	var locked_secret_test_game := packed_scene.instantiate()
+	root.add_child(locked_secret_test_game)
+	current_scene = locked_secret_test_game
+	await process_frame
+	if bool(locked_secret_test_game.get("chapter5_unlocked")) or bool(locked_secret_test_game.call("has_all_chapter_investigation_records")):
+		push_error("SECRET_CHAPTER_GATE_TEST_FAILED: three of four appendices incorrectly unlocked the secret chapter")
+		quit(1)
+		return
+	locked_secret_test_game.call("start_secret_chapter")
+	if int(get_meta("quarantine_chapter", 0)) != 4 or current_scene != locked_secret_test_game:
+		push_error("SECRET_CHAPTER_GATE_TEST_FAILED: a locked secret chapter request changed the active scene")
+		quit(1)
+		return
+	locked_secret_test_game.queue_free()
+	await process_frame
+
+	# Completing all four appendix records reveals the fifth-chapter option
+	# in the regular title/campaign menu.
+	var complete_appendix_progress := ConfigFile.new()
+	for appendix_chapter in range(1, 5):
+		complete_appendix_progress.set_value("investigation", "chapter_%d_found" % appendix_chapter, true)
+	if complete_appendix_progress.save("user://quarantine_investigation.cfg") != OK:
+		push_error("SECRET_CHAPTER_UNLOCK_TEST_FAILED: could not save all four appendix flags")
+		quit(1)
+		return
+	set_meta("quarantine_chapter", 4)
+	var secret_menu_test_game := packed_scene.instantiate()
+	root.add_child(secret_menu_test_game)
+	current_scene = secret_menu_test_game
+	await process_frame
+	var secret_menu_hud := secret_menu_test_game.get("hud") as Control
+	if not bool(secret_menu_test_game.get("chapter5_unlocked")) or not is_instance_valid(secret_menu_hud):
+		push_error("SECRET_CHAPTER_UNLOCK_TEST_FAILED: four appendices did not refresh the secret chapter unlock state")
+		quit(1)
+		return
+	secret_menu_hud.call("_show_title_screen")
+	var secret_menu_button := secret_menu_hud.get("chapter_five_button") as Button
+	if not is_instance_valid(secret_menu_button) or not secret_menu_button.visible or not secret_menu_button.text.contains("DIRECTOR BLACK SITE"):
+		push_error("SECRET_CHAPTER_MENU_TEST_FAILED: the unlocked fifth chapter was not visible in the campaign menu")
+		quit(1)
+		return
+	secret_menu_test_game.queue_free()
+	await process_frame
+
+	# Validate the actual black-site scene, its objective objects, enemy roster,
+	# ARCHIVIST boss and the distinct secret-chapter result screen.
+	set_meta("quarantine_chapter", 5)
+	set_meta("quarantine_investigation_mode", false)
+	var secret_chapter_test_game := packed_scene.instantiate()
+	root.add_child(secret_chapter_test_game)
+	current_scene = secret_chapter_test_game
+	await process_frame
+	var secret_chapter_hud := secret_chapter_test_game.get("hud") as Control
+	var secret_chapter_points: Array = secret_chapter_test_game.get("interaction_points")
+	var secret_chapter_required_items: Dictionary = {"security_card": false, "emergency_fuse": false, "generator": false}
+	for secret_point in secret_chapter_points:
+		var secret_type := String(secret_point.get("type", ""))
+		if secret_chapter_required_items.has(secret_type):
+			secret_chapter_required_items[secret_type] = true
+	var secret_chapter_boss := secret_chapter_test_game.get("chapter_boss") as Node3D
+	var secret_chapter_exit := secret_chapter_test_game.get("exit_area") as Area3D
+	var secret_chapter_room := secret_chapter_test_game.find_child("Black-site power unit", true, false)
+	if int(secret_chapter_test_game.get("chapter_id")) != 5 or int(secret_chapter_test_game.get("remaining_infected")) != 7 or not is_instance_valid(secret_chapter_boss) or String(secret_chapter_test_game.get("chapter_boss_title")) != "ARCHIVIST 核心守衛" or not is_instance_valid(secret_chapter_exit) or not is_instance_valid(secret_chapter_room) or not secret_chapter_required_items["security_card"] or not secret_chapter_required_items["emergency_fuse"] or not secret_chapter_required_items["generator"] or not is_instance_valid(secret_chapter_hud):
+		push_error("SECRET_CHAPTER_SCENE_TEST_FAILED: black-site map, mission items, enemy roster, boss or extraction zone is incomplete")
+		quit(1)
+		return
+	secret_chapter_test_game.call("_finish_game", true, true)
+	var secret_chapter_end_label := secret_chapter_hud.get("end_label") as Label
+	var secret_chapter_menu_button := secret_chapter_hud.get("campaign_menu_button") as Button
+	if not is_instance_valid(secret_chapter_end_label) or not secret_chapter_end_label.text.contains("THE ARCHIVIST PROTOCOL") or not is_instance_valid(secret_chapter_menu_button) or not secret_chapter_menu_button.visible:
+		push_error("SECRET_CHAPTER_ENDING_TEST_FAILED: secret chapter did not display its distinct ending and campaign menu")
+		quit(1)
+		return
+	secret_chapter_test_game.queue_free()
+	await process_frame
+	set_meta("quarantine_investigation_mode", false)
+	print("SECRET_CHAPTER_TEST_OK: four appendices required; locked request rejected; fifth chapter map, seven enemies, ARCHIVIST boss and distinct ending verified")
 	print("TRUE_ENDING_TEST_OK: four records plus final extraction unlock the hidden ending; one missing record keeps the standard ending")
 	quit(0)
