@@ -41,12 +41,11 @@ func _run_test() -> void:
 		if mesh_instance.mesh == null:
 			continue
 		for surface_index in range(mesh_instance.mesh.get_surface_count()):
-			var surface_arrays := mesh_instance.mesh.surface_get_arrays(surface_index)
-			var base_indices := surface_arrays[Mesh.ARRAY_INDEX] as PackedInt32Array
-			var base_vertices := surface_arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array
-			var base_element_count := base_indices.size()
+			# Use the Mesh length accessors instead of copying full vertex/index
+			# arrays into GDScript; this keeps the import regression test lightweight.
+			var base_element_count := mesh_instance.mesh.surface_get_array_index_len(surface_index)
 			if base_element_count == 0:
-				base_element_count = base_vertices.size()
+				base_element_count = mesh_instance.mesh.surface_get_array_len(surface_index)
 			var lods: Dictionary = mesh_instance.mesh.surface_get_lods(surface_index)
 			if lods.is_empty():
 				continue
