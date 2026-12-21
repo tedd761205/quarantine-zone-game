@@ -60,6 +60,8 @@ var title_continue_button: Button
 var title_restart_button: Button
 var title_back_button: Button
 var campaign_menu_is_postgame: bool = false
+var investigation_mode_button: Button
+var investigation_mode_selected: bool = false
 var true_ending_overlay: ColorRect
 var true_ending_header: Label
 var true_ending_message: Label
@@ -915,6 +917,14 @@ func _build_pause_overlay() -> void:
 	column.add_child(title_restart_button)
 	title_action_buttons.append(title_restart_button)
 
+	investigation_mode_button = _make_pause_button("線索回訪模式：關閉  /  INVESTIGATION OFF", _toggle_postgame_investigation_mode)
+	investigation_mode_button.name = "InvestigationModeButton"
+	investigation_mode_button.visible = false
+	investigation_mode_button.custom_minimum_size = Vector2(0.0, 42.0)
+	investigation_mode_button.add_theme_font_size_override("font_size", 14)
+	column.add_child(investigation_mode_button)
+	title_action_buttons.append(investigation_mode_button)
+
 	chapter_two_button = _make_pause_button("進入第二章  /  UNDERGROUND LAB", _start_chapter_two)
 	chapter_two_button.name = "ChapterTwoButton"
 	chapter_two_button.visible = false
@@ -1200,10 +1210,13 @@ func _refresh_evidence_archive() -> void:
 	if is_instance_valid(game_manager) and game_manager.has_method("get_chapter_evidence_archive"):
 		archive_records = game_manager.call("get_chapter_evidence_archive")
 	var collected_count := 0
+	var investigation_count := 0
 	for record in archive_records:
 		if bool(record.get("collected", false)):
 			collected_count += 1
-	evidence_archive_summary.text = "已回收 %d / 4 份機密紀錄。未回收的內容會保留線索，但不會提前揭露。" % collected_count
+		if bool(record.get("investigation_collected", false)):
+			investigation_count += 1
+	evidence_archive_summary.text = "主線紀錄 %d / 4  ·  調查附錄 %d / 4。附錄需在戰役完成後進入線索回訪模式取得。" % [collected_count, investigation_count]
 	for record in archive_records:
 		var chapter_number := int(record.get("chapter", 0))
 		var chapter_name := ""
@@ -1234,7 +1247,11 @@ func _refresh_evidence_archive() -> void:
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var entry := Label.new()
 		_apply_control_font(entry)
-		entry.text = "%s\n%s  /  %s\n%s" % [chapter_name, record_title, "已回收" if collected else "尚未發現", record_message]
+		var investigation_collected := bool(record.get("investigation_collected", false))
+		var investigation_title := String(record.get("investigation_title", ""))
+		var investigation_message := String(record.get("investigation_message", ""))
+		var investigation_text := "\n調查附錄：%s  /  %s\n%s" % [investigation_title, "已封存" if investigation_collected else "尚未回收", investigation_message if investigation_collected else "完成戰役後進入線索回訪模式，在本章支線區域尋找附錄。"]
+		entry.text = "%s\n%s  /  %s\n%s%s" % [chapter_name, record_title, "已回收" if collected else "尚未發現", record_message, investigation_text]
 		entry.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		entry.add_theme_font_size_override("font_size", 14)
 		entry.add_theme_color_override("font_color", Color(0.87, 0.93, 0.84) if collected else Color(0.62, 0.70, 0.65))
@@ -1249,7 +1266,10 @@ func _show_camera_settings() -> void:
 
 func _show_title_screen() -> void:
 	campaign_menu_is_postgame = false
+	investigation_mode_selected = false
 	_set_pause_page("封鎖區：零號病房", "QUARANTINE ZONE  /  ZERO WARD", false, true, false)
+	if is_instance_valid(investigation_mode_button):
+		investigation_mode_button.visible = false
 	if is_instance_valid(title_continue_button):
 		title_continue_button.text = "繼續遊戲  /  CONTINUE"
 	if is_instance_valid(title_restart_button):
@@ -1273,14 +1293,31 @@ func _refresh_campaign_chapter_buttons(postgame: bool) -> void:
 		chapter_button.visible = unlocked
 		var chapter_number := int(entry["chapter"])
 		var title := String(entry["title"])
-		if postgame or current_chapter == chapter_number:
+		if postgame and investigation_mode_selected:
+			chapter_button.text = "調查回訪第 %d 章  /  INVESTIGATE" % chapter_number
+		elif postgame or current_chapter == chapter_number:
 			chapter_button.text = "重玩第 %d 章  /  REPLAY %s" % [chapter_number, title]
 		else:
 			chapter_button.text = "進入第 %d 章  /  %s" % [chapter_number, title]
+
+func _toggle_postgame_investigation_mode() -> void:
+	if not campaign_menu_is_postgame:
+		return
+	investigation_mode_selected = not investigation_mode_selected
+	if is_instance_valid(investigation_mode_button):
+		investigation_mode_button.text = "線索回訪模式：開啟  /  INVESTIGATION ON" if investigation_mode_selected else "線索回訪模式：關閉  /  INVESTIGATION OFF"
+	if is_instance_valid(title_restart_button):
+		title_restart_button.text = "調查回訪第 1 章  /  INVESTIGATE" if investigation_mode_selected else "重玩第一章  /  REPLAY CHAPTER 1"
+	_refresh_campaign_chapter_buttons(true)
+
 func _show_completed_campaign_menu() -> void:
 	if not ended:
 		return
 	campaign_menu_is_postgame = true
+	investigation_mode_selected = false
+	if is_instance_valid(investigation_mode_button):
+		investigation_mode_button.visible = true
+		investigation_mode_button.text = "線索回訪模式：關閉  /  INVESTIGATION OFF"
 	if is_instance_valid(pause_overlay):
 		pause_overlay.visible = true
 	_set_pause_page("戰役完成", "CAMPAIGN COMPLETE  /  選擇想重玩的章節", false, true, false)
@@ -1305,7 +1342,11 @@ func _on_title_continue_pressed() -> void:
 
 func _on_title_restart_pressed() -> void:
 	if campaign_menu_is_postgame:
-		if is_instance_valid(game_manager) and game_manager.has_method("start_chapter_one_from_campaign"):
+		if not is_instance_valid(game_manager):
+			return
+		if investigation_mode_selected and game_manager.has_method("start_investigation_chapter"):
+			game_manager.call("start_investigation_chapter", 1)
+		elif game_manager.has_method("start_chapter_one_from_campaign"):
 			game_manager.call("start_chapter_one_from_campaign")
 		return
 	_restart_chapter()
@@ -1321,6 +1362,10 @@ func _start_chapter_four() -> void:
 
 func _start_campaign_chapter(chapter: int) -> void:
 	if not is_instance_valid(game_manager):
+		return
+	if campaign_menu_is_postgame and investigation_mode_selected:
+		if game_manager.has_method("start_investigation_chapter"):
+			game_manager.call("start_investigation_chapter", chapter)
 		return
 	var method_name := "start_chapter_%s" % ("two" if chapter == 2 else ("three" if chapter == 3 else "four"))
 	if not game_manager.has_method(method_name):

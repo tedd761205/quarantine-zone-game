@@ -14,6 +14,7 @@ const COMFORT_CAMERA_LOOK_DISTANCE := 22.0
 const COMFORT_CAMERA_FOV := 56.0
 const CAMERA_SETTINGS_PATH := "user://quarantine_camera_settings.cfg"
 const CHAPTER_EVIDENCE_SAVE_PATH := "user://quarantine_evidence.cfg"
+const CHAPTER_INVESTIGATION_SAVE_PATH := "user://quarantine_investigation.cfg"
 const DEFAULT_CAMERA_DISTANCE := 6.65
 const DEFAULT_CAMERA_TURN_SENSITIVITY := 1.0
 const DEFAULT_AUTO_TURN_SMOOTHNESS := 0.70
@@ -75,6 +76,7 @@ var inventory_capacity: int = 12
 var backpack_open: bool = false
 var chapter_id: int = 1
 var chapter_evidence_found: bool = false
+var investigation_mode: bool = false
 var chapter_boss_title: String = "病房統領"
 var chapter2_unlocked: bool = false
 var chapter3_unlocked: bool = false
@@ -275,7 +277,12 @@ func _update_browser_detail_visibility(delta: float, force: bool = false) -> int
 
 func _ready() -> void:
 	chapter_id = clampi(int(get_tree().get_meta("quarantine_chapter", 1)), 1, 4)
+	investigation_mode = bool(get_tree().get_meta("quarantine_investigation_mode", false))
+	get_tree().set_meta("quarantine_investigation_mode", investigation_mode)
 	chapter_evidence_found = _load_chapter_evidence_found(chapter_id)
+	if investigation_mode:
+		has_access_card = true
+		generator_active = true
 	chapter_boss_title = _get_chapter_boss_title()
 	_refresh_campaign_unlocks()
 	get_tree().set_meta("quarantine_chapter", chapter_id)
@@ -291,22 +298,26 @@ func _ready() -> void:
 	_spawn_infected()
 	_spawn_pickups()
 	_spawn_story_items()
-	_spawn_exit()
+	if not investigation_mode:
+		_spawn_exit()
 	_spawn_hud()
 	_setup_remote_telemetry()
 	_telemetry_start_session()
 	if _is_browser_runtime():
 		_apply_browser_render_profile()
 	_update_hud()
-	match chapter_id:
-		1:
-			_set_feedback("沿走廊前往 TRIAGE、RECORDS；支線補給區另有機密紀錄。靠近發光物件按 E", 6.5)
-		2:
-			_set_feedback("前往 SECURITY、CRYO 搜尋淨化控制權；樣本庫支線藏有研究紀錄", 5.0)
-		3:
-			_set_feedback("解除月台封鎖；維修區另有站務調度紀錄可供回收", 5.0)
-		4:
-			_set_feedback("啟動地表撤離閘門；野戰補給區藏有指揮紀錄", 5.0)
+	if investigation_mode:
+		_set_feedback("調查回訪模式：感染者已撤離，探索本章並尋找新增的調查附錄。靠近發光資料按 E", 7.0)
+	else:
+		match chapter_id:
+			1:
+				_set_feedback("沿走廊前往 TRIAGE、RECORDS；支線補給區另有機密紀錄。靠近發光物件按 E", 6.5)
+			2:
+				_set_feedback("前往 SECURITY、CRYO 搜尋淨化控制權；樣本庫支線藏有研究紀錄", 5.0)
+			3:
+				_set_feedback("解除月台封鎖；維修區另有站務調度紀錄可供回收", 5.0)
+			4:
+				_set_feedback("啟動地表撤離閘門；野戰補給區藏有指揮紀錄", 5.0)
 	autopilot_enabled = bool(get_tree().get_meta("quarantine_autopilot", false))
 	if autopilot_enabled:
 		_start_autopilot_runtime()
@@ -654,6 +665,7 @@ func set_game_paused(value: bool) -> void:
 func restart_chapter() -> void:
 	get_tree().set_meta("quarantine_difficulty", difficulty_id)
 	get_tree().set_meta("quarantine_chapter", chapter_id)
+	get_tree().set_meta("quarantine_investigation_mode", investigation_mode)
 	game_paused = false
 	get_tree().paused = false
 	get_tree().reload_current_scene()
@@ -2045,6 +2057,7 @@ func start_chapter_one_from_campaign() -> void:
 	scene_tree.set_meta("quarantine_difficulty", difficulty_id)
 	scene_tree.set_meta("quarantine_chapter", 1)
 	scene_tree.set_meta("quarantine_autopilot", false)
+	scene_tree.set_meta("quarantine_investigation_mode", false)
 	game_paused = false
 	scene_tree.paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -2066,7 +2079,10 @@ func start_chapter_four() -> void:
 func start_next_chapter() -> void:
 	_start_unlocked_chapter(chapter_id + 1)
 
-func _start_unlocked_chapter(target_chapter: int) -> void:
+func start_investigation_chapter(target_chapter: int) -> void:
+	_start_unlocked_chapter(target_chapter, true)
+
+func _start_unlocked_chapter(target_chapter: int, open_investigation_mode: bool = false) -> void:
 	_refresh_campaign_unlocks()
 	if target_chapter < 1 or target_chapter > 4:
 		return
@@ -2077,6 +2093,8 @@ func _start_unlocked_chapter(target_chapter: int) -> void:
 	var scene_tree := get_tree()
 	scene_tree.set_meta("quarantine_difficulty", difficulty_id)
 	scene_tree.set_meta("quarantine_chapter", target_chapter)
+	scene_tree.set_meta("quarantine_investigation_mode", open_investigation_mode)
+	scene_tree.set_meta("quarantine_autopilot", false)
 	game_paused = false
 	scene_tree.paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -2354,6 +2372,12 @@ func request_interact() -> void:
 			chapter_evidence_found = true
 			_save_chapter_evidence_found(chapter_id)
 			_set_feedback("已回收本章紀錄：" + String(evidence_record.get("message", "資料已保存")), 5.5)
+		"investigation_log":
+			var investigation_record := _get_chapter_investigation_record(chapter_id)
+			interaction_points[nearest_index]["used"] = true
+			_remove_story_prop(point)
+			_save_chapter_investigation_found(chapter_id)
+			_set_feedback("調查附錄已封存：" + String(investigation_record.get("message", "資料已保存")), 5.5)
 		"special_equipment":
 			var equipment_node := point.get("node") as Node3D
 			var equipment_type := String(point.get("supply_type", ""))
@@ -3542,6 +3566,11 @@ func _spawn_camera() -> void:
 	camera.look_at(player.global_position + Vector3(0.10, COMFORT_CAMERA_LOOK_HEIGHT, -COMFORT_CAMERA_LOOK_DISTANCE), Vector3.UP)
 
 func _spawn_infected() -> void:
+	if investigation_mode:
+		remaining_infected = 0
+		chapter_boss = null
+		chapter_boss_active = false
+		return
 	var enemy_specs: Array[Dictionary]
 	match chapter_id:
 		1:
@@ -3600,6 +3629,8 @@ func _spawn_infected() -> void:
 		if bool(spec.get("boss", false)):
 			chapter_boss = infected
 func _spawn_pickups() -> void:
+	if investigation_mode:
+		return
 	_create_pickup("TriageMedicalKit", "medkit", 35, Vector3(-11.4, 0.0, 6.0))
 	_create_pickup("StorageShellCache", "ammo", 24, Vector3(11.3, 0.0, -6.8))
 	_create_pickup("StoragePistolAmmo", "pistol_ammo", 24, Vector3(12.8, 0.0, -10.2))
@@ -3707,6 +3738,10 @@ func _create_special_equipment_prop(item_name: String, equipment_type: String, p
 	return prop
 
 func _spawn_story_items() -> void:
+	if investigation_mode:
+		_spawn_chapter_evidence()
+		_spawn_investigation_clue()
+		return
 	match chapter_id:
 		1:
 			_spawn_story_prop("security_card", "SECURITY CARD", "取得安全門禁卡", Vector3(-9.4, 0.95, 6.7), Color(0.18, 0.58, 0.46))
@@ -3739,10 +3774,78 @@ func get_chapter_evidence_archive() -> Array[Dictionary]:
 	var archive: Array[Dictionary] = []
 	for target_chapter in range(1, 5):
 		var record: Dictionary = _get_chapter_evidence_record_for(target_chapter)
+		var investigation_record := _get_chapter_investigation_record(target_chapter)
 		record["chapter"] = target_chapter
 		record["collected"] = _load_chapter_evidence_found(target_chapter)
+		record["investigation_title"] = String(investigation_record.get("title", ""))
+		record["investigation_message"] = String(investigation_record.get("message", ""))
+		record["investigation_collected"] = _load_chapter_investigation_found(target_chapter)
 		archive.append(record)
 	return archive
+
+func _get_chapter_investigation_record(target_chapter: int) -> Dictionary:
+	match target_chapter:
+		1:
+			return {
+				"title": "INTAKE ADDENDUM",
+				"prompt": "讀取收治表修訂附錄",
+				"message": "原始收治表的簽核欄遭刪除；修訂紀錄顯示代碼 R-17 在轉送前改寫了病患分類。",
+				"color": Color(0.78, 0.86, 0.54)
+			}
+		2:
+			return {
+				"title": "OMEGA TRANSFER ORDER",
+				"prompt": "讀取 Ω 樣本轉送附錄",
+				"message": "Ω 樣本的培養批次早於零號病患轉入日期；收件單位欄被替換成「內部保管」。",
+				"color": Color(0.38, 0.82, 0.94)
+			}
+		3:
+			return {
+				"title": "PLATFORM 04 CACHE",
+				"prompt": "讀取第四月台路由快取",
+				"message": "列車目的地在抵達前被覆寫；路由封包來源不是車站，而是研究所內部伺服器。",
+				"color": Color(0.98, 0.70, 0.36)
+			}
+		_:
+			return {
+				"title": "ARCHIVIST RECEIPT",
+				"prompt": "讀取撤離授權回執",
+				"message": "撤離授權的接收端不是救援中心；封包確認回執只留下代號 ARCHIVIST。",
+				"color": Color(0.74, 0.88, 0.62)
+			}
+
+func _load_chapter_investigation_found(target_chapter: int) -> bool:
+	var progress := ConfigFile.new()
+	if progress.load(CHAPTER_INVESTIGATION_SAVE_PATH) != OK:
+		return false
+	return bool(progress.get_value("investigation", "chapter_%d_found" % target_chapter, false))
+
+func _save_chapter_investigation_found(target_chapter: int) -> void:
+	var progress := ConfigFile.new()
+	var load_error := progress.load(CHAPTER_INVESTIGATION_SAVE_PATH)
+	if load_error != OK and load_error != ERR_FILE_NOT_FOUND:
+		push_warning("Could not load investigation progress; existing file was left unchanged.")
+		return
+	progress.set_value("investigation", "chapter_%d_found" % target_chapter, true)
+	var save_error := progress.save(CHAPTER_INVESTIGATION_SAVE_PATH)
+	if save_error != OK:
+		push_warning("Could not save investigation progress: %s" % error_string(save_error))
+
+func _spawn_investigation_clue() -> void:
+	if _load_chapter_investigation_found(chapter_id):
+		return
+	var clue := _get_chapter_investigation_record(chapter_id)
+	var primary_record := _get_chapter_evidence_record_for(chapter_id)
+	if clue.is_empty() or primary_record.is_empty():
+		return
+	var clue_position: Vector3 = primary_record["position"] + Vector3(-1.45, 0.0, 1.65)
+	_spawn_story_prop(
+		"investigation_log",
+		String(clue["title"]),
+		String(clue["prompt"]),
+		clue_position,
+		clue["color"]
+	)
 
 func _get_chapter_evidence_record_for(target_chapter: int) -> Dictionary:
 	match target_chapter:
@@ -3796,6 +3899,17 @@ func _save_chapter_evidence_found(target_chapter: int) -> void:
 	if save_error != OK:
 		push_warning("Could not save chapter evidence progress: %s" % error_string(save_error))
 
+func _save_chapter_investigation_found(target_chapter: int) -> void:
+	var progress := ConfigFile.new()
+	var load_error := progress.load(CHAPTER_INVESTIGATION_SAVE_PATH)
+	if load_error != OK and load_error != ERR_FILE_NOT_FOUND:
+		push_warning("Could not load investigation progress; existing file was left unchanged.")
+		return
+	progress.set_value("investigation", "chapter_%d_found" % target_chapter, true)
+	var save_error := progress.save(CHAPTER_INVESTIGATION_SAVE_PATH)
+	if save_error != OK:
+		push_warning("Could not save investigation progress: %s" % error_string(save_error))
+
 func _spawn_chapter_evidence() -> void:
 	if chapter_evidence_found:
 		return
@@ -3823,6 +3937,8 @@ func _spawn_story_prop(item_type: String, title: String, prompt: String, positio
 		mesh.size = Vector3(0.18, 0.42, 0.18)
 	elif item_type == "evidence_log":
 		mesh.size = Vector3(0.46, 0.30, 0.08)
+	elif item_type == "investigation_log":
+		mesh.size = Vector3(0.40, 0.26, 0.08)
 	else:
 		mesh.size = Vector3(0.74, 0.85, 0.24)
 	item.mesh = mesh
@@ -4009,9 +4125,13 @@ func _update_hud() -> void:
 			chapter_title = "CHAPTER 03  /  TRANSIT HUB"
 		4:
 			chapter_title = "CHAPTER 04  /  SURFACE EVACUATION"
+	if investigation_mode:
+		chapter_title += "  /  INVESTIGATION"
 	hud.call("set_chapter", chapter_title + "  ·  " + get_difficulty_name())
 	var objective := ""
-	if boss_reward_available and not boss_reward_claimed:
+	if investigation_mode:
+		objective = "調查回訪：探索本章支線區域，尋找發光的調查附錄；按 E 封存新線索"
+	elif boss_reward_available and not boss_reward_claimed:
 		objective = "可選補給：開啟 Boss 戰利品箱，取得額外醫療包與彈藥"
 	elif not has_access_card:
 		match chapter_id:

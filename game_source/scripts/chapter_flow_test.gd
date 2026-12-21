@@ -20,6 +20,11 @@ func _run_chapter_flow_test() -> void:
 	for evidence_chapter in range(1, 5):
 		evidence_progress.set_value("evidence", "chapter_%d_found" % evidence_chapter, false)
 	evidence_progress.save("user://quarantine_evidence.cfg")
+	var investigation_progress := ConfigFile.new()
+	for investigation_chapter in range(1, 5):
+		investigation_progress.set_value("investigation", "chapter_%d_found" % investigation_chapter, false)
+	investigation_progress.save("user://quarantine_investigation.cfg")
+	set_meta("quarantine_investigation_mode", false)
 	set_meta("quarantine_chapter", 1)
 	print("CHAPTER_TEST_STAGE: instantiating game")
 	var game := packed_scene.instantiate()
@@ -2892,8 +2897,23 @@ func _run_chapter_flow_test() -> void:
 		return
 	campaign_menu_button.emit_signal("pressed")
 	var campaign_overlay := final_campaign_hud.get_node_or_null("PauseMenuOverlay") as ColorRect
+	var investigation_mode_button := final_campaign_hud.find_child("InvestigationModeButton", true, false) as Button
 	var replay_chapter_one_button := final_campaign_hud.find_child("TitleRestartButton", true, false) as Button
 	var replay_chapter_two_button := final_campaign_hud.find_child("ChapterTwoButton", true, false) as Button
+	if not is_instance_valid(investigation_mode_button) or not investigation_mode_button.visible:
+		push_error("POSTGAME_INVESTIGATION_MENU_TEST_FAILED: the completed campaign menu did not expose the investigation mode selector")
+		quit(1)
+		return
+	investigation_mode_button.emit_signal("pressed")
+	if not investigation_mode_button.text.contains("INVESTIGATION ON") or not replay_chapter_one_button.text.contains("調查回訪第 1 章") or not replay_chapter_two_button.text.contains("調查回訪第 2 章"):
+		push_error("POSTGAME_INVESTIGATION_MENU_TEST_FAILED: enabling investigation mode did not update the chapter actions")
+		quit(1)
+		return
+	investigation_mode_button.emit_signal("pressed")
+	if not investigation_mode_button.text.contains("INVESTIGATION OFF") or not replay_chapter_one_button.text.contains("重玩第一章"):
+		push_error("POSTGAME_INVESTIGATION_MENU_TEST_FAILED: disabling investigation mode did not restore normal replay actions")
+		quit(1)
+		return
 	var replay_chapter_three_button := final_campaign_hud.find_child("ChapterThreeButton", true, false) as Button
 	var replay_chapter_four_button := final_campaign_hud.find_child("ChapterFourButton", true, false) as Button
 	var return_results_button := final_campaign_hud.find_child("TitleContinueButton", true, false) as Button
@@ -3144,5 +3164,44 @@ func _run_chapter_flow_test() -> void:
 		push_error("TRUE_ENDING_GATE_TEST_FAILED: could not restore the complete evidence test state")
 		quit(1)
 		return
+	# The postgame investigation mode reuses each chapter map without enemies,
+	# combat pickups or extraction, and saves one additional appendix per chapter.
+	set_meta("quarantine_chapter", 1)
+	set_meta("quarantine_investigation_mode", true)
+	var investigation_test_game := packed_scene.instantiate()
+	root.add_child(investigation_test_game)
+	current_scene = investigation_test_game
+	await process_frame
+	var investigation_player := investigation_test_game.get("player") as CharacterBody3D
+	var investigation_hud := investigation_test_game.get("hud") as Control
+	var investigation_points: Array = investigation_test_game.get("interaction_points")
+	var investigation_index := -1
+	var investigation_has_mission_props := false
+	for investigation_point_index in range(investigation_points.size()):
+		var investigation_point: Dictionary = investigation_points[investigation_point_index]
+		var investigation_type := String(investigation_point.get("type", ""))
+		if investigation_type == "investigation_log":
+			investigation_index = investigation_point_index
+		if investigation_type in ["security_card", "emergency_fuse", "generator", "special_equipment"]:
+			investigation_has_mission_props = true
+	if not bool(investigation_test_game.get("investigation_mode")) or int(investigation_test_game.get("remaining_infected")) != 0 or not is_instance_valid(investigation_player) or investigation_index < 0 or investigation_has_mission_props or is_instance_valid(investigation_test_game.get("exit_area")) or not is_instance_valid(investigation_hud):
+		push_error("INVESTIGATION_MODE_SCENE_TEST_FAILED: safe exploration did not suppress enemies, combat objectives and extraction while spawning its appendix")
+		quit(1)
+		return
+	var investigation_point_to_collect: Dictionary = investigation_points[investigation_index]
+	investigation_player.global_position = investigation_point_to_collect["position"]
+	investigation_test_game.call("request_interact")
+	var investigation_saved_progress := ConfigFile.new()
+	var investigation_load_error := investigation_saved_progress.load("user://quarantine_investigation.cfg")
+	var investigation_archive: Array = investigation_test_game.call("get_chapter_evidence_archive")
+	var investigation_archive_entry: Dictionary = investigation_archive[0] if not investigation_archive.is_empty() else {}
+	if investigation_load_error != OK or not bool(investigation_saved_progress.get_value("investigation", "chapter_1_found", false)) or not bool(investigation_archive_entry.get("investigation_collected", false)) or not String(investigation_archive_entry.get("investigation_message", "")).contains("R-17"):
+		push_error("INVESTIGATION_APPENDIX_SAVE_TEST_FAILED: collecting the chapter one appendix did not persist into the evidence archive")
+		quit(1)
+		return
+	investigation_test_game.queue_free()
+	await process_frame
+	set_meta("quarantine_investigation_mode", false)
+	print("INVESTIGATION_MODE_TEST_OK: postgame safe exploration suppresses combat and extraction; chapter appendix persists in the archive")
 	print("TRUE_ENDING_TEST_OK: four records plus final extraction unlock the hidden ending; one missing record keeps the standard ending")
 	quit(0)
