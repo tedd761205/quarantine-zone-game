@@ -136,9 +136,19 @@
     setGameReady: setGameReady,
     gameTick: gameTick,
     report: report,
-    checkpoint: function (stage) {
+    checkpoint: function (stage, completedStage, durationMs) {
       lastGodotCheckpoint = String(stage || "unknown").slice(0, 140);
-      if (worker) worker.postMessage({ type: "checkpoint", stage: lastGodotCheckpoint });
+      if (worker) {
+        worker.postMessage({ type: "checkpoint", stage: lastGodotCheckpoint });
+        if (completedStage) {
+          worker.postMessage({
+            type: "stage_complete",
+            stage: String(completedStage).slice(0, 140),
+            next_stage: lastGodotCheckpoint,
+            duration_ms: Math.max(0, Number(durationMs) || 0)
+          });
+        }
+      }
     },
     getLastCheckpoint: function () { return lastGodotCheckpoint; }
   };

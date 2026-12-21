@@ -60,6 +60,17 @@ message({
   startedAt: now
 });
 message({ type: "checkpoint", stage: "game._ready:spawn_infected:start" });
+message({
+  type: "stage_complete",
+  stage: "game._ready:build_environment",
+  next_stage: "game._ready:build_chapter_layout:start",
+  duration_ms: 312.6
+});
+assert.ok(eventTypes().includes("STARTUP_STAGE_COMPLETE"));
+assert.equal(lastEvent("STARTUP_STAGE_COMPLETE").payload.stage, "game._ready:build_environment");
+assert.equal(lastEvent("STARTUP_STAGE_COMPLETE").payload.duration_ms, 312.6);
+assert.equal(lastEvent("STARTUP_STAGE_COMPLETE").payload.slow_stage, true);
+assert.match(lastEvent("STARTUP_STAGE_COMPLETE").payload.line, /duration_ms=312\.6/);
 
 /* The browser main thread stalls before Godot has finished its first scene. */
 now += 5000;

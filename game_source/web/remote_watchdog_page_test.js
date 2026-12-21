@@ -100,11 +100,20 @@ assert.equal(initialPulse.diagnostics.game_ready, false);
 assert.equal(initialPulse.diagnostics.checkpoint, "none");
 
 /* The game reports checkpoints while the first Godot scene is still building. */
-fakeWindow.QZDiag.checkpoint("game._ready:spawn_infected:start");
+fakeWindow.QZDiag.checkpoint(
+  "game._ready:spawn_infected:start",
+  "game._ready:build_environment",
+  312.6
+);
 assert.ok(worker.messages.some(message =>
   message.type === "checkpoint" &&
   message.stage === "game._ready:spawn_infected:start"
 ));
+const stageTiming = worker.messages.find(message => message.type === "stage_complete");
+assert.ok(stageTiming, "completed startup stage should be forwarded to Worker");
+assert.equal(stageTiming.stage, "game._ready:build_environment");
+assert.equal(stageTiming.next_stage, "game._ready:spawn_infected:start");
+assert.equal(stageTiming.duration_ms, 312.6);
 
 /* The periodic browser pulse must keep running before Godot is ready. */
 pulseHandler();

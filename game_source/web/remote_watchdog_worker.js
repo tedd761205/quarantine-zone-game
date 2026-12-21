@@ -132,6 +132,21 @@ self.addEventListener("message", function (event) {
     lastGodotTickAt = now;
   } else if (data.type === "checkpoint") {
     lastGodotCheckpoint = String(data.stage || "unknown").slice(0, 140);
+  } else if (data.type === "stage_complete") {
+    const durationMs = Math.max(0, Number(data.duration_ms) || 0);
+    if (durationMs >= 8) {
+      const stage = String(data.stage || "unknown").slice(0, 140);
+      const nextStage = String(data.next_stage || lastGodotCheckpoint).slice(0, 140);
+      sendEvent("STARTUP_STAGE_COMPLETE", {
+        stage: stage,
+        next_stage: nextStage,
+        duration_ms: Math.round(durationMs * 10) / 10,
+        slow_stage: durationMs >= 250,
+        line: "startup_stage=" + stage +
+          "; duration_ms=" + Math.round(durationMs * 10) / 10 +
+          "; next_stage=" + nextStage
+      });
+    }
   } else if (data.type === "visibility") {
     pageHidden = !!data.hidden;
     if (!pageHidden) {

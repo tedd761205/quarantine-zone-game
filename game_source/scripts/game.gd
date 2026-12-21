@@ -156,6 +156,8 @@ var telemetry_last_frame_usec: int = 0
 var telemetry_last_frame_gap_ms: float = 0.0
 var telemetry_last_error: String = ""
 var runtime_profile_samples: Dictionary = {}
+var browser_startup_checkpoint: String = ""
+var browser_startup_checkpoint_usec: int = 0
 
 func _is_browser_runtime() -> bool:
 	return OS.has_feature("web") or bool(get_tree().get_meta("quarantine_force_browser_profile", false))
@@ -279,8 +281,22 @@ func _update_browser_detail_visibility(delta: float, force: bool = false) -> int
 func set_browser_startup_checkpoint(stage: String) -> void:
 	if not OS.has_feature("web"):
 		return
+	var now_usec := Time.get_ticks_usec()
+	var completed_stage := browser_startup_checkpoint
+	var duration_ms := 0.0
+	if not completed_stage.is_empty() and browser_startup_checkpoint_usec > 0:
+		duration_ms = float(now_usec - browser_startup_checkpoint_usec) / 1000.0
+	browser_startup_checkpoint = stage
+	browser_startup_checkpoint_usec = now_usec
 	var stage_literal := JSON.stringify(stage)
-	JavaScriptBridge.eval("window.QZDiag && window.QZDiag.checkpoint(%s)" % stage_literal, true)
+	var completed_stage_literal := JSON.stringify(completed_stage)
+	var duration_literal := JSON.stringify(duration_ms)
+	JavaScriptBridge.eval(
+		"window.QZDiag && window.QZDiag.checkpoint(%s, %s, %s)" % [
+			stage_literal, completed_stage_literal, duration_literal
+		],
+		true
+	)
 
 
 func _ready() -> void:
