@@ -13,6 +13,7 @@ const COMFORT_CAMERA_LOOK_HEIGHT := 1.18
 const COMFORT_CAMERA_LOOK_DISTANCE := 22.0
 const COMFORT_CAMERA_FOV := 56.0
 const CAMERA_SETTINGS_PATH := "user://quarantine_camera_settings.cfg"
+const CHAPTER_EVIDENCE_SAVE_PATH := "user://quarantine_evidence.cfg"
 const DEFAULT_CAMERA_DISTANCE := 6.65
 const DEFAULT_CAMERA_TURN_SENSITIVITY := 1.0
 const DEFAULT_AUTO_TURN_SMOOTHNESS := 0.70
@@ -73,6 +74,7 @@ var inventory_medkits: int = 0
 var inventory_capacity: int = 12
 var backpack_open: bool = false
 var chapter_id: int = 1
+var chapter_evidence_found: bool = false
 var chapter_boss_title: String = "病房統領"
 var chapter2_unlocked: bool = false
 var chapter3_unlocked: bool = false
@@ -273,6 +275,7 @@ func _update_browser_detail_visibility(delta: float, force: bool = false) -> int
 
 func _ready() -> void:
 	chapter_id = clampi(int(get_tree().get_meta("quarantine_chapter", 1)), 1, 4)
+	chapter_evidence_found = _load_chapter_evidence_found(chapter_id)
 	chapter_boss_title = _get_chapter_boss_title()
 	_refresh_campaign_unlocks()
 	get_tree().set_meta("quarantine_chapter", chapter_id)
@@ -297,13 +300,13 @@ func _ready() -> void:
 	_update_hud()
 	match chapter_id:
 		1:
-			_set_feedback("任務開始：沿走廊前進，依導航進入 TRIAGE 與 RECORDS；靠近發光物件按 E", 6.5)
+			_set_feedback("沿走廊前往 TRIAGE、RECORDS；支線補給區另有機密紀錄。靠近發光物件按 E", 6.5)
 		2:
-			_set_feedback("CHAPTER 02  /  UNDERGROUND LAB — 搜尋淨化控制權；保全室與低溫庫另有特殊裝備", 4.2)
+			_set_feedback("前往 SECURITY、CRYO 搜尋淨化控制權；樣本庫支線藏有研究紀錄", 5.0)
 		3:
-			_set_feedback("CHAPTER 03  /  TRANSIT HUB — 取得站務鑰匙與軌道電源，解除列車月台封鎖", 4.8)
+			_set_feedback("解除月台封鎖；維修區另有站務調度紀錄可供回收", 5.0)
 		4:
-			_set_feedback("CHAPTER 04  /  SURFACE EVACUATION — 啟動地表撤離閘門，護送最後撤離程序", 4.8)
+			_set_feedback("啟動地表撤離閘門；野戰補給區藏有指揮紀錄", 5.0)
 	autopilot_enabled = bool(get_tree().get_meta("quarantine_autopilot", false))
 	if autopilot_enabled:
 		_start_autopilot_runtime()
@@ -2344,6 +2347,13 @@ func request_interact() -> void:
 					4:
 						intro_message = "地表撤離閘門啟動！變異體 Ω-Prime 甦醒 — 最終 Boss 戰開始！留意腐蝕警戒區"
 				_set_feedback(intro_message, 3.8)
+		"evidence_log":
+			var evidence_record := _get_chapter_evidence_record()
+			interaction_points[nearest_index]["used"] = true
+			_remove_story_prop(point)
+			chapter_evidence_found = true
+			_save_chapter_evidence_found(chapter_id)
+			_set_feedback("已回收本章紀錄：" + String(evidence_record.get("message", "資料已保存")), 5.5)
 		"special_equipment":
 			var equipment_node := point.get("node") as Node3D
 			var equipment_type := String(point.get("supply_type", ""))
@@ -3714,6 +3724,74 @@ func _spawn_story_items() -> void:
 			_spawn_story_prop("security_card", "EVAC AUTHORIZATION", "取得地表撤離授權卡", Vector3(-9.4, 0.95, 6.7), Color(0.40, 0.78, 0.46))
 			_spawn_story_prop("emergency_fuse", "ARMORED SHUTTLE BATTERY", "取回裝甲撤離車電池", Vector3(9.6, 0.88, 6.4), Color(0.98, 0.58, 0.18))
 			_spawn_story_prop("generator", "EVAC GATE CONTROL", "安裝電池並啟動地表撤離閘門", Vector3(-8.4, 0.82, -7.7), Color(0.96, 0.34, 0.14))
+	_spawn_chapter_evidence()
+
+func _get_chapter_evidence_record() -> Dictionary:
+	match chapter_id:
+		1:
+			return {
+				"title": "NURSE LOG",
+				"prompt": "讀取護理站值班紀錄",
+				"message": "護理紀錄：零號病患轉入前，已被標記為非自然感染。",
+				"position": Vector3(13.1, 0.78, -12.0),
+				"color": Color(0.45, 0.88, 0.68)
+			}
+		2:
+			return {
+				"title": "OMEGA FILE",
+				"prompt": "讀取 Ω 實驗研究紀錄",
+				"message": "研究紀錄：Ω 並非首例，感染載體在事件前已完成培養。",
+				"position": Vector3(13.0, 0.78, -12.0),
+				"color": Color(0.32, 0.82, 0.96)
+			}
+		3:
+			return {
+				"title": "TRANSIT LOG",
+				"prompt": "讀取列車調度紀錄",
+				"message": "調度紀錄：撤離列車收到加密指令，改道至地下第四月台。",
+				"position": Vector3(12.8, 0.78, -14.0),
+				"color": Color(1.0, 0.66, 0.28)
+			}
+		_:
+			return {
+				"title": "COMMAND LOG",
+				"prompt": "讀取撤離指揮紀錄",
+				"message": "指揮紀錄：最終撤離授權，來自已失聯的研究主管。",
+				"position": Vector3(12.8, 0.78, -12.8),
+				"color": Color(0.76, 0.86, 0.48)
+			}
+
+func _load_chapter_evidence_found(target_chapter: int) -> bool:
+	var evidence_progress := ConfigFile.new()
+	if evidence_progress.load(CHAPTER_EVIDENCE_SAVE_PATH) != OK:
+		return false
+	return bool(evidence_progress.get_value("evidence", "chapter_%d_found" % target_chapter, false))
+
+func _save_chapter_evidence_found(target_chapter: int) -> void:
+	var evidence_progress := ConfigFile.new()
+	var load_error := evidence_progress.load(CHAPTER_EVIDENCE_SAVE_PATH)
+	if load_error != OK and load_error != ERR_FILE_NOT_FOUND:
+		push_warning("Could not load chapter evidence progress; existing file was left unchanged.")
+		return
+	evidence_progress.set_value("evidence", "chapter_%d_found" % target_chapter, true)
+	var save_error := evidence_progress.save(CHAPTER_EVIDENCE_SAVE_PATH)
+	if save_error != OK:
+		push_warning("Could not save chapter evidence progress: %s" % error_string(save_error))
+
+func _spawn_chapter_evidence() -> void:
+	if chapter_evidence_found:
+		return
+	var evidence_record := _get_chapter_evidence_record()
+	if evidence_record.is_empty():
+		return
+	_spawn_story_prop(
+		"evidence_log",
+		String(evidence_record["title"]),
+		String(evidence_record["prompt"]),
+		evidence_record["position"],
+		evidence_record["color"]
+	)
+
 func _spawn_story_prop(item_type: String, title: String, prompt: String, position: Vector3, color: Color) -> void:
 	var prop := Node3D.new()
 	prop.name = title.replace(" ", "")
@@ -3725,6 +3803,8 @@ func _spawn_story_prop(item_type: String, title: String, prompt: String, positio
 		mesh.size = Vector3(0.38, 0.055, 0.25)
 	elif item_type == "emergency_fuse":
 		mesh.size = Vector3(0.18, 0.42, 0.18)
+	elif item_type == "evidence_log":
+		mesh.size = Vector3(0.46, 0.30, 0.08)
 	else:
 		mesh.size = Vector3(0.74, 0.85, 0.24)
 	item.mesh = mesh

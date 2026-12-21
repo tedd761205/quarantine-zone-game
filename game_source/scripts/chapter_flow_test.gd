@@ -16,6 +16,10 @@ func _run_chapter_flow_test() -> void:
 	campaign_progress.set_value("campaign", "chapter_3_unlocked", false)
 	campaign_progress.set_value("campaign", "chapter_4_unlocked", false)
 	campaign_progress.save("user://quarantine_progress.cfg")
+	var evidence_progress := ConfigFile.new()
+	for evidence_chapter in range(1, 5):
+		evidence_progress.set_value("evidence", "chapter_%d_found" % evidence_chapter, false)
+	evidence_progress.save("user://quarantine_evidence.cfg")
 	set_meta("quarantine_chapter", 1)
 	print("CHAPTER_TEST_STAGE: instantiating game")
 	var game := packed_scene.instantiate()
@@ -2984,4 +2988,54 @@ func _run_chapter_flow_test() -> void:
 	print("FINAL_EXIT_IDLE_TEST_OK: campaign result clears movement input, velocity, physics, process and the independent walk animation")
 	final_idle_test_game.queue_free()
 	await process_frame
+	# Each chapter includes one optional story record in its side room. Finding
+	# it saves a local unlock and removes the prop on subsequent replays.
+	for evidence_chapter in range(1, 5):
+		set_meta("quarantine_chapter", evidence_chapter)
+		var evidence_test_game := packed_scene.instantiate()
+		root.add_child(evidence_test_game)
+		current_scene = evidence_test_game
+		await process_frame
+		var evidence_test_player := evidence_test_game.get("player") as CharacterBody3D
+		var evidence_points: Array = evidence_test_game.get("interaction_points")
+		var evidence_index := -1
+		for evidence_point_index in range(evidence_points.size()):
+			if String(evidence_points[evidence_point_index].get("type", "")) == "evidence_log":
+				evidence_index = evidence_point_index
+				break
+		if not is_instance_valid(evidence_test_player) or evidence_index < 0 or bool(evidence_test_game.get("chapter_evidence_found")):
+			push_error("CHAPTER_EVIDENCE_SPAWN_TEST_FAILED: chapter %d is missing its optional evidence record" % evidence_chapter)
+			quit(1)
+			return
+		var evidence_point: Dictionary = evidence_points[evidence_index]
+		evidence_test_player.global_position = evidence_point["position"]
+		evidence_test_game.call("request_interact")
+		var evidence_hud := evidence_test_game.get("hud") as Control
+		var evidence_feedback := evidence_hud.get("feedback_label") as Label if is_instance_valid(evidence_hud) else null
+		var saved_evidence_progress := ConfigFile.new()
+		var evidence_load_error := saved_evidence_progress.load("user://quarantine_evidence.cfg")
+		if not bool(evidence_test_game.get("chapter_evidence_found")) or not is_instance_valid(evidence_feedback) or not evidence_feedback.text.contains("紀錄") or evidence_load_error != OK or not bool(saved_evidence_progress.get_value("evidence", "chapter_%d_found" % evidence_chapter, false)):
+			push_error("CHAPTER_EVIDENCE_SAVE_TEST_FAILED: chapter %d evidence interaction or local save failed" % evidence_chapter)
+			quit(1)
+			return
+		evidence_test_game.queue_free()
+		await process_frame
+
+		var evidence_replay_game := packed_scene.instantiate()
+		root.add_child(evidence_replay_game)
+		current_scene = evidence_replay_game
+		await process_frame
+		var replay_evidence_points: Array = evidence_replay_game.get("interaction_points")
+		var replay_has_evidence_prop := false
+		for replay_point in replay_evidence_points:
+			if String(replay_point.get("type", "")) == "evidence_log":
+				replay_has_evidence_prop = true
+				break
+		if not bool(evidence_replay_game.get("chapter_evidence_found")) or replay_has_evidence_prop:
+			push_error("CHAPTER_EVIDENCE_REPLAY_TEST_FAILED: chapter %d evidence was not retained after replay" % evidence_chapter)
+			quit(1)
+			return
+		evidence_replay_game.queue_free()
+		await process_frame
+	print("CHAPTER_EVIDENCE_TEST_OK: all four optional records can be collected, saved locally and retained across replays")
 	quit(0)
