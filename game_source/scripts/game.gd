@@ -25,14 +25,13 @@ const AUTOPILOT_WING_DIVIDER_Z := 1.35
 const AUTOPILOT_TARGET_LOS_GRACE := 0.65
 const AUTOPILOT_TARGET_MIN_LOCK := 1.35
 const AUTOPILOT_TRACE_LIMIT := 500
-const GAME_BUILD_ID := "qz-chapter5-ending-review-pack-cache-v1"
+const GAME_BUILD_ID := "qz-four-chapter-clarity-profile-v8"
 const TELEMETRY_ENDPOINT := "https://br-floral-sky-bi7zhi5x-qztelemetry.compute.c-5.ap-southeast-1.aws.neon.tech/ingest"
 const TELEMETRY_PUBLIC_KEY := "qz-telemetry-public-ingest-v1"
 const TELEMETRY_BATCH_SIZE := 80
 const TELEMETRY_QUEUE_LIMIT := 400
 const BROWSER_DETAIL_REFRESH_INTERVAL := 0.40
 const BROWSER_DETAIL_VISIBLE_RADIUS := 9.5
-const BROWSER_INFECTED_PACK_CACHE_INTERVAL_MSEC := 180
 const BROWSER_LIGHT_REFRESH_INTERVAL := 0.70
 const BROWSER_MAX_ACTIVE_POINT_LIGHTS := 1
 const BROWSER_3D_RENDER_SCALE := 1.0
@@ -50,9 +49,6 @@ var player: CharacterBody3D
 var camera: Camera3D
 var hud: Control
 var remaining_infected: int = 0
-var infected_pack_members_cache: Array[Node] = []
-var infected_pack_members_cache_expires_msec: int = -1
-var infected_pack_cache_rebuild_count: int = 0
 var chapter_boss: Node3D
 var chapter_boss_active: bool = false
 var difficulty_id: int = 0
@@ -279,20 +275,6 @@ func _update_browser_detail_visibility(delta: float, force: bool = false) -> int
 	browser_detail_visible_count = visible_count
 	return visible_count
 
-
-func invalidate_infected_pack_cache() -> void:
-	infected_pack_members_cache_expires_msec = -1
-
-func get_infected_pack_members() -> Array[Node]:
-	var now_msec := Time.get_ticks_msec()
-	if infected_pack_members_cache_expires_msec < now_msec:
-		infected_pack_members_cache.clear()
-		for member in get_tree().get_nodes_in_group("infected"):
-			if is_instance_valid(member):
-				infected_pack_members_cache.append(member)
-		infected_pack_members_cache_expires_msec = now_msec + BROWSER_INFECTED_PACK_CACHE_INTERVAL_MSEC
-		infected_pack_cache_rebuild_count += 1
-	return infected_pack_members_cache
 
 func _ready() -> void:
 	chapter_id = clampi(int(get_tree().get_meta("quarantine_chapter", 1)), 1, 5)
@@ -4192,7 +4174,6 @@ func _on_exit_body_entered(body: Node3D) -> void:
 		_finish_game(true, true)
 
 func on_infected_killed(infected: Node3D = null) -> void:
-	invalidate_infected_pack_cache()
 	# Release a dying AUTO target before its node enters deferred deletion.
 	if is_instance_valid(infected) and autopilot_combat_target == infected:
 		if autopilot_enabled:
