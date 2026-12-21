@@ -2264,10 +2264,10 @@ func _build_branch_ending_overlay() -> void:
 	footer.add_theme_font_size_override("font_size", 10)
 	content.add_child(footer)
 
-func _start_branch_ending_sequence(choice: String) -> void:
+func _start_branch_ending_sequence(choice: String, return_to_archive: bool = false) -> void:
 	if choice != "destroy" and choice != "takeover":
 		return
-	branch_ending_return_to_archive = false
+	branch_ending_return_to_archive = return_to_archive
 	if not is_instance_valid(branch_ending_overlay):
 		_build_branch_ending_overlay()
 	branch_ending_choice = choice
@@ -2402,10 +2402,9 @@ func _replay_saved_final_choice_from_archive() -> void:
 	if saved_choice != "destroy" and saved_choice != "takeover":
 		_refresh_evidence_archive()
 		return
-	branch_ending_return_to_archive = true
 	if is_instance_valid(pause_overlay):
 		pause_overlay.visible = false
-	_start_branch_ending_sequence(saved_choice)
+	_start_branch_ending_sequence(saved_choice, true)
 
 func _build_true_ending_overlay() -> void:
 	true_ending_overlay = ColorRect.new()
