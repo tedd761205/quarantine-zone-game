@@ -100,8 +100,8 @@ func _check_player_script() -> void:
 		quit(1)
 		return
 
-	if body_mesh.lod_bias < 1000000.0 or root.mesh_lod_threshold != 0.0:
-		push_error("PLAYER_FACE_LOD_TEST_FAILED: automatic mesh LOD is not disabled for the survivor")
+	if body_mesh.lod_bias < 1000000.0 or not is_equal_approx(root.mesh_lod_threshold, 1.0):
+		push_error("PLAYER_FACE_LOD_TEST_FAILED: survivor mesh protection or default viewport LOD threshold is incorrect")
 		player.queue_free()
 		await process_frame
 		quit(1)
@@ -118,7 +118,7 @@ func _check_player_script() -> void:
 	print("PLAYER_SCRIPT_PARSE_TEST_OK: player.gd loaded and instantiated")
 	print("PLAYER_LEG_FABRIC_TEST_OK: original skinned mesh recolors both thigh and shin from bone weights through the knee")
 	print("PLAYER_FACE_ISOLATION_TEST_OK: leg shader excludes torso, neck and head bone weights")
-	print("PLAYER_FACE_LOD_TEST_OK: root LOD selection disabled and survivor mesh LOD bias set to 1000000")
+	print("PLAYER_FACE_LOD_TEST_OK: survivor mesh bias remains 1000000; global viewport LOD threshold stays at 1.0")
 	print("PLAYER_HEAD_CLEAR_TEST_OK: no cap, brim, badge or other head-mounted accessory remains")
 	player.queue_free()
 	await process_frame
