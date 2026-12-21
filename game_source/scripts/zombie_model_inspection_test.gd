@@ -47,14 +47,14 @@ func _run_test() -> void:
 			var base_element_count := base_indices.size()
 			if base_element_count == 0:
 				base_element_count = base_vertices.size()
-			var lods := mesh_instance.mesh.surface_get_lods(surface_index)
+			var lods: Dictionary = mesh_instance.mesh.surface_get_lods(surface_index)
 			if lods.is_empty():
 				continue
 			lod_surface_count += 1
 			lod_level_count += lods.size()
 			var smallest_lod_element_count := base_element_count
 			for lod_key in lods.keys():
-				var lod_indices := lods[lod_key] as PackedInt32Array
+				var lod_indices: PackedInt32Array = lods[lod_key]
 				if not lod_indices.is_empty():
 					smallest_lod_element_count = mini(smallest_lod_element_count, lod_indices.size())
 			if base_element_count >= 3 and smallest_lod_element_count < base_element_count:
