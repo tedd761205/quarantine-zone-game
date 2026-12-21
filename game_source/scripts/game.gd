@@ -276,7 +276,15 @@ func _update_browser_detail_visibility(delta: float, force: bool = false) -> int
 	return visible_count
 
 
+func set_browser_startup_checkpoint(stage: String) -> void:
+	if not OS.has_feature("web"):
+		return
+	var stage_literal := JSON.stringify(stage)
+	JavaScriptBridge.eval("window.QZDiag && window.QZDiag.checkpoint(%s)" % stage_literal, true)
+
+
 func _ready() -> void:
+	set_browser_startup_checkpoint("game._ready:initial_state")
 	chapter_id = clampi(int(get_tree().get_meta("quarantine_chapter", 1)), 1, 5)
 	investigation_mode = bool(get_tree().get_meta("quarantine_investigation_mode", false))
 	get_tree().set_meta("quarantine_investigation_mode", investigation_mode)
@@ -292,16 +300,30 @@ func _ready() -> void:
 	_load_camera_comfort_settings()
 	_setup_input_actions()
 	_create_pause_input_router()
+	set_browser_startup_checkpoint("game._ready:build_environment:start")
 	_build_environment()
+	set_browser_startup_checkpoint("game._ready:build_environment:complete")
+	set_browser_startup_checkpoint("game._ready:build_chapter_layout:start")
 	_build_chapter_layout()
+	set_browser_startup_checkpoint("game._ready:build_chapter_layout:complete")
+	set_browser_startup_checkpoint("game._ready:spawn_player:start")
 	_spawn_player()
+	set_browser_startup_checkpoint("game._ready:spawn_player:complete")
 	_spawn_camera()
+	set_browser_startup_checkpoint("game._ready:spawn_infected:start")
 	_spawn_infected()
+	set_browser_startup_checkpoint("game._ready:spawn_infected:complete")
+	set_browser_startup_checkpoint("game._ready:spawn_pickups:start")
 	_spawn_pickups()
+	set_browser_startup_checkpoint("game._ready:spawn_pickups:complete")
+	set_browser_startup_checkpoint("game._ready:spawn_story_items:start")
 	_spawn_story_items()
+	set_browser_startup_checkpoint("game._ready:spawn_story_items:complete")
 	if not investigation_mode:
 		_spawn_exit()
+	set_browser_startup_checkpoint("game._ready:spawn_hud:start")
 	_spawn_hud()
+	set_browser_startup_checkpoint("game._ready:spawn_hud:complete")
 	_setup_remote_telemetry()
 	_telemetry_start_session()
 	if _is_browser_runtime():
@@ -324,6 +346,7 @@ func _ready() -> void:
 	autopilot_enabled = bool(get_tree().get_meta("quarantine_autopilot", false))
 	if autopilot_enabled:
 		_start_autopilot_runtime()
+	set_browser_startup_checkpoint("game._ready:complete")
 
 func _process(_delta: float) -> void:
 	var game_process_started_usec := Time.get_ticks_usec() if telemetry_enabled else 0

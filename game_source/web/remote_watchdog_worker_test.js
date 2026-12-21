@@ -59,9 +59,24 @@ message({
   sessionId: "test-session",
   startedAt: now
 });
+message({ type: "checkpoint", stage: "game._ready:spawn_infected:start" });
+
+/* The browser main thread stalls before Godot has finished its first scene. */
+now += 5000;
+intervalHandler();
+assert.ok(eventTypes().includes("STARTUP_MAIN_THREAD_STALLED"));
+assert.equal(lastEvent("STARTUP_MAIN_THREAD_STALLED").payload.game_ready, false);
+assert.equal(lastEvent("STARTUP_MAIN_THREAD_STALLED").payload.last_checkpoint, "game._ready:spawn_infected:start");
+assert.match(lastEvent("STARTUP_MAIN_THREAD_STALLED").payload.line, /browser_startup_main_thread_stalled=true/);
+
+/* The browser becomes responsive again while Godot is still starting. */
+now += 500;
+message({ type: "browser_pulse", at: now, diagnostics: { checkpoint: "game._ready:spawn_infected:complete" } });
+assert.ok(eventTypes().includes("STARTUP_MAIN_THREAD_RECOVERED"));
+
 message({ type: "game_ready" });
 assert.ok(eventTypes().includes("WATCHDOG_READY"));
-assert.match(lastEvent("WATCHDOG_READY").payload.line, /watchdog_version=qzdiag-dual-v7/);
+assert.match(lastEvent("WATCHDOG_READY").payload.line, /watchdog_version=qzdiag-startup-v8/);
 
 /* Browser JS is alive, but Godot stops sending _process() ticks. */
 now += 5000;

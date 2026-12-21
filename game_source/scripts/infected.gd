@@ -105,7 +105,11 @@ func _ready() -> void:
 	browser_animation_lod_timer = randf_range(0.0, BROWSER_ANIMATION_LOD_INTERVAL)
 	for member in pack_members:
 		member.set("pack_slot_total", pack_slot_total)
+	if is_instance_valid(game_manager) and game_manager.has_method("set_browser_startup_checkpoint"):
+		game_manager.call("set_browser_startup_checkpoint", "infected." + String(name) + ":variant_setup:start")
 	_apply_variant()
+	if is_instance_valid(game_manager) and game_manager.has_method("set_browser_startup_checkpoint"):
+		game_manager.call("set_browser_startup_checkpoint", "infected." + String(name) + ":variant_setup:complete")
 	if is_boss:
 		health = 110
 		move_speed = 1.12
@@ -120,7 +124,11 @@ func _ready() -> void:
 	base_move_speed = move_speed
 	base_attack_damage = attack_damage
 	apply_difficulty(difficulty_id)
+	if is_instance_valid(game_manager) and game_manager.has_method("set_browser_startup_checkpoint"):
+		game_manager.call("set_browser_startup_checkpoint", "infected." + String(name) + ":model_build:start")
 	_build_infected_model()
+	if is_instance_valid(game_manager) and game_manager.has_method("set_browser_startup_checkpoint"):
+		game_manager.call("set_browser_startup_checkpoint", "infected." + String(name) + ":model_build:complete")
 
 	collision_shape = CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()

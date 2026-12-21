@@ -686,7 +686,7 @@ jobs:
           target = Path("quarantine_zone/build/web/diagnostic")
           for name in ("remote_watchdog.js", "remote_watchdog_worker.js"):
               content = (source / name).read_text(encoding="utf-8")
-              content = content.replace("qzdiag-dual-v7", "qzdiag-debug-v3")
+              content = content.replace("qzdiag-startup-v8", "qzdiag-debug-v3")
               (target / name).write_text(content, encoding="utf-8")
           PY
           python3 - <<'PY'
@@ -695,7 +695,7 @@ jobs:
 
           html_path = Path("quarantine_zone/build/web/index.html")
           html = html_path.read_text(encoding="utf-8")
-          script_tag = '<script src="remote_watchdog.js?v=qzdiag-dual-v7"></script>'
+          script_tag = '<script src="remote_watchdog.js?v=qzdiag-startup-v8"></script>'
           if script_tag not in html:
               match = re.search(r"</head\s*>", html, flags=re.IGNORECASE)
               if not match:

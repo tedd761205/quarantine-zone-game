@@ -98,7 +98,11 @@ func _ready() -> void:
 	# automatic LOD generation. Disable LOD selection so the face is always drawn
 	# from the original full-resolution mesh instead of a broken decimated variant.
 	get_tree().root.mesh_lod_threshold = 0.0
+	if is_instance_valid(game_manager) and game_manager.has_method("set_browser_startup_checkpoint"):
+		game_manager.call("set_browser_startup_checkpoint", "player._ready:character_visuals:start")
 	_add_character_visuals()
+	if is_instance_valid(game_manager) and game_manager.has_method("set_browser_startup_checkpoint"):
+		game_manager.call("set_browser_startup_checkpoint", "player._ready:character_visuals:complete")
 	shot_sound_stream = _make_procedural_sound(false)
 	hit_sound_stream = _make_procedural_sound(true)
 	var collision := CollisionShape3D.new()
