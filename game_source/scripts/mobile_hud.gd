@@ -1184,6 +1184,8 @@ func _refresh_evidence_archive() -> void:
 	if not is_instance_valid(evidence_archive_content) or not is_instance_valid(evidence_archive_summary):
 		return
 	for child in evidence_archive_content.get_children():
+		if child == evidence_archive_summary:
+			continue
 		evidence_archive_content.remove_child(child)
 		child.queue_free()
 	var archive_records: Array = []
@@ -1194,7 +1196,6 @@ func _refresh_evidence_archive() -> void:
 		if bool(record.get("collected", false)):
 			collected_count += 1
 	evidence_archive_summary.text = "已回收 %d / 4 份機密紀錄。未回收的內容會保留線索，但不會提前揭露。" % collected_count
-	evidence_archive_content.add_child(evidence_archive_summary)
 	for record in archive_records:
 		var chapter_number := int(record.get("chapter", 0))
 		var chapter_name := ""
@@ -1225,7 +1226,7 @@ func _refresh_evidence_archive() -> void:
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var entry := Label.new()
 		_apply_control_font(entry)
-		entry.text = "%s\\n%s  /  %s\\n%s" % [chapter_name, record_title, "已回收" if collected else "尚未發現", record_message]
+		entry.text = "%s\n%s  /  %s\n%s" % [chapter_name, record_title, "已回收" if collected else "尚未發現", record_message]
 		entry.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		entry.add_theme_font_size_override("font_size", 14)
 		entry.add_theme_color_override("font_color", Color(0.87, 0.93, 0.84) if collected else Color(0.62, 0.70, 0.65))
