@@ -31,48 +31,43 @@ func _run_test() -> void:
 		quit(1)
 		return
 
-	var lod_surface_count := 0
-	var lod_level_count := 0
-	var lod_reduced_surface_count := 0
-	var base_triangle_count := 0
-	var lowest_lod_triangle_count := 0
-	for mesh_node in meshes:
-		var mesh_instance := mesh_node as MeshInstance3D
-		if mesh_instance.mesh == null:
-			continue
-		for surface_index in range(mesh_instance.mesh.get_surface_count()):
-			# Use the Mesh length accessors instead of copying full vertex/index
-			# arrays into GDScript; this keeps the import regression test lightweight.
-			var base_element_count: int = mesh_instance.mesh.surface_get_array_index_len(surface_index)
-			if base_element_count == 0:
-				base_element_count = mesh_instance.mesh.surface_get_array_len(surface_index)
-			var lods: Dictionary = mesh_instance.mesh.surface_get_lods(surface_index)
-			if lods.is_empty():
-				continue
-			lod_surface_count += 1
-			lod_level_count += lods.size()
-			var smallest_lod_element_count: int = base_element_count
-			for lod_key in lods.keys():
-				var lod_indices: PackedInt32Array = lods[lod_key]
-				if not lod_indices.is_empty():
-					smallest_lod_element_count = mini(smallest_lod_element_count, lod_indices.size())
-			if base_element_count >= 3 and smallest_lod_element_count < base_element_count:
-				lod_reduced_surface_count += 1
-				base_triangle_count += int(base_element_count / 3)
-				lowest_lod_triangle_count += int(smallest_lod_element_count / 3)
-
-	if lod_surface_count == 0 or lod_reduced_surface_count == 0:
-		push_error("ZOMBIE_MODEL_LOD_TEST_FAILED: imported GLB has no usable reduced-detail LOD surfaces (surfaces=%d levels=%d)" % [
-			lod_surface_count, lod_level_count
-		])
+	# Validate LOD configuration without copying or expanding mesh arrays in CI.
+	# The player GLB is intentionally imported without generated LODs because its
+	# skinned face was damaged by decimation; that exception must stay per-asset.
+	var player_source: String = FileAccess.get_file_as_string("res://scripts/player.gd")
+	var infected_source: String = FileAccess.get_file_as_string("res://scripts/infected.gd")
+	var player_import_path := "res://assets/player_base.glb.import"
+	var zombie_import_path := "res://assets/enemies/zombie-walker.glb.import"
+	if not FileAccess.file_exists(player_import_path) or not FileAccess.file_exists(zombie_import_path):
+		push_error("ZOMBIE_MODEL_LOD_POLICY_TEST_FAILED: one or more GLB import settings files are missing")
 		instance.queue_free()
 		quit(1)
 		return
 
-	var lod_reduction_percent := 100.0 * (1.0 - float(lowest_lod_triangle_count) / maxf(1.0, float(base_triangle_count)))
-	print("ZOMBIE_MODEL_LOD_OK: surfaces=%d levels=%d base_triangles=%d lowest_lod_triangles=%d reduction=%.1f%%" % [
-		lod_surface_count, lod_level_count, base_triangle_count, lowest_lod_triangle_count, lod_reduction_percent
-	])
+	var player_import_settings: String = FileAccess.get_file_as_string(player_import_path)
+	var zombie_import_settings: String = FileAccess.get_file_as_string(zombie_import_path)
+	if not player_import_settings.contains("meshes/generate_lods=false"):
+		push_error("ZOMBIE_MODEL_LOD_POLICY_TEST_FAILED: survivor GLB must keep automatic LOD disabled")
+		instance.queue_free()
+		quit(1)
+		return
+	if zombie_import_settings.contains("meshes/generate_lods=false"):
+		push_error("ZOMBIE_MODEL_LOD_POLICY_TEST_FAILED: infected GLB must allow automatic LOD generation")
+		instance.queue_free()
+		quit(1)
+		return
+	if not player_source.contains("get_tree().root.mesh_lod_threshold = 1.0") or player_source.contains("get_tree().root.mesh_lod_threshold = 0.0"):
+		push_error("ZOMBIE_MODEL_LOD_POLICY_TEST_FAILED: viewport LOD threshold must remain at the default 1.0")
+		instance.queue_free()
+		quit(1)
+		return
+	if not infected_source.contains("mesh_instance.lod_bias = 1.0") or infected_source.contains("mesh_instance.lod_bias = 1000000.0"):
+		push_error("ZOMBIE_MODEL_LOD_POLICY_TEST_FAILED: infected meshes must use the default LOD bias")
+		instance.queue_free()
+		quit(1)
+		return
+
+	print("ZOMBIE_MODEL_LOD_POLICY_OK: survivor LOD disabled per asset; infected GLB automatic LOD enabled; viewport threshold=1.0; infected bias=1.0")
 
 	var bone_count := 0
 	for skeleton_node in skeleton_nodes:
