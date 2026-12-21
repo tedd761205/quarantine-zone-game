@@ -1722,7 +1722,7 @@ func show_end_screen(victory: bool, chapter: int = 1, chapter_two_unlocked: bool
 		end_label.visible = true
 		end_label.add_theme_font_size_override("font_size", 22 if secret_ending_unlocked else 34)
 		if victory and chapter == 4 and secret_ending_unlocked:
-			end_label.text = "TRUE ENDING  /  THE LAST RECORD\\n四份機密紀錄已完整拼合：零號病患並非感染源頭。\\nΩ 培養計畫早於封鎖事件；列車改道與最終撤離授權，\\n都指向那位已失聯的研究主管。\\n你將原始證據隨求救訊號送出，這場災難再也無法\\n被掩蓋成一場意外。"
+			end_label.text = "TRUE ENDING  /  THE LAST RECORD\n四份機密紀錄已完整拼合：零號病患並非感染源頭。\nΩ 培養計畫早於封鎖事件；列車改道與最終撤離授權，\n都指向那位已失聯的研究主管。\n你將原始證據隨求救訊號送出，這場災難再也無法\n被掩蓋成一場意外。"
 		elif victory and chapter < 4:
 			match chapter:
 				1:
