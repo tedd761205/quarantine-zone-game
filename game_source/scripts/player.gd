@@ -94,10 +94,11 @@ var pickup_poll_accumulator: float = 0.0
 func _ready() -> void:
 	process_priority = 100
 	add_to_group("player")
-	# The imported skinned survivor produces invalid-face warnings during Godot's
-	# automatic LOD generation. Disable LOD selection so the face is always drawn
-	# from the original full-resolution mesh instead of a broken decimated variant.
-	get_tree().root.mesh_lod_threshold = 0.0
+	# Keep the viewport's normal 1-pixel LOD threshold. This is a global
+	# setting: setting it to 0 would also disable automatic LOD for every enemy
+	# and environment mesh. The CI import disables LOD generation only for the
+	# skinned survivor asset, whose face was damaged by automatic decimation.
+	get_tree().root.mesh_lod_threshold = 1.0
 	if is_instance_valid(game_manager) and game_manager.has_method("set_browser_startup_checkpoint"):
 		game_manager.call("set_browser_startup_checkpoint", "player._ready:character_visuals:start")
 	_add_character_visuals()

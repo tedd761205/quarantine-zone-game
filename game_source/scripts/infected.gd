@@ -459,7 +459,9 @@ func _try_build_rigged_infected_model() -> bool:
 		var mesh_instance := mesh_node as MeshInstance3D
 		if not is_instance_valid(mesh_instance) or mesh_instance.mesh == null:
 			continue
-		mesh_instance.lod_bias = 1000000.0
+		# Use Godot's default LOD bias so distant infected can use the
+		# automatically generated GLB LODs. Nearby infected retain full detail.
+		mesh_instance.lod_bias = 1.0
 		for surface_index in range(mesh_instance.mesh.get_surface_count()):
 			var source_material := mesh_instance.get_active_material(surface_index)
 			if source_material is StandardMaterial3D:
