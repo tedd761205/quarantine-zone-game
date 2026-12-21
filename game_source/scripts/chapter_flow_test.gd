@@ -24,6 +24,12 @@ func _run_chapter_flow_test() -> void:
 	for investigation_chapter in range(1, 5):
 		investigation_progress.set_value("investigation", "chapter_%d_found" % investigation_chapter, false)
 	investigation_progress.save("user://quarantine_investigation.cfg")
+	var final_choice_progress := ConfigFile.new()
+	final_choice_progress.set_value("ending", "choice", "")
+	if final_choice_progress.save("user://quarantine_final_choice.cfg") != OK:
+		push_error("FINAL_CHOICE_TEST_SETUP_FAILED: could not reset test choice state")
+		quit(1)
+		return
 	set_meta("quarantine_investigation_mode", false)
 	set_meta("quarantine_chapter", 1)
 	print("CHAPTER_TEST_STAGE: instantiating game")
@@ -3284,13 +3290,51 @@ func _run_chapter_flow_test() -> void:
 	secret_chapter_test_game.call("_finish_game", true, true)
 	var secret_chapter_end_label := secret_chapter_hud.get("end_label") as Label
 	var secret_chapter_menu_button := secret_chapter_hud.get("campaign_menu_button") as Button
-	if not is_instance_valid(secret_chapter_end_label) or not secret_chapter_end_label.text.contains("THE ARCHIVIST PROTOCOL") or not is_instance_valid(secret_chapter_menu_button) or not secret_chapter_menu_button.visible:
-		push_error("SECRET_CHAPTER_ENDING_TEST_FAILED: secret chapter did not display its distinct ending and campaign menu")
+	var final_choice_overlay := secret_chapter_hud.get("final_choice_overlay") as ColorRect
+	var destroy_choice_button := secret_chapter_hud.get("final_choice_destroy_button") as Button
+	var takeover_choice_button := secret_chapter_hud.get("final_choice_takeover_button") as Button
+	var director_projection := secret_chapter_hud.find_child("DirectorHologramPanel", true, false)
+	if not is_instance_valid(secret_chapter_end_label) or not is_instance_valid(final_choice_overlay) or not final_choice_overlay.visible or not is_instance_valid(destroy_choice_button) or not is_instance_valid(takeover_choice_button) or not is_instance_valid(director_projection) or not director_projection.is_inside_tree() or not is_instance_valid(secret_chapter_menu_button) or secret_chapter_menu_button.visible:
+		push_error("FINAL_CHOICE_PROMPT_TEST_FAILED: director hologram, both touch buttons or the locked result menu was not displayed")
+		quit(1)
+		return
+	# Drive the actual connected Button signal for the destruction branch.
+	destroy_choice_button.emit_signal("pressed")
+	if String(secret_chapter_end_label.text).find("THE LAST LOCK") < 0 or not secret_chapter_menu_button.visible or String(secret_chapter_test_game.call("get_final_choice")) != "destroy":
+		push_error("FINAL_CHOICE_DESTROY_TEST_FAILED: destroy button did not persist and display its ending")
+		quit(1)
+		return
+	var destroy_archive: Array = secret_chapter_test_game.call("get_chapter_evidence_archive")
+	var final_archive_entry: Dictionary = destroy_archive[destroy_archive.size() - 1] if not destroy_archive.is_empty() else {}
+	if int(final_archive_entry.get("chapter", 0)) != 5 or not bool(final_archive_entry.get("collected", false)) or not String(final_archive_entry.get("message", "")).contains("摧毀 ARCHIVIST"):
+		push_error("FINAL_CHOICE_ARCHIVE_TEST_FAILED: selected ending was not recorded in the evidence archive")
+		quit(1)
+		return
+	# CI resets the local file between branches to verify both endings; production UI never offers a reset.
+	var clear_choice_for_branch_test := ConfigFile.new()
+	clear_choice_for_branch_test.set_value("ending", "choice", "")
+	if clear_choice_for_branch_test.save("user://quarantine_final_choice.cfg") != OK:
+		push_error("FINAL_CHOICE_TAKEOVER_TEST_FAILED: could not prepare isolated second-branch test")
+		quit(1)
+		return
+	secret_chapter_hud.call("_show_final_choice_prompt")
+	if not final_choice_overlay.visible:
+		push_error("FINAL_CHOICE_TAKEOVER_TEST_FAILED: second branch prompt did not reopen for the isolated test")
+		quit(1)
+		return
+	takeover_choice_button.emit_signal("pressed")
+	if String(secret_chapter_end_label.text).find("THE NEW ARCHIVIST") < 0 or String(secret_chapter_test_game.call("get_final_choice")) != "takeover":
+		push_error("FINAL_CHOICE_TAKEOVER_TEST_FAILED: takeover button did not persist and display its ending")
+		quit(1)
+		return
+	if bool(secret_chapter_test_game.call("save_final_choice", "destroy")) or String(secret_chapter_test_game.call("get_final_choice")) != "takeover":
+		push_error("FINAL_CHOICE_IMMUTABLE_TEST_FAILED: an existing ending choice was unexpectedly overwritten")
 		quit(1)
 		return
 	secret_chapter_test_game.queue_free()
 	await process_frame
 	set_meta("quarantine_investigation_mode", false)
-	print("SECRET_CHAPTER_TEST_OK: four appendices required; locked request rejected; fifth chapter map, seven enemies, ARCHIVIST boss and distinct ending verified")
+	print("SECRET_CHAPTER_TEST_OK: four appendices required; locked request rejected; fifth chapter map, seven enemies and ARCHIVIST boss verified")
+	print("FINAL_CHOICE_TEST_OK: director hologram appeared; both connected buttons saved distinct endings; choice was immutable and archived")
 	print("TRUE_ENDING_TEST_OK: four records plus final extraction unlock the hidden ending; one missing record keeps the standard ending")
 	quit(0)

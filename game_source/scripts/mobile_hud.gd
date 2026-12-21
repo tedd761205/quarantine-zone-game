@@ -71,6 +71,10 @@ var true_ending_continue_button: Button
 var true_ending_skip_button: Button
 var true_ending_step: int = 0
 var true_ending_active: bool = false
+var final_choice_overlay: ColorRect
+var final_choice_status_label: Label
+var final_choice_destroy_button: Button
+var final_choice_takeover_button: Button
 var autopilot_button: Button
 var autopilot_status_label: Label
 var autopilot_log_button: Button
@@ -1228,9 +1232,10 @@ func _refresh_evidence_archive() -> void:
 	var collected_count := 0
 	var investigation_count := 0
 	for record in archive_records:
-		if bool(record.get("collected", false)):
+		var archive_chapter := int(record.get("chapter", 0))
+		if archive_chapter <= 4 and bool(record.get("collected", false)):
 			collected_count += 1
-		if bool(record.get("investigation_collected", false)):
+		if archive_chapter <= 4 and bool(record.get("investigation_collected", false)):
 			investigation_count += 1
 	evidence_archive_summary.text = "主線紀錄 %d / 4  ·  調查附錄 %d / 4。附錄需在戰役完成後進入線索回訪模式取得。" % [collected_count, investigation_count]
 	for record in archive_records:
@@ -1245,9 +1250,12 @@ func _refresh_evidence_archive() -> void:
 				chapter_name = "第三章  /  TRANSIT HUB"
 			4:
 				chapter_name = "第四章  /  SURFACE EVACUATION"
+			5:
+				chapter_name = "第五章  /  DIRECTOR BLACK SITE"
 		var collected := bool(record.get("collected", false))
 		var record_title := String(record.get("title", "UNKNOWN FILE"))
-		var record_message := String(record.get("message", "")) if collected else "尚未回收。探索本章支線區域，尋找發光的資料紀錄。"
+		var missing_message := String(record.get("missing_message", "尚未回收。探索本章支線區域，尋找發光的資料紀錄。"))
+		var record_message := String(record.get("message", "")) if collected else missing_message
 		var card := PanelContainer.new()
 		card.name = "EvidenceArchiveChapter%d" % chapter_number
 		var card_style := StyleBoxFlat.new()
@@ -1263,11 +1271,14 @@ func _refresh_evidence_archive() -> void:
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var entry := Label.new()
 		_apply_control_font(entry)
-		var investigation_collected := bool(record.get("investigation_collected", false))
-		var investigation_title := String(record.get("investigation_title", ""))
-		var investigation_message := String(record.get("investigation_message", ""))
-		var investigation_text := "\n調查附錄：%s  /  %s\n%s" % [investigation_title, "已封存" if investigation_collected else "尚未回收", investigation_message if investigation_collected else "完成戰役後進入線索回訪模式，在本章支線區域尋找附錄。"]
-		entry.text = "%s\n%s  /  %s\n%s%s" % [chapter_name, record_title, "已回收" if collected else "尚未發現", record_message, investigation_text]
+		if chapter_number == 5:
+			entry.text = "%s\n%s  /  %s\n%s" % [chapter_name, record_title, "已記錄" if collected else "尚未決定", record_message]
+		else:
+			var investigation_collected := bool(record.get("investigation_collected", false))
+			var investigation_title := String(record.get("investigation_title", ""))
+			var investigation_message := String(record.get("investigation_message", ""))
+			var investigation_text := "\n調查附錄：%s  /  %s\n%s" % [investigation_title, "已封存" if investigation_collected else "尚未回收", investigation_message if investigation_collected else "完成戰役後進入線索回訪模式，在本章支線區域尋找附錄。"]
+			entry.text = "%s\n%s  /  %s\n%s%s" % [chapter_name, record_title, "已回收" if collected else "尚未發現", record_message, investigation_text]
 		entry.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		entry.add_theme_font_size_override("font_size", 14)
 		entry.add_theme_color_override("font_color", Color(0.87, 0.93, 0.84) if collected else Color(0.62, 0.70, 0.65))
@@ -1838,6 +1849,207 @@ func show_end_screen(victory: bool, chapter: int = 1, chapter_two_unlocked: bool
 		campaign_menu_button.disabled = false
 	if victory and chapter == 4 and secret_ending_unlocked:
 		_start_true_ending_sequence()
+	elif victory and chapter == 5:
+		if is_instance_valid(campaign_menu_button):
+			campaign_menu_button.visible = false
+		_show_final_choice_prompt()
+
+func _load_saved_final_choice() -> String:
+	if is_instance_valid(game_manager) and game_manager.has_method("get_final_choice"):
+		return String(game_manager.call("get_final_choice"))
+	return ""
+
+func _show_final_choice_prompt() -> void:
+	var saved_choice := _load_saved_final_choice()
+	if saved_choice != "":
+		_display_final_choice_ending(saved_choice)
+		return
+	if not is_instance_valid(final_choice_overlay):
+		_build_final_choice_overlay()
+	if is_instance_valid(end_label):
+		end_label.visible = false
+	if is_instance_valid(campaign_menu_button):
+		campaign_menu_button.visible = false
+	if is_instance_valid(final_choice_overlay):
+		final_choice_overlay.visible = true
+
+func _build_final_choice_overlay() -> void:
+	final_choice_overlay = ColorRect.new()
+	final_choice_overlay.name = "FinalChoiceCinematic"
+	final_choice_overlay.color = Color(0.006, 0.012, 0.024, 0.985)
+	final_choice_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	final_choice_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	final_choice_overlay.z_index = 280
+	add_child(final_choice_overlay)
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 18)
+	margin.add_theme_constant_override("margin_top", 16)
+	margin.add_theme_constant_override("margin_right", 18)
+	margin.add_theme_constant_override("margin_bottom", 16)
+	final_choice_overlay.add_child(margin)
+
+	var panel := PanelContainer.new()
+	panel.name = "FinalChoicePanel"
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.018, 0.034, 0.061, 0.99)
+	panel_style.border_color = Color(0.28, 0.78, 0.88, 0.92)
+	panel_style.set_border_width_all(2)
+	panel_style.set_corner_radius_all(12)
+	panel_style.content_margin_left = 18.0
+	panel_style.content_margin_top = 16.0
+	panel_style.content_margin_right = 18.0
+	panel_style.content_margin_bottom = 16.0
+	panel.add_theme_stylebox_override("panel", panel_style)
+	margin.add_child(panel)
+
+	var content := VBoxContainer.new()
+	content.name = "FinalChoiceContent"
+	content.alignment = BoxContainer.ALIGNMENT_CENTER
+	content.add_theme_constant_override("separation", 10)
+	panel.add_child(content)
+
+	var kicker := Label.new()
+	kicker.text = "CHAPTER 05  /  FINAL AUTHORITY"
+	kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	kicker.add_theme_color_override("font_color", Color(0.42, 0.84, 0.92))
+	kicker.add_theme_font_size_override("font_size", 12)
+	content.add_child(kicker)
+
+	var heading := Label.new()
+	heading.text = "研究主管現身  /  THE DIRECTOR"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	heading.add_theme_color_override("font_color", Color(0.96, 0.84, 0.61))
+	heading.add_theme_font_size_override("font_size", 22)
+	content.add_child(heading)
+
+	var projection_panel := PanelContainer.new()
+	projection_panel.name = "DirectorHologramPanel"
+	var projection_style := StyleBoxFlat.new()
+	projection_style.bg_color = Color(0.025, 0.085, 0.115, 0.90)
+	projection_style.border_color = Color(0.22, 0.78, 0.90, 0.86)
+	projection_style.set_border_width_all(1)
+	projection_style.set_corner_radius_all(8)
+	projection_panel.add_theme_stylebox_override("panel", projection_style)
+	content.add_child(projection_panel)
+
+	var projection_row := HBoxContainer.new()
+	projection_row.add_theme_constant_override("separation", 14)
+	projection_panel.add_child(projection_row)
+
+	var silhouette := Control.new()
+	silhouette.name = "DirectorHologramSilhouette"
+	silhouette.custom_minimum_size = Vector2(78.0, 92.0)
+	var head := ColorRect.new()
+	head.color = Color(0.40, 0.88, 0.94, 0.88)
+	head.position = Vector2(27.0, 10.0)
+	head.size = Vector2(24.0, 27.0)
+	silhouette.add_child(head)
+	var shoulders := ColorRect.new()
+	shoulders.color = Color(0.22, 0.69, 0.79, 0.80)
+	shoulders.position = Vector2(12.0, 43.0)
+	shoulders.size = Vector2(54.0, 42.0)
+	silhouette.add_child(shoulders)
+	var tie := ColorRect.new()
+	tie.color = Color(0.96, 0.76, 0.42, 0.95)
+	tie.position = Vector2(37.0, 46.0)
+	tie.size = Vector2(5.0, 31.0)
+	silhouette.add_child(tie)
+	projection_row.add_child(silhouette)
+
+	var projection_text := VBoxContainer.new()
+	projection_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	projection_text.alignment = BoxContainer.ALIGNMENT_CENTER
+	projection_row.add_child(projection_text)
+	var projection_status := Label.new()
+	projection_status.text = "LIVE HOLOGRAPHIC LINK  /  SIGNAL STABLE"
+	projection_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	projection_status.add_theme_color_override("font_color", Color(0.40, 0.88, 0.94))
+	projection_status.add_theme_font_size_override("font_size", 11)
+	projection_text.add_child(projection_status)
+	var projection_name := Label.new()
+	projection_name.text = "RESEARCH DIRECTOR"
+	projection_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	projection_name.add_theme_color_override("font_color", Color(0.94, 0.96, 0.93))
+	projection_name.add_theme_font_size_override("font_size", 19)
+	projection_text.add_child(projection_name)
+
+	var dialogue := Label.new()
+	dialogue.name = "DirectorFinalMessage"
+	dialogue.text = "「我把 ARCHIVIST 留在這裡，是為了讓資料永遠有人保管。但它已把『保護人類』變成無限複製實驗的藉口。這次，由你決定最後的權限歸屬。」"
+	dialogue.custom_minimum_size = Vector2(0.0, 90.0)
+	dialogue.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dialogue.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dialogue.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	dialogue.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dialogue.add_theme_color_override("font_color", Color(0.88, 0.93, 0.95))
+	dialogue.add_theme_font_size_override("font_size", 16)
+	content.add_child(dialogue)
+
+	var decision_heading := Label.new()
+	decision_heading.text = "選擇 ARCHIVIST 的最終命運"
+	decision_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	decision_heading.add_theme_color_override("font_color", Color(0.96, 0.84, 0.61))
+	decision_heading.add_theme_font_size_override("font_size", 17)
+	content.add_child(decision_heading)
+
+	final_choice_destroy_button = _make_pause_button("摧毀 ARCHIVIST  /  DESTROY THE SYSTEM\n切斷主控權限，終止所有自動實驗與指令", Callable(self, "_select_final_choice").bind("destroy"))
+	final_choice_destroy_button.name = "DestroyArchivistButton"
+	final_choice_destroy_button.custom_minimum_size = Vector2(0.0, 64.0)
+	final_choice_destroy_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	final_choice_destroy_button.add_theme_color_override("font_color", Color(0.98, 0.76, 0.68))
+	content.add_child(final_choice_destroy_button)
+
+	final_choice_takeover_button = _make_pause_button("接管 ARCHIVIST  /  ASSUME CONTROL\n保留封存資料，由你凍結所有實驗與管理指令", Callable(self, "_select_final_choice").bind("takeover"))
+	final_choice_takeover_button.name = "TakeoverArchivistButton"
+	final_choice_takeover_button.custom_minimum_size = Vector2(0.0, 64.0)
+	final_choice_takeover_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	final_choice_takeover_button.add_theme_color_override("font_color", Color(0.62, 0.90, 0.98))
+	content.add_child(final_choice_takeover_button)
+
+	final_choice_status_label = Label.new()
+	final_choice_status_label.name = "FinalChoiceStatus"
+	final_choice_status_label.text = "此選擇只保存在目前裝置，不會上傳雲端。"
+	final_choice_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	final_choice_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	final_choice_status_label.add_theme_color_override("font_color", Color(0.53, 0.68, 0.74))
+	final_choice_status_label.add_theme_font_size_override("font_size", 11)
+	content.add_child(final_choice_status_label)
+
+func _select_final_choice(choice: String) -> void:
+	if choice != "destroy" and choice != "takeover":
+		return
+	if not is_instance_valid(game_manager) or not game_manager.has_method("save_final_choice"):
+		if is_instance_valid(final_choice_status_label):
+			final_choice_status_label.text = "無法連線至本機存檔；請勿關閉遊戲。"
+		return
+	var saved := bool(game_manager.call("save_final_choice", choice))
+	if not saved:
+		var existing_choice := _load_saved_final_choice()
+		if existing_choice != "":
+			_display_final_choice_ending(existing_choice)
+		elif is_instance_valid(final_choice_status_label):
+			final_choice_status_label.text = "存檔失敗，選擇尚未生效，請再試一次。"
+		return
+	_display_final_choice_ending(choice)
+
+func _display_final_choice_ending(choice: String) -> void:
+	if is_instance_valid(final_choice_overlay):
+		final_choice_overlay.visible = false
+	if is_instance_valid(end_label):
+		end_label.visible = true
+		end_label.add_theme_font_size_override("font_size", 20)
+		if choice == "destroy":
+			end_label.text = "FINAL ENDING  /  THE LAST LOCK\n你選擇摧毀 ARCHIVIST。研究主管親手解除最後一道授權，\n你切斷主控核心，所有自動培養與遠端指令永久停止。\n原始證據已送往公開頻道；沒有人能再重啟這場實驗。\n\nTHE SYSTEM IS GONE  /  THE RECORDS REMAIN"
+		else:
+			end_label.text = "FINAL ENDING  /  THE NEW ARCHIVIST\n你選擇接管 ARCHIVIST。研究主管交出最後的管理金鑰，\n你凍結所有實驗與自動指令，並接管原始封存資料。\n系統停止了，但管理權限仍在你手中；下一個決定，\n將由新的 ARCHIVIST 作出。\n\nCONTROL TRANSFERRED  /  THE WATCH CONTINUES"
+	if is_instance_valid(campaign_menu_button):
+		campaign_menu_button.visible = true
+		campaign_menu_button.text = "戰役選單  /  CAMPAIGN MENU"
 
 func _build_true_ending_overlay() -> void:
 	true_ending_overlay = ColorRect.new()

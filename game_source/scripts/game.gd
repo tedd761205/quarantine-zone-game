@@ -3879,6 +3879,39 @@ func has_all_chapter_investigation_records() -> bool:
 func _get_chapter_evidence_record() -> Dictionary:
 	return _get_chapter_evidence_record_for(chapter_id)
 
+func get_final_choice() -> String:
+	var progress := ConfigFile.new()
+	if progress.load("user://quarantine_final_choice.cfg") != OK:
+		return ""
+	var choice := String(progress.get_value("ending", "choice", ""))
+	return choice if choice == "destroy" or choice == "takeover" else ""
+
+func save_final_choice(choice: String) -> bool:
+	if choice != "destroy" and choice != "takeover":
+		return false
+	if get_final_choice() != "":
+		return false
+	var progress := ConfigFile.new()
+	var load_error := progress.load("user://quarantine_final_choice.cfg")
+	if load_error != OK and load_error != ERR_FILE_NOT_FOUND:
+		push_warning("Could not load final choice; existing data was left unchanged.")
+		return false
+	progress.set_value("ending", "choice", choice)
+	var save_error := progress.save("user://quarantine_final_choice.cfg")
+	if save_error != OK:
+		push_warning("Could not save final choice: %s" % error_string(save_error))
+		return false
+	return true
+
+func _get_final_choice_record_message(choice: String) -> String:
+	match choice:
+		"destroy":
+			return "最終決定：摧毀 ARCHIVIST。主控核心與自動培養權限已永久切斷，所有封存資料保留在公開證據副本中。"
+		"takeover":
+			return "最終決定：接管 ARCHIVIST。你以新管理權限凍結實驗與自動指令，並成為唯一能解鎖原始封存資料的人。"
+		_:
+			return "尚未作出最終決定。完成第五章後，研究主管的全息訊息將交由你選擇最後的權限歸屬。"
+
 func get_chapter_evidence_archive() -> Array[Dictionary]:
 	var archive: Array[Dictionary] = []
 	for target_chapter in range(1, 5):
@@ -3890,6 +3923,17 @@ func get_chapter_evidence_archive() -> Array[Dictionary]:
 		record["investigation_message"] = String(investigation_record.get("message", ""))
 		record["investigation_collected"] = _load_chapter_investigation_found(target_chapter)
 		archive.append(record)
+	var final_choice := get_final_choice()
+	archive.append({
+		"chapter": 5,
+		"title": "FINAL CHOICE  /  THE LAST AUTHORITY",
+		"message": _get_final_choice_record_message(final_choice),
+		"missing_message": _get_final_choice_record_message(""),
+		"collected": final_choice != "",
+		"investigation_title": "",
+		"investigation_message": "",
+		"investigation_collected": false
+	})
 	return archive
 
 func _get_chapter_investigation_record(target_chapter: int) -> Dictionary:
