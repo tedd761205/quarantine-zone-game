@@ -3070,4 +3070,55 @@ func _run_chapter_flow_test() -> void:
 	evidence_archive_test_game.queue_free()
 	await process_frame
 	print("CHAPTER_EVIDENCE_ARCHIVE_TEST_OK: pause menu opens the scrollable archive and restores all four collected stories")
+	# Four recovered records reveal the hidden ending only after final extraction.
+	if not bool(evidence_archive_test_game.call("has_all_chapter_evidence")):
+		push_error("TRUE_ENDING_GATE_TEST_FAILED: all four recovered records were not recognized")
+		quit(1)
+		return
+	evidence_archive_test_game.call("set_game_paused", false)
+	evidence_archive_test_game.call("_finish_game", true, true)
+	var true_ending_hud := evidence_archive_test_game.get("hud") as Control
+	var true_ending_label := true_ending_hud.get("end_label") as Label if is_instance_valid(true_ending_hud) else null
+	if not is_instance_valid(true_ending_label) or not true_ending_label.text.contains("TRUE ENDING") or not true_ending_label.text.contains("研究主管") or not bool(evidence_archive_test_game.get("game_finished")):
+		push_error("TRUE_ENDING_RESULT_TEST_FAILED: all four recovered records did not display the hidden final ending")
+		quit(1)
+		return
+	evidence_archive_test_game.queue_free()
+	await process_frame
+
+	# Removing any single record must keep the regular campaign ending.
+	var missing_evidence_progress := ConfigFile.new()
+	if missing_evidence_progress.load("user://quarantine_evidence.cfg") != OK:
+		push_error("TRUE_ENDING_GATE_TEST_FAILED: evidence save file could not be reloaded")
+		quit(1)
+		return
+	missing_evidence_progress.set_value("evidence", "chapter_2_found", false)
+	if missing_evidence_progress.save("user://quarantine_evidence.cfg") != OK:
+		push_error("TRUE_ENDING_GATE_TEST_FAILED: could not create the missing-record test state")
+		quit(1)
+		return
+	set_meta("quarantine_chapter", 4)
+	var regular_ending_test_game := packed_scene.instantiate()
+	root.add_child(regular_ending_test_game)
+	current_scene = regular_ending_test_game
+	await process_frame
+	if bool(regular_ending_test_game.call("has_all_chapter_evidence")):
+		push_error("TRUE_ENDING_GATE_TEST_FAILED: one missing record still unlocked the hidden ending")
+		quit(1)
+		return
+	regular_ending_test_game.call("_finish_game", true, true)
+	var regular_ending_hud := regular_ending_test_game.get("hud") as Control
+	var regular_ending_label := regular_ending_hud.get("end_label") as Label if is_instance_valid(regular_ending_hud) else null
+	if not is_instance_valid(regular_ending_label) or not regular_ending_label.text.contains("CAMPAIGN COMPLETE") or regular_ending_label.text.contains("TRUE ENDING"):
+		push_error("TRUE_ENDING_FALLBACK_TEST_FAILED: missing evidence did not keep the standard campaign ending")
+		quit(1)
+		return
+	regular_ending_test_game.queue_free()
+	await process_frame
+	missing_evidence_progress.set_value("evidence", "chapter_2_found", true)
+	if missing_evidence_progress.save("user://quarantine_evidence.cfg") != OK:
+		push_error("TRUE_ENDING_GATE_TEST_FAILED: could not restore the complete evidence test state")
+		quit(1)
+		return
+	print("TRUE_ENDING_TEST_OK: four records plus final extraction unlock the hidden ending; one missing record keeps the standard ending")
 	quit(0)

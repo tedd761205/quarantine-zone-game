@@ -3726,6 +3726,12 @@ func _spawn_story_items() -> void:
 			_spawn_story_prop("generator", "EVAC GATE CONTROL", "安裝電池並啟動地表撤離閘門", Vector3(-8.4, 0.82, -7.7), Color(0.96, 0.34, 0.14))
 	_spawn_chapter_evidence()
 
+func has_all_chapter_evidence() -> bool:
+	for target_chapter in range(1, 5):
+		if not _load_chapter_evidence_found(target_chapter):
+			return false
+	return true
+
 func _get_chapter_evidence_record() -> Dictionary:
 	return _get_chapter_evidence_record_for(chapter_id)
 
@@ -3977,8 +3983,9 @@ func _finish_game(victory: bool, extraction_reached: bool = false) -> void:
 	if is_instance_valid(player):
 		player.set_physics_process(false)
 		player.set_process(false)
+	var secret_ending_unlocked := victory and extraction_reached and chapter_id == 4 and has_all_chapter_evidence()
 	if is_instance_valid(hud):
-		hud.call("show_end_screen", victory, chapter_id, chapter2_unlocked, chapter3_unlocked, chapter4_unlocked)
+		hud.call("show_end_screen", victory, chapter_id, chapter2_unlocked, chapter3_unlocked, chapter4_unlocked, secret_ending_unlocked)
 func _set_feedback(message: String, duration: float = 2.0) -> void:
 	if is_instance_valid(hud):
 		hud.call("set_reload_feedback", message)
