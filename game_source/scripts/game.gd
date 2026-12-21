@@ -3899,17 +3899,6 @@ func _save_chapter_evidence_found(target_chapter: int) -> void:
 	if save_error != OK:
 		push_warning("Could not save chapter evidence progress: %s" % error_string(save_error))
 
-func _save_chapter_investigation_found(target_chapter: int) -> void:
-	var progress := ConfigFile.new()
-	var load_error := progress.load(CHAPTER_INVESTIGATION_SAVE_PATH)
-	if load_error != OK and load_error != ERR_FILE_NOT_FOUND:
-		push_warning("Could not load investigation progress; existing file was left unchanged.")
-		return
-	progress.set_value("investigation", "chapter_%d_found" % target_chapter, true)
-	var save_error := progress.save(CHAPTER_INVESTIGATION_SAVE_PATH)
-	if save_error != OK:
-		push_warning("Could not save investigation progress: %s" % error_string(save_error))
-
 func _spawn_chapter_evidence() -> void:
 	if chapter_evidence_found:
 		return
