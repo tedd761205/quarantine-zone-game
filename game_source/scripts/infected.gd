@@ -95,6 +95,8 @@ const RIGGED_ZOMBIE_MODEL_PATH := "res://assets/enemies/zombie-walker.glb"
 
 func _ready() -> void:
 	add_to_group("infected")
+	if is_instance_valid(game_manager) and game_manager.has_method("invalidate_infected_pack_cache"):
+		game_manager.call("invalidate_infected_pack_cache")
 	var pack_members := get_tree().get_nodes_in_group("infected")
 	pack_slot_index = maxi(0, pack_members.size() - 1)
 	pack_slot_total = maxi(1, pack_members.size())
@@ -730,6 +732,12 @@ func _record_runtime_profile_sample(metric_name: String, started_usec: int) -> v
 		game_manager.call("record_runtime_profile_sample", metric_name, Time.get_ticks_usec() - started_usec)
 
 
+func _get_infected_group_snapshot() -> Array:
+	if is_instance_valid(game_manager) and game_manager.has_method("get_infected_pack_members"):
+		return game_manager.call("get_infected_pack_members")
+	return get_tree().get_nodes_in_group("infected")
+
+
 func _get_pack_separation_vector(delta: float) -> Vector3:
 	if not OS.has_feature("web"):
 		return _compute_pack_separation_vector(delta)
@@ -745,7 +753,7 @@ func _compute_pack_separation_vector(delta: float) -> Vector3:
 		return cached_pack_separation_vector
 	pack_separation_refresh_timer = PACK_SEPARATION_REFRESH_INTERVAL
 	cached_pack_separation_vector = Vector3.ZERO
-	for candidate in get_tree().get_nodes_in_group("infected"):
+	for candidate in _get_infected_group_snapshot():
 		var other := candidate as CharacterBody3D
 		if not is_instance_valid(other) or other == self or bool(other.get("is_dying")):
 			continue
@@ -766,7 +774,7 @@ func _get_obstacle_query_exclusions() -> Array[RID]:
 	cached_obstacle_query_exclusions.append(get_rid())
 	if is_instance_valid(player):
 		cached_obstacle_query_exclusions.append(player.get_rid())
-	for candidate in get_tree().get_nodes_in_group("infected"):
+	for candidate in _get_infected_group_snapshot():
 		var other := candidate as CharacterBody3D
 		if not is_instance_valid(other) or other == self or bool(other.get("is_dying")):
 			continue
@@ -869,7 +877,7 @@ func _can_start_group_attack_impl() -> bool:
 	# Standard infected coordinate with one another, while Brutes use a
 	# separate heavy lane and bosses retain their own telegraphed attack cycle.
 	var own_lane := _get_group_attack_lane()
-	for candidate in get_tree().get_nodes_in_group("infected"):
+	for candidate in _get_infected_group_snapshot():
 		var other := candidate as CharacterBody3D
 		if not is_instance_valid(other) or other == self or bool(other.get("is_dying")):
 			continue
