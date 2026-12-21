@@ -102,7 +102,7 @@ func _run_chapter_flow_test() -> void:
 	var ci_probe: Dictionary = script_profile.get("ci_probe", {})
 	var game_process_profile: Dictionary = script_profile.get("game_process", {})
 	var profile_has_metrics := (
-		String(profile_payload.get("build_id", "")) == "qz-four-chapter-clarity-profile-v8"
+		String(profile_payload.get("build_id", "")) == String(game.get("GAME_BUILD_ID"))
 		and int(profile_payload.get("schema", 0)) == 3
 		and profile_payload.has("engine_process_ms")
 		and profile_payload.has("physics_process_ms")
