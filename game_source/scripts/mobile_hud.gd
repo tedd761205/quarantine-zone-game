@@ -88,6 +88,8 @@ var branch_ending_scene_footer: Label
 var branch_ending_choice: String = ""
 var branch_ending_step: int = 0
 var branch_ending_active: bool = false
+var branch_ending_return_to_archive: bool = false
+var evidence_archive_replay_button: Button
 var autopilot_button: Button
 var autopilot_status_label: Label
 var autopilot_log_button: Button
@@ -926,7 +928,7 @@ func _build_pause_overlay() -> void:
 	evidence_archive_summary.custom_minimum_size = Vector2(0.0, 28.0)
 	evidence_archive_content.add_child(evidence_archive_summary)
 
-	evidence_archive_back_button = _make_pause_button("返回暫停選單  /  BACK", _show_pause_menu)
+	evidence_archive_back_button = _make_pause_button("返回上一頁  /  BACK", _show_evidence_archive_back)
 	evidence_archive_back_button.name = "EvidenceArchiveBackButton"
 	evidence_archive_back_button.visible = false
 	column.add_child(evidence_archive_back_button)
@@ -1229,7 +1231,15 @@ func _show_pause_controls() -> void:
 	_set_pause_page("操作說明", "HOW TO SURVIVE", false, false, true)
 
 func _show_evidence_archive() -> void:
+	if is_instance_valid(pause_overlay):
+		pause_overlay.visible = true
 	_set_pause_page("機密檔案冊", "EVIDENCE ARCHIVE  /  RECOVERED RECORDS", false, false, false, false, true)
+
+func _show_evidence_archive_back() -> void:
+	if campaign_menu_is_postgame:
+		_show_completed_campaign_menu()
+	else:
+		_show_pause_menu()
 
 func _refresh_evidence_archive() -> void:
 	if not is_instance_valid(evidence_archive_content) or not is_instance_valid(evidence_archive_summary):
@@ -1251,6 +1261,9 @@ func _refresh_evidence_archive() -> void:
 		if archive_chapter <= 4 and bool(record.get("investigation_collected", false)):
 			investigation_count += 1
 	evidence_archive_summary.text = "主線紀錄 %d / 4  ·  調查附錄 %d / 4。附錄需在戰役完成後進入線索回訪模式取得。" % [collected_count, investigation_count]
+	var saved_final_choice := _load_saved_final_choice()
+	if saved_final_choice != "":
+		evidence_archive_summary.text += "  ·  最終結局已封存，可重播片尾。"
 	for record in archive_records:
 		var chapter_number := int(record.get("chapter", 0))
 		var chapter_name := ""
@@ -1297,6 +1310,17 @@ func _refresh_evidence_archive() -> void:
 		entry.add_theme_color_override("font_color", Color(0.87, 0.93, 0.84) if collected else Color(0.62, 0.70, 0.65))
 		entry.custom_minimum_size = Vector2(0.0, 66.0)
 		card.add_child(entry)
+		if chapter_number == 5 and collected:
+			var saved_choice := String(record.get("final_choice", _load_saved_final_choice()))
+			if saved_choice == "destroy" or saved_choice == "takeover":
+				evidence_archive_replay_button = _make_pause_button(
+					"重播摧毀路線片尾  /  REPLAY THE LAST LOCK" if saved_choice == "destroy" else "重播接管路線片尾  /  REPLAY THE NEW ARCHIVIST",
+					_replay_saved_final_choice_from_archive
+				)
+				evidence_archive_replay_button.name = "EvidenceArchiveReplayEndingButton"
+				evidence_archive_replay_button.custom_minimum_size = Vector2(0.0, 54.0)
+				evidence_archive_replay_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				card.add_child(evidence_archive_replay_button)
 		evidence_archive_content.add_child(card)
 
 
@@ -1369,6 +1393,8 @@ func _show_completed_campaign_menu() -> void:
 	if is_instance_valid(title_restart_button):
 		title_restart_button.text = "重玩第一章  /  REPLAY CHAPTER 1"
 	_refresh_campaign_chapter_buttons(true)
+	if is_instance_valid(evidence_archive_button):
+		evidence_archive_button.visible = _load_saved_final_choice() != ""
 	if is_instance_valid(title_back_button):
 		title_back_button.visible = false
 	if is_instance_valid(campaign_menu_button):
@@ -2241,6 +2267,7 @@ func _build_branch_ending_overlay() -> void:
 func _start_branch_ending_sequence(choice: String) -> void:
 	if choice != "destroy" and choice != "takeover":
 		return
+	branch_ending_return_to_archive = false
 	if not is_instance_valid(branch_ending_overlay):
 		_build_branch_ending_overlay()
 	branch_ending_choice = choice
@@ -2358,11 +2385,27 @@ func _close_branch_ending_sequence() -> void:
 	branch_ending_active = false
 	if is_instance_valid(branch_ending_overlay):
 		branch_ending_overlay.visible = false
+	if branch_ending_return_to_archive:
+		branch_ending_return_to_archive = false
+		if is_instance_valid(pause_overlay):
+			pause_overlay.visible = true
+		_show_evidence_archive()
+		return
 	if is_instance_valid(end_label):
 		end_label.visible = true
 	if is_instance_valid(campaign_menu_button):
 		campaign_menu_button.visible = true
 		campaign_menu_button.text = "戰役選單  /  CAMPAIGN MENU"
+
+func _replay_saved_final_choice_from_archive() -> void:
+	var saved_choice := _load_saved_final_choice()
+	if saved_choice != "destroy" and saved_choice != "takeover":
+		_refresh_evidence_archive()
+		return
+	branch_ending_return_to_archive = true
+	if is_instance_valid(pause_overlay):
+		pause_overlay.visible = false
+	_start_branch_ending_sequence(saved_choice)
 
 func _build_true_ending_overlay() -> void:
 	true_ending_overlay = ColorRect.new()

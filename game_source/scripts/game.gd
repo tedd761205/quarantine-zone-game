@@ -3929,6 +3929,7 @@ func get_chapter_evidence_archive() -> Array[Dictionary]:
 		"title": "FINAL CHOICE  /  THE LAST AUTHORITY",
 		"message": _get_final_choice_record_message(final_choice),
 		"missing_message": _get_final_choice_record_message(""),
+		"final_choice": final_choice,
 		"collected": final_choice != "",
 		"investigation_title": "",
 		"investigation_message": "",

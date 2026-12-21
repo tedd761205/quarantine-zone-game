@@ -3371,6 +3371,38 @@ func _run_chapter_flow_test() -> void:
 		return
 	takeover_ending_skip.emit_signal("pressed")
 	takeover_ending_continue.emit_signal("pressed")
+	# Postgame campaign menu exposes the archive so the player can replay the saved ending without replaying Chapter 5.
+	secret_chapter_menu_button.emit_signal("pressed")
+	var archive_button_for_replay := secret_chapter_hud.get("evidence_archive_button") as Button
+	var archive_back_for_replay := secret_chapter_hud.get("evidence_archive_back_button") as Button
+	if not is_instance_valid(archive_button_for_replay) or not archive_button_for_replay.visible:
+		push_error("ENDING_REVIEW_MENU_TEST_FAILED: completed campaign menu did not expose the evidence archive")
+		quit(1)
+		return
+	archive_button_for_replay.emit_signal("pressed")
+	var archive_replay_button := secret_chapter_hud.find_child("EvidenceArchiveReplayEndingButton", true, false) as Button
+	var archive_scroll_for_replay := secret_chapter_hud.get("evidence_archive_scroll") as ScrollContainer
+	if not is_instance_valid(archive_replay_button) or not archive_replay_button.text.contains("REPLAY THE NEW ARCHIVIST") or not is_instance_valid(archive_scroll_for_replay) or not archive_scroll_for_replay.visible:
+		push_error("ENDING_REVIEW_ARCHIVE_TEST_FAILED: saved ending replay action was not added to Chapter 5 archive card")
+		quit(1)
+		return
+	archive_replay_button.emit_signal("pressed")
+	if not destroy_ending_overlay.visible or String(secret_chapter_hud.get("branch_ending_choice")) != "takeover" or not bool(secret_chapter_hud.get("branch_ending_active")) or secret_chapter_hud.get("pause_overlay").visible:
+		push_error("ENDING_REVIEW_PLAYBACK_TEST_FAILED: archive replay did not launch the already-selected ending cinematic")
+		quit(1)
+		return
+	takeover_ending_skip.emit_signal("pressed")
+	takeover_ending_continue.emit_signal("pressed")
+	if not archive_scroll_for_replay.visible or not secret_chapter_hud.get("pause_overlay").visible or destroy_ending_overlay.visible or secret_chapter_menu_button.visible:
+		push_error("ENDING_REVIEW_RETURN_TEST_FAILED: closing replay did not return to the archive page")
+		quit(1)
+		return
+	if is_instance_valid(archive_back_for_replay):
+		archive_back_for_replay.emit_signal("pressed")
+	if not bool(secret_chapter_hud.get("campaign_menu_is_postgame")) or not archive_button_for_replay.visible:
+		push_error("ENDING_REVIEW_BACK_TEST_FAILED: archive back button did not return to completed campaign menu")
+		quit(1)
+		return
 	secret_chapter_test_game.queue_free()
 	await process_frame
 	set_meta("quarantine_investigation_mode", false)
