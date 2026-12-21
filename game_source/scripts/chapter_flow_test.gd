@@ -3038,4 +3038,36 @@ func _run_chapter_flow_test() -> void:
 		evidence_replay_game.queue_free()
 		await process_frame
 	print("CHAPTER_EVIDENCE_TEST_OK: all four optional records can be collected, saved locally and retained across replays")
+	# Verify the collected records can be reopened from the pause menu archive.
+	set_meta("quarantine_chapter", 4)
+	var evidence_archive_test_game := packed_scene.instantiate()
+	root.add_child(evidence_archive_test_game)
+	current_scene = evidence_archive_test_game
+	await process_frame
+	var evidence_archive_hud := evidence_archive_test_game.get("hud") as Control
+	var evidence_archive_button := evidence_archive_hud.get("evidence_archive_button") as Button if is_instance_valid(evidence_archive_hud) else null
+	if not is_instance_valid(evidence_archive_button):
+		push_error("CHAPTER_EVIDENCE_ARCHIVE_TEST_FAILED: pause menu archive button was not created")
+		quit(1)
+		return
+	evidence_archive_test_game.call("set_game_paused", true)
+	if not evidence_archive_button.visible:
+		push_error("CHAPTER_EVIDENCE_ARCHIVE_TEST_FAILED: archive button is not visible in pause menu")
+		quit(1)
+		return
+	evidence_archive_button.emit_signal("pressed")
+	var evidence_archive_scroll := evidence_archive_hud.get("evidence_archive_scroll") as ScrollContainer
+	var evidence_archive_summary := evidence_archive_hud.get("evidence_archive_summary") as Label
+	var evidence_archive_content := evidence_archive_hud.get("evidence_archive_content") as VBoxContainer
+	if not is_instance_valid(evidence_archive_scroll) or not evidence_archive_scroll.visible or not is_instance_valid(evidence_archive_summary) or not evidence_archive_summary.text.contains("4 / 4") or not is_instance_valid(evidence_archive_content) or evidence_archive_content.get_child_count() != 5:
+		push_error("CHAPTER_EVIDENCE_ARCHIVE_TEST_FAILED: archive did not show all four collected records; summary=%s children=%d" % [
+			evidence_archive_summary.text if is_instance_valid(evidence_archive_summary) else "missing",
+			evidence_archive_content.get_child_count() if is_instance_valid(evidence_archive_content) else -1
+		])
+		quit(1)
+		return
+	evidence_archive_test_game.call("set_game_paused", false)
+	evidence_archive_test_game.queue_free()
+	await process_frame
+	print("CHAPTER_EVIDENCE_ARCHIVE_TEST_OK: pause menu opens the scrollable archive and restores all four collected stories")
 	quit(0)

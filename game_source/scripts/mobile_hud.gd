@@ -41,6 +41,11 @@ var camera_distance_value_label: Label
 var camera_turn_sensitivity_value_label: Label
 var camera_auto_smoothness_value_label: Label
 var camera_settings_back_button: Button
+var evidence_archive_button: Button
+var evidence_archive_scroll: ScrollContainer
+var evidence_archive_content: VBoxContainer
+var evidence_archive_summary: Label
+var evidence_archive_back_button: Button
 var boss_panel: PanelContainer
 var boss_name_label: Label
 var boss_phase_label: Label
@@ -828,6 +833,11 @@ func _build_pause_overlay() -> void:
 	camera_settings_button.name = "CameraSettingsButton"
 	column.add_child(camera_settings_button)
 	pause_action_buttons.append(camera_settings_button)
+
+	evidence_archive_button = _make_pause_button("機密檔案冊  /  EVIDENCE ARCHIVE", _show_evidence_archive)
+	evidence_archive_button.name = "EvidenceArchiveButton"
+	column.add_child(evidence_archive_button)
+	pause_action_buttons.append(evidence_archive_button)
 	_build_camera_comfort_settings_panel(column)
 
 	var continue_button := _make_pause_button("繼續遊戲  /  RESUME", _resume_game)
@@ -859,6 +869,31 @@ func _build_pause_overlay() -> void:
 	controls_back_button = _make_pause_button("返回暫停選單  /  BACK", _show_pause_menu)
 	controls_back_button.visible = false
 	column.add_child(controls_back_button)
+
+	evidence_archive_scroll = ScrollContainer.new()
+	evidence_archive_scroll.name = "EvidenceArchiveScroll"
+	evidence_archive_scroll.custom_minimum_size = Vector2(0.0, 300.0)
+	evidence_archive_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	evidence_archive_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	evidence_archive_scroll.visible = false
+	column.add_child(evidence_archive_scroll)
+
+	evidence_archive_content = VBoxContainer.new()
+	evidence_archive_content.name = "EvidenceArchiveContent"
+	evidence_archive_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	evidence_archive_content.add_theme_constant_override("separation", 9)
+	evidence_archive_scroll.add_child(evidence_archive_content)
+
+	evidence_archive_summary = _make_label(Vector2.ZERO, 14, Color(0.94, 0.82, 0.56))
+	evidence_archive_summary.name = "EvidenceArchiveSummary"
+	evidence_archive_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	evidence_archive_summary.custom_minimum_size = Vector2(0.0, 28.0)
+	evidence_archive_content.add_child(evidence_archive_summary)
+
+	evidence_archive_back_button = _make_pause_button("返回暫停選單  /  BACK", _show_pause_menu)
+	evidence_archive_back_button.name = "EvidenceArchiveBackButton"
+	evidence_archive_back_button.visible = false
+	column.add_child(evidence_archive_back_button)
 
 	title_continue_button = _make_pause_button("繼續遊戲  /  CONTINUE", _on_title_continue_pressed)
 	title_continue_button.name = "TitleContinueButton"
@@ -1112,7 +1147,7 @@ func _restart_chapter() -> void:
 	if is_instance_valid(game_manager) and game_manager.has_method("restart_chapter"):
 		game_manager.call("restart_chapter")
 
-func _set_pause_page(title_text: String, subtitle_text: String, show_pause_actions: bool, show_title_actions: bool, show_controls: bool, show_camera_settings: bool = false) -> void:
+func _set_pause_page(title_text: String, subtitle_text: String, show_pause_actions: bool, show_title_actions: bool, show_controls: bool, show_camera_settings: bool = false, show_evidence_archive: bool = false) -> void:
 	if is_instance_valid(pause_title):
 		pause_title.text = title_text
 	if is_instance_valid(pause_subtitle):
@@ -1127,6 +1162,12 @@ func _set_pause_page(title_text: String, subtitle_text: String, show_pause_actio
 		controls_back_button.visible = show_controls
 	if is_instance_valid(camera_settings_panel):
 		camera_settings_panel.visible = show_camera_settings
+	if is_instance_valid(evidence_archive_scroll):
+		evidence_archive_scroll.visible = show_evidence_archive
+	if is_instance_valid(evidence_archive_back_button):
+		evidence_archive_back_button.visible = show_evidence_archive
+	if show_evidence_archive:
+		_refresh_evidence_archive()
 	if is_instance_valid(difficulty_row):
 		difficulty_row.visible = show_pause_actions or show_title_actions
 
@@ -1135,6 +1176,62 @@ func _show_pause_menu() -> void:
 
 func _show_pause_controls() -> void:
 	_set_pause_page("操作說明", "HOW TO SURVIVE", false, false, true)
+
+func _show_evidence_archive() -> void:
+	_set_pause_page("機密檔案冊", "EVIDENCE ARCHIVE  /  RECOVERED RECORDS", false, false, false, false, true)
+
+func _refresh_evidence_archive() -> void:
+	if not is_instance_valid(evidence_archive_content) or not is_instance_valid(evidence_archive_summary):
+		return
+	for child in evidence_archive_content.get_children():
+		evidence_archive_content.remove_child(child)
+		child.queue_free()
+	var archive_records: Array = []
+	if is_instance_valid(game_manager) and game_manager.has_method("get_chapter_evidence_archive"):
+		archive_records = game_manager.call("get_chapter_evidence_archive")
+	var collected_count := 0
+	for record in archive_records:
+		if bool(record.get("collected", false)):
+			collected_count += 1
+	evidence_archive_summary.text = "已回收 %d / 4 份機密紀錄。未回收的內容會保留線索，但不會提前揭露。" % collected_count
+	evidence_archive_content.add_child(evidence_archive_summary)
+	for record in archive_records:
+		var chapter_number := int(record.get("chapter", 0))
+		var chapter_name := ""
+		match chapter_number:
+			1:
+				chapter_name = "第一章  /  ZERO WARD"
+			2:
+				chapter_name = "第二章  /  UNDERGROUND LAB"
+			3:
+				chapter_name = "第三章  /  TRANSIT HUB"
+			4:
+				chapter_name = "第四章  /  SURFACE EVACUATION"
+		var collected := bool(record.get("collected", false))
+		var record_title := String(record.get("title", "UNKNOWN FILE"))
+		var record_message := String(record.get("message", "")) if collected else "尚未回收。探索本章支線區域，尋找發光的資料紀錄。"
+		var card := PanelContainer.new()
+		card.name = "EvidenceArchiveChapter%d" % chapter_number
+		var card_style := StyleBoxFlat.new()
+		card_style.bg_color = Color(0.025, 0.045, 0.040, 0.98)
+		card_style.border_color = Color(0.40, 0.72, 0.55, 0.92) if collected else Color(0.42, 0.48, 0.44, 0.72)
+		card_style.set_border_width_all(1)
+		card_style.set_corner_radius_all(7)
+		card_style.content_margin_left = 11.0
+		card_style.content_margin_right = 11.0
+		card_style.content_margin_top = 8.0
+		card_style.content_margin_bottom = 8.0
+		card.add_theme_stylebox_override("panel", card_style)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var entry := Label.new()
+		_apply_control_font(entry)
+		entry.text = "%s\\n%s  /  %s\\n%s" % [chapter_name, record_title, "已回收" if collected else "尚未發現", record_message]
+		entry.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		entry.add_theme_font_size_override("font_size", 14)
+		entry.add_theme_color_override("font_color", Color(0.87, 0.93, 0.84) if collected else Color(0.62, 0.70, 0.65))
+		entry.custom_minimum_size = Vector2(0.0, 66.0)
+		card.add_child(entry)
+		evidence_archive_content.add_child(card)
 
 
 func _show_camera_settings() -> void:

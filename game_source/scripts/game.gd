@@ -3727,7 +3727,19 @@ func _spawn_story_items() -> void:
 	_spawn_chapter_evidence()
 
 func _get_chapter_evidence_record() -> Dictionary:
-	match chapter_id:
+	return _get_chapter_evidence_record_for(chapter_id)
+
+func get_chapter_evidence_archive() -> Array[Dictionary]:
+	var archive: Array[Dictionary] = []
+	for target_chapter in range(1, 5):
+		var record: Dictionary = _get_chapter_evidence_record_for(target_chapter)
+		record["chapter"] = target_chapter
+		record["collected"] = _load_chapter_evidence_found(target_chapter)
+		archive.append(record)
+	return archive
+
+func _get_chapter_evidence_record_for(target_chapter: int) -> Dictionary:
+	match target_chapter:
 		1:
 			return {
 				"title": "NURSE LOG",
