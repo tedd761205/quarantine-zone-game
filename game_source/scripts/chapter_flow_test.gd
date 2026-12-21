@@ -3085,8 +3085,9 @@ func _run_chapter_flow_test() -> void:
 	var evidence_archive_scroll := evidence_archive_hud.get("evidence_archive_scroll") as ScrollContainer
 	var evidence_archive_summary := evidence_archive_hud.get("evidence_archive_summary") as Label
 	var evidence_archive_content := evidence_archive_hud.get("evidence_archive_content") as VBoxContainer
-	if not is_instance_valid(evidence_archive_scroll) or not evidence_archive_scroll.visible or not is_instance_valid(evidence_archive_summary) or not evidence_archive_summary.text.contains("4 / 4") or not is_instance_valid(evidence_archive_content) or evidence_archive_content.get_child_count() != 5:
-		push_error("CHAPTER_EVIDENCE_ARCHIVE_TEST_FAILED: archive did not show all four collected records; summary=%s children=%d" % [
+	var fifth_archive_card := evidence_archive_content.get_node_or_null("EvidenceArchiveChapter5") if is_instance_valid(evidence_archive_content) else null
+	if not is_instance_valid(evidence_archive_scroll) or not evidence_archive_scroll.visible or not is_instance_valid(evidence_archive_summary) or not evidence_archive_summary.text.contains("主線紀錄 4 / 4") or not evidence_archive_summary.text.contains("調查附錄 0 / 4") or not is_instance_valid(evidence_archive_content) or evidence_archive_content.get_child_count() != 6 or not is_instance_valid(fifth_archive_card):
+		push_error("CHAPTER_EVIDENCE_ARCHIVE_TEST_FAILED: four evidence records or the fifth-chapter decision card are missing; summary=%s children=%d" % [
 			evidence_archive_summary.text if is_instance_valid(evidence_archive_summary) else "missing",
 			evidence_archive_content.get_child_count() if is_instance_valid(evidence_archive_content) else -1
 		])
