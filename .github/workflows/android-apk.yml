@@ -345,7 +345,19 @@ jobs:
           print("WEB_VIEWPORT_CLARITY_OK: 1280x720 preserved")
           PY
 
+      - name: Prepare external 3D model cache
+        run: mkdir -p quarantine_zone/assets
+
+      - name: Restore verified external 3D model cache
+        id: model_asset_cache
+        uses: actions/cache/restore@v4
+        with:
+          path: quarantine_zone/assets
+          # Bump this version when any bundled external 3D model or its license changes.
+          key: qz-external-3d-model-assets-v1
+
       - name: Download real 3D survivor character
+        if: steps.model_asset_cache.outputs.cache-hit != 'true'
         run: |
           mkdir -p quarantine_zone/assets
           curl -fL --retry 3 --retry-delay 2 --max-time 120 \
@@ -362,6 +374,7 @@ jobs:
           EOF
 
       - name: Download real environment asset models
+        if: steps.model_asset_cache.outputs.cache-hit != 'true'
         run: |
           mkdir -p quarantine_zone/assets/environment
           curl -fL --retry 3 --retry-delay 2 --max-time 120 \
@@ -399,6 +412,7 @@ jobs:
           EOF
           ls -lh quarantine_zone/assets/environment/
       - name: Download high-detail rigged zombie model
+        if: steps.model_asset_cache.outputs.cache-hit != 'true'
         run: |
           mkdir -p quarantine_zone/assets/enemies
           curl -fL --retry 3 --retry-delay 2 --max-time 120 \
@@ -414,6 +428,30 @@ jobs:
           Source: https://vinish.dev/free-3d-models/zombies
           The model may be modified; attribution is retained in project credits.
           EOF
+
+      - name: Verify downloaded or cached 3D model assets
+        run: |
+          test -s quarantine_zone/assets/player_base.glb
+          test "$(stat -c%s quarantine_zone/assets/player_base.glb)" -gt 1000000
+          test "$(head -c 4 quarantine_zone/assets/player_base.glb)" = "glTF"
+          test "$(find quarantine_zone/assets/environment -maxdepth 1 -type f -name '*.glb' | wc -l)" -eq 5
+          for asset in quarantine_zone/assets/environment/*.glb; do
+            test "$(head -c 4 "$asset")" = "glTF"
+            test "$(stat -c%s "$asset")" -gt 100000
+          done
+          test -s quarantine_zone/assets/environment/LICENSES.txt
+          test -s quarantine_zone/assets/enemies/zombie-walker.glb
+          test "$(stat -c%s quarantine_zone/assets/enemies/zombie-walker.glb)" -gt 2500000
+          test "$(stat -c%s quarantine_zone/assets/enemies/zombie-walker.glb)" -lt 4500000
+          test "$(head -c 4 quarantine_zone/assets/enemies/zombie-walker.glb)" = "glTF"
+          test -s quarantine_zone/assets/enemies/CREDITS.txt
+
+      - name: Save verified external 3D model cache
+        if: steps.model_asset_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: quarantine_zone/assets
+          key: qz-external-3d-model-assets-v1
 
       - name: Prepare CC0 architectural texture directory
         run: mkdir -p quarantine_zone/assets/architecture
