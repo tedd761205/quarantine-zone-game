@@ -87,7 +87,7 @@ assert.ok(eventTypes().includes("STARTUP_MAIN_THREAD_RECOVERED"));
 
 message({ type: "game_ready" });
 assert.ok(eventTypes().includes("WATCHDOG_READY"));
-assert.match(lastEvent("WATCHDOG_READY").payload.line, /watchdog_version=qzdiag-startup-v8/);
+assert.match(lastEvent("WATCHDOG_READY").payload.line, /watchdog_version=qzdiag-startup-v9/);
 
 /* Browser JS is alive, but Godot stops sending _process() ticks. */
 now += 5000;

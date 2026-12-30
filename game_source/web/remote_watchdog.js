@@ -5,7 +5,7 @@
 
   const ENDPOINT = "https://br-floral-sky-bi7zhi5x-qztelemetry.compute.c-5.ap-southeast-1.aws.neon.tech/ingest";
   const CLIENT_KEY = "qz-telemetry-public-ingest-v1";
-  const WATCHDOG_VERSION = "qzdiag-startup-v8";
+  const WATCHDOG_VERSION = "qzdiag-startup-v9";
   const sessionId = "qzweb_" + Date.now() + "_" + Math.random().toString(16).slice(2, 10);
   const sessionStartedAt = Date.now();
   let mainSequence = 2000000;
@@ -115,7 +115,7 @@
   function setGameReady() {
     if (gameReady) return;
     gameReady = true;
-    report("GAME_READY", { line: "watchdog_version=qzdiag-startup-v8; Godot scene ready" });
+    report("GAME_READY", { line: "watchdog_version=" + WATCHDOG_VERSION + "; Godot scene ready" });
     if (worker) worker.postMessage({ type: "game_ready" });
   }
 
@@ -217,6 +217,51 @@
     }
   }
 
+  let resourceTimingReports = 0;
+  const MAX_RESOURCE_TIMING_REPORTS = 12;
+  if ("PerformanceObserver" in window) {
+    try {
+      const resourceObserver = new PerformanceObserver(function (list) {
+        list.getEntries().forEach(function (entry) {
+          if (resourceTimingReports >= MAX_RESOURCE_TIMING_REPORTS) return;
+          let resourceUrl;
+          try {
+            resourceUrl = new URL(String(entry.name || ""), document.baseURI);
+          } catch (error) {
+            return;
+          }
+          // Record only same-origin Godot runtime artifacts. Keep URLs free of
+          // query strings and credentials; third-party resources are ignored.
+          if (!window.location || resourceUrl.origin !== window.location.origin) return;
+          const resourcePath = String(resourceUrl.pathname || "");
+          if (!/\\.(?:wasm|pck)$/i.test(resourcePath) &&
+              !/(?:godot|engine|game|index)(?:[-_.][^/]*)?\\.js$/i.test(resourcePath)) return;
+          resourceTimingReports += 1;
+          const durationMs = Math.round((Number(entry.duration) || 0) * 10) / 10;
+          const startTimeMs = Math.round(Number(entry.startTime) || 0);
+          const responseEndMs = Math.round(Number(entry.responseEnd) || 0);
+          const transferBytes = Math.max(0, Number(entry.transferSize) || 0);
+          report("BROWSER_RESOURCE_TIMING", {
+            resource_path: resourcePath.slice(-160),
+            initiator_type: String(entry.initiatorType || "unknown").slice(0, 32),
+            duration_ms: durationMs,
+            start_time_ms: startTimeMs,
+            response_end_ms: responseEndMs,
+            transfer_size_bytes: transferBytes,
+            encoded_body_size_bytes: Math.max(0, Number(entry.encodedBodySize) || 0),
+            decoded_body_size_bytes: Math.max(0, Number(entry.decodedBodySize) || 0),
+            line: "browser_resource=" + resourcePath.slice(-100) +
+              "; duration_ms=" + durationMs +
+              "; transfer_bytes=" + transferBytes
+          });
+        });
+      });
+      resourceObserver.observe({ type: "resource", buffered: true });
+    } catch (error) {
+      // Resource Timing is optional; the rest of the watchdog remains active.
+    }
+  }
+
   window.addEventListener("online", function () {
     report("NETWORK_ONLINE", { line: "Browser reports network online" });
   });
@@ -248,6 +293,6 @@
     user_agent: navigator.userAgent,
     viewport: [window.innerWidth, window.innerHeight],
     hardware_concurrency: navigator.hardwareConcurrency || null,
-    line: "watchdog_version=qzdiag-startup-v8; browser_boot"
+    line: "watchdog_version=" + WATCHDOG_VERSION + "; browser_boot"
   });
 })();

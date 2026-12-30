@@ -1,6 +1,6 @@
 "use strict";
 
-const WATCHDOG_VERSION = "qzdiag-startup-v8";
+const WATCHDOG_VERSION = "qzdiag-startup-v9";
 
 let endpoint = "";
 let clientKey = "";
