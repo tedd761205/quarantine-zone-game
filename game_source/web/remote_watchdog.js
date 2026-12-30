@@ -234,8 +234,8 @@
           // query strings and credentials; third-party resources are ignored.
           if (!window.location || resourceUrl.origin !== window.location.origin) return;
           const resourcePath = String(resourceUrl.pathname || "");
-          if (!/\\.(?:wasm|pck)$/i.test(resourcePath) &&
-              !/(?:godot|engine|game|index)(?:[-_.][^/]*)?\\.js$/i.test(resourcePath)) return;
+          if (!/\.(?:wasm|pck)$/i.test(resourcePath) &&
+              !/(?:godot|engine|game|index)(?:[-_.][^/]*)?\.js$/i.test(resourcePath)) return;
           resourceTimingReports += 1;
           const durationMs = Math.round((Number(entry.duration) || 0) * 10) / 10;
           const startTimeMs = Math.round(Number(entry.startTime) || 0);
